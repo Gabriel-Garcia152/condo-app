@@ -1,26 +1,95 @@
-import { Injectable } from '@nestjs/common';
-import { CreateUserDto } from './dto/create-user.dto';
-import { UpdateUserDto } from './dto/update-user.dto';
+import {
+  Injectable,
+  ConflictException,
+  NotFoundException,
+} from '@nestjs/common'
+import * as bcrypt from 'bcrypt'
+import { PrismaService } from '../prisma/prisma.service'
+import { CreateUserDto } from './dto/create-user.dto'
+import { UpdateUserDto } from './dto/update-user.dto'
+import { FilterUsersDto } from './dto/filter-user.dto'
+import { UserResponseDto } from './dto/user-response.dto'
 
 @Injectable()
 export class UsersService {
-  create(createUserDto: CreateUserDto) {
-    return 'This action adds a new user';
+  constructor(private readonly prisma: PrismaService) {}
+
+  async create(dto: CreateUserDto): Promise<UserResponseDto> {
+    const existing = await this.prisma.user.findUnique({ where: { email: dto.email } })
+    if (existing) {
+      throw new ConflictException('E-mail já cadastrado')
+    }
+
+    const passwordHash = await bcrypt.hash(dto.password, 10)
+
+    const user = await this.prisma.user.create({
+      data: {
+        name: dto.name,
+        email: dto.email,
+        passwordHash,
+        role: dto.role,
+        condominiumId: dto.condominiumId,
+        companyId: dto.companyId ?? null,
+      },
+    })
+
+    return this.toResponse(user)
   }
 
-  findAll() {
-    return `This action returns all users`;
+  async findAll(filterDto: FilterUsersDto): Promise<UserResponseDto[]> {
+    const users = await this.prisma.user.findMany({
+      where: {
+        ...(filterDto.role ? { role: filterDto.role } : {}),
+        ...(filterDto.condominiumId ? { condominiumId: filterDto.condominiumId } : {}),
+      },
+      orderBy: { name: 'asc' },
+    })
+
+    return users.map(this.toResponse)
   }
 
-  findOne(id: number) {
-    return `This action returns a #${id} user`;
+  async findOne(id: string): Promise<UserResponseDto> {
+    const user = await this.prisma.user.findUnique({ where: { id } })
+    if (!user) {
+      throw new NotFoundException(`Usuário ${id} não encontrado`)
+    }
+    return this.toResponse(user)
   }
 
-  update(id: number, updateUserDto: UpdateUserDto) {
-    return `This action updates a #${id} user`;
+  async update(id: string, dto: UpdateUserDto): Promise<UserResponseDto> {
+    await this.findOne(id)
+
+    const data: Record<string, unknown> = { ...dto }
+
+    if (dto.password) {
+      data.passwordHash = await bcrypt.hash(dto.password, 10)
+      delete data.password
+    }
+
+    const updated = await this.prisma.user.update({ where: { id }, data })
+    return this.toResponse(updated)
   }
 
-  remove(id: number) {
-    return `This action removes a #${id} user`;
+  async remove(id: string): Promise<void> {
+    await this.findOne(id)
+    await this.prisma.user.delete({ where: { id } })
+  }
+
+  private toResponse(user: {
+    id: string
+    name: string
+    email: string
+    role: string
+    condominiumId: string
+    companyId: string | null
+  }): UserResponseDto {
+    return {
+      id: user.id,
+      name: user.name,
+      email: user.email,
+      role: user.role as any,
+      condominiumId: user.condominiumId,
+      companyId: user.companyId ?? undefined,
+    }
   }
 }
