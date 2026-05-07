@@ -54,8 +54,8 @@ Backend responsável por:
 ## Como rodar o projeto (API)
 
 ```bash id="2a3s4d"
-cd apps/api
 docker compose up -d
+cd apps/api
 npx prisma migrate dev
 npm run start:dev
 ```
