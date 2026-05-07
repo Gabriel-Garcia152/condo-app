@@ -53,6 +53,7 @@ DATABASE_URL="postgresql://user:password@localhost:5432/nest_app?schema=public"
 ### 2. Subir banco
 
 ```bash id="7j8k9l"
+# Na raiz do projeto:
 docker compose up -d
 ```
 
