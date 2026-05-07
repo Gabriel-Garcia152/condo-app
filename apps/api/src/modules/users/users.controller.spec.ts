@@ -1,21 +1,106 @@
-import { describe, expect, it, beforeEach } from '@jest/globals';
 import { Test, TestingModule } from '@nestjs/testing';
 import { UsersController } from './users.controller';
 import { UsersService } from './users.service';
+import { UserRole } from './dto/user-role.enum';
+import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import { RolesGuard } from '../auth/guards/roles.guard';
+
+const mockUserResponse = {
+  id: '1',
+  name: 'Test User',
+  email: 'test@example.com',
+  role: UserRole.RESIDENT,
+  condominiumId: 'condo1',
+  companyId: undefined,
+};
+
+const mockUsersService = {
+  create: jest.fn().mockResolvedValue(mockUserResponse),
+  findAll: jest.fn().mockResolvedValue([mockUserResponse]),
+  findOne: jest.fn().mockResolvedValue(mockUserResponse),
+  update: jest.fn().mockResolvedValue(mockUserResponse),
+  remove: jest.fn().mockResolvedValue(undefined),
+};
 
 describe('UsersController', () => {
   let controller: UsersController;
+  let service: typeof mockUsersService;
 
   beforeEach(async () => {
     const module: TestingModule = await Test.createTestingModule({
       controllers: [UsersController],
-      providers: [UsersService],
-    }).compile();
+      providers: [{ provide: UsersService, useValue: mockUsersService }],
+    })
+      .overrideGuard(JwtAuthGuard)
+      .useValue({ canActivate: jest.fn().mockReturnValue(true) })
+      .overrideGuard(RolesGuard)
+      .useValue({ canActivate: jest.fn().mockReturnValue(true) })
+      .compile();
 
     controller = module.get<UsersController>(UsersController);
+    service = module.get(UsersService);
+
+    jest.clearAllMocks();
   });
 
   it('should be defined', () => {
     expect(controller).toBeDefined();
+  });
+
+  describe('create', () => {
+    it('should call UsersService.create and return the result', async () => {
+      const dto = {
+        name: 'Test User',
+        email: 'test@example.com',
+        password: 'password',
+        role: UserRole.RESIDENT,
+        condominiumId: 'condo1',
+      };
+      const result = await controller.create(dto);
+      expect(service.create).toHaveBeenCalledWith(dto);
+      expect(result).toEqual(mockUserResponse);
+    });
+  });
+
+  describe('findAll', () => {
+    it('should call UsersService.findAll and return the result', async () => {
+      const filterDto = { role: UserRole.RESIDENT };
+      const result = await controller.findAll(filterDto);
+      expect(service.findAll).toHaveBeenCalledWith(filterDto);
+      expect(result).toEqual([mockUserResponse]);
+    });
+  });
+
+  describe('getMe', () => {
+    it('should call UsersService.findOne with the current user id', async () => {
+      const result = await controller.getMe({ id: '1' });
+      expect(service.findOne).toHaveBeenCalledWith('1');
+      expect(result).toEqual(mockUserResponse);
+    });
+  });
+
+  describe('findOne', () => {
+    it('should call UsersService.findOne and return the result', async () => {
+      const result = await controller.findOne('1');
+      expect(service.findOne).toHaveBeenCalledWith('1');
+      expect(result).toEqual(mockUserResponse);
+    });
+  });
+
+  describe('update', () => {
+    it('should call UsersService.update and return the result', async () => {
+      const dto = { name: 'New Name' };
+      const result = await controller.update('1', dto);
+      expect(service.update).toHaveBeenCalledWith('1', dto);
+      expect(result).toEqual(mockUserResponse);
+    });
+  });
+
+  describe('remove', () => {
+    it('should call UsersService.remove and return undefined', async () => {
+      const result = await controller.remove('1');
+      expect(service.remove).toHaveBeenCalledWith('1');
+      expect(result).toBeUndefined();
+    });
   });
 });

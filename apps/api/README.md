@@ -102,9 +102,31 @@ npx prisma studio
 
 ---
 
+## Testes
+
+O projeto utiliza o **Jest** para testes unitários. Atualmente, os seguintes módulos já possuem cobertura de testes (services e controllers):
+
+* `auth`
+* `users`
+
+### Como rodar os testes
+
+```bash
+# Rodar todos os testes
+npm run test
+
+# Rodar testes em modo watch
+npm run test:watch
+
+# Gerar relatório de cobertura de testes
+npm run test:cov
+```
+
+---
+
 ## Melhorias futuras
 
 * fila de processamento (jobs)
 * cache
 * logs estruturados
-* autenticação robusta (JWT + RBAC)
+* aumentar cobertura de testes para os demais módulos (condominiums, requests, budgets)
