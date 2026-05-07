@@ -19,16 +19,16 @@ export class CondominiumController {
 
   @Get(':id')
   findOne(@Param('id') id: string) {
-    return this.condominiumService.findOne(+id);
+    return this.condominiumService.findOne(id);
   }
 
   @Patch(':id')
   update(@Param('id') id: string, @Body() updateCondominiumDto: UpdateCondominiumDto) {
-    return this.condominiumService.update(+id, updateCondominiumDto);
+    return this.condominiumService.update(id, updateCondominiumDto);
   }
 
   @Delete(':id')
   remove(@Param('id') id: string) {
-    return this.condominiumService.remove(+id);
+    return this.condominiumService.remove(id);
   }
 }
