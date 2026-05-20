@@ -24,14 +24,14 @@ import { CurrentUser } from '../auth/decorators/current-user.decorator'
 import { UserRole } from './dto/user-role.enum'
 
 @ApiTags('users')
-@ApiBearerAuth()
-@UseGuards(JwtAuthGuard, RolesGuard)
 @Controller('users')
 export class UsersController {
   constructor(private readonly usersService: UsersService) {}
 
   @Post()
+  @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(UserRole.ADMIN, UserRole.SYNDIC)
+  @ApiBearerAuth()
   @ApiOperation({ summary: 'Cria um novo usuário' })
   @ApiResponse({ status: 201, type: UserResponseDto })
   create(@Body() createUserDto: CreateUserDto): Promise<UserResponseDto> {
@@ -39,7 +39,9 @@ export class UsersController {
   }
 
   @Get()
+  @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(UserRole.ADMIN, UserRole.SYNDIC)
+  @ApiBearerAuth()
   @ApiOperation({ summary: 'Lista usuários com filtros' })
   @ApiResponse({ status: 200, type: [UserResponseDto] })
   findAll(@Query() filterDto: FilterUsersDto): Promise<UserResponseDto[]> {
@@ -47,6 +49,8 @@ export class UsersController {
   }
 
   @Get('me')
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth()
   @ApiOperation({ summary: 'Retorna o usuário autenticado' })
   @ApiResponse({ status: 200, type: UserResponseDto })
   getMe(@CurrentUser() user: { id: string }): Promise<UserResponseDto> {
@@ -54,7 +58,9 @@ export class UsersController {
   }
 
   @Get(':id')
+  @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(UserRole.ADMIN, UserRole.SYNDIC)
+  @ApiBearerAuth()
   @ApiOperation({ summary: 'Busca um usuário pelo ID' })
   @ApiResponse({ status: 200, type: UserResponseDto })
   findOne(@Param('id') id: string): Promise<UserResponseDto> {
@@ -62,7 +68,9 @@ export class UsersController {
   }
 
   @Patch(':id')
+  @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(UserRole.ADMIN)
+  @ApiBearerAuth()
   @ApiOperation({ summary: 'Atualiza um usuário' })
   @ApiResponse({ status: 200, type: UserResponseDto })
   update(
@@ -73,7 +81,9 @@ export class UsersController {
   }
 
   @Delete(':id')
+  @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(UserRole.ADMIN)
+  @ApiBearerAuth()
   @HttpCode(HttpStatus.NO_CONTENT)
   @ApiOperation({ summary: 'Remove um usuário' })
   @ApiResponse({ status: 204 })
