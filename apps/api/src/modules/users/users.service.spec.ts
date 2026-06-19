@@ -1,11 +1,9 @@
-import { Test, TestingModule } from '@nestjs/testing';
-import { UsersService } from './users.service';
-import { PrismaService } from '../prisma/prisma.service';
-import { ConflictException, NotFoundException } from '@nestjs/common';
-import * as bcrypt from 'bcrypt';
-import { UserRole } from './dto/user-role.enum';
-
-jest.mock('bcrypt');
+import { Test, TestingModule } from '@nestjs/testing'
+import { UsersService } from './users.service'
+import { PrismaService } from '../prisma/prisma.service'
+import { PasswordService } from '../password/password.service'
+import { ConflictException, NotFoundException } from '@nestjs/common'
+import { UserRole } from './dto/user-role.enum'
 
 const mockPrismaService = {
   user: {
@@ -15,6 +13,11 @@ const mockPrismaService = {
     update: jest.fn(),
     delete: jest.fn(),
   },
+};
+
+const mockPasswordService = {
+  hash: jest.fn().mockResolvedValue('hashed_password'),
+  compare: jest.fn(),
 };
 
 const mockUser = {
@@ -30,17 +33,20 @@ const mockUser = {
 describe('UsersService', () => {
   let service: UsersService;
   let prisma: typeof mockPrismaService;
+  let passwordService: typeof mockPasswordService;
 
   beforeEach(async () => {
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         UsersService,
         { provide: PrismaService, useValue: mockPrismaService },
+        { provide: PasswordService, useValue: mockPasswordService },
       ],
     }).compile();
 
     service = module.get<UsersService>(UsersService);
     prisma = module.get(PrismaService);
+    passwordService = module.get(PasswordService);
 
     jest.clearAllMocks();
   });
@@ -52,7 +58,7 @@ describe('UsersService', () => {
   describe('create', () => {
     it('should successfully create a user', async () => {
       prisma.user.findUnique.mockResolvedValue(null);
-      (bcrypt.hash as jest.Mock).mockResolvedValue('hashed_password');
+      passwordService.hash.mockResolvedValue('hashed_password');
       prisma.user.create.mockResolvedValue(mockUser);
 
       const dto = {
@@ -66,7 +72,7 @@ describe('UsersService', () => {
       const result = await service.create(dto);
 
       expect(prisma.user.findUnique).toHaveBeenCalledWith({ where: { email: dto.email } });
-      expect(bcrypt.hash).toHaveBeenCalledWith(dto.password, 10);
+      expect(passwordService.hash).toHaveBeenCalledWith(dto.password);
       expect(prisma.user.create).toHaveBeenCalledWith({
         data: {
           name: dto.name,
@@ -161,12 +167,12 @@ describe('UsersService', () => {
 
     it('should hash new password if provided during update', async () => {
       prisma.user.findUnique.mockResolvedValue(mockUser);
-      (bcrypt.hash as jest.Mock).mockResolvedValue('new_hashed_password');
+      passwordService.hash.mockResolvedValue('new_hashed_password');
       prisma.user.update.mockResolvedValue({ ...mockUser, passwordHash: 'new_hashed_password' });
 
       await service.update('1', { password: 'new_password' });
 
-      expect(bcrypt.hash).toHaveBeenCalledWith('new_password', 10);
+      expect(passwordService.hash).toHaveBeenCalledWith('new_password');
       expect(prisma.user.update).toHaveBeenCalledWith({
         where: { id: '1' },
         data: { passwordHash: 'new_hashed_password' },

@@ -4,8 +4,8 @@ import {
   UnauthorizedException,
 } from '@nestjs/common'
 import { JwtService } from '@nestjs/jwt'
-import * as bcrypt from 'bcrypt'
 import { PrismaService } from '../prisma/prisma.service'
+import { PasswordService } from '../password/password.service'
 import { CreateUserDto } from '../users/dto/create-user.dto'
 import { LoginDto } from '../users/dto/login.dto'
 import { AuthResponseDto } from './dto/auth-response.dto'
@@ -15,6 +15,7 @@ export class AuthService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly jwtService: JwtService,
+    private readonly passwordService: PasswordService,
   ) {}
 
   async register(dto: CreateUserDto): Promise<AuthResponseDto> {
@@ -23,7 +24,7 @@ export class AuthService {
       throw new ConflictException('E-mail já cadastrado')
     }
 
-    const passwordHash = await bcrypt.hash(dto.password, 10)
+    const passwordHash = await this.passwordService.hash(dto.password)
 
     const user = await this.prisma.user.create({
       data: {
@@ -58,7 +59,7 @@ export class AuthService {
       throw new UnauthorizedException('Credenciais inválidas')
     }
 
-    const passwordMatch = await bcrypt.compare(dto.password, user.passwordHash)
+    const passwordMatch = await this.passwordService.compare(dto.password, user.passwordHash)
 
     if (!passwordMatch) {
       throw new UnauthorizedException('Credenciais inválidas')

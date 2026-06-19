@@ -3,8 +3,8 @@ import {
   ConflictException,
   NotFoundException,
 } from '@nestjs/common'
-import * as bcrypt from 'bcrypt'
 import { PrismaService } from '../prisma/prisma.service'
+import { PasswordService } from '../password/password.service'
 import { CreateUserDto } from './dto/create-user.dto'
 import { UpdateUserDto } from './dto/update-user.dto'
 import { FilterUsersDto } from './dto/filter-user.dto'
@@ -12,7 +12,10 @@ import { UserResponseDto } from './dto/user-response.dto'
 
 @Injectable()
 export class UsersService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly passwordService: PasswordService,
+  ) {}
 
   async create(dto: CreateUserDto): Promise<UserResponseDto> {
     const existing = await this.prisma.user.findUnique({ where: { email: dto.email } })
@@ -20,7 +23,7 @@ export class UsersService {
       throw new ConflictException('E-mail já cadastrado')
     }
 
-    const passwordHash = await bcrypt.hash(dto.password, 10)
+    const passwordHash = await this.passwordService.hash(dto.password)
 
     const user = await this.prisma.user.create({
       data: {
@@ -62,7 +65,7 @@ export class UsersService {
     const data: Record<string, unknown> = { ...dto }
 
     if (dto.password) {
-      data.passwordHash = await bcrypt.hash(dto.password, 10)
+      data.passwordHash = await this.passwordService.hash(dto.password)
       delete data.password
     }
 

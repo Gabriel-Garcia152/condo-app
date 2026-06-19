@@ -3,10 +3,8 @@ import { AuthService } from './auth.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { JwtService } from '@nestjs/jwt';
 import { ConflictException, UnauthorizedException } from '@nestjs/common';
-import * as bcrypt from 'bcrypt';
+import { PasswordService } from '../password/password.service';
 import { UserRole } from '../users/dto/user-role.enum';
-
-jest.mock('bcrypt');
 
 const mockPrismaService = {
   user: {
@@ -17,6 +15,11 @@ const mockPrismaService = {
 
 const mockJwtService = {
   sign: jest.fn().mockReturnValue('test_jwt_token'),
+};
+
+const mockPasswordService = {
+  hash: jest.fn().mockResolvedValue('hashed_password'),
+  compare: jest.fn().mockResolvedValue(true),
 };
 
 const mockUser = {
@@ -33,6 +36,7 @@ describe('AuthService', () => {
   let service: AuthService;
   let prisma: typeof mockPrismaService;
   let jwt: typeof mockJwtService;
+  let passwordService: typeof mockPasswordService;
 
   beforeEach(async () => {
     const module: TestingModule = await Test.createTestingModule({
@@ -40,12 +44,14 @@ describe('AuthService', () => {
         AuthService,
         { provide: PrismaService, useValue: mockPrismaService },
         { provide: JwtService, useValue: mockJwtService },
+        { provide: PasswordService, useValue: mockPasswordService },
       ],
     }).compile();
 
     service = module.get<AuthService>(AuthService);
     prisma = module.get(PrismaService);
     jwt = module.get(JwtService);
+    passwordService = module.get(PasswordService);
 
     jest.clearAllMocks();
   });
@@ -57,7 +63,7 @@ describe('AuthService', () => {
   describe('register', () => {
     it('should register a new user and return a token', async () => {
       prisma.user.findUnique.mockResolvedValue(null);
-      (bcrypt.hash as jest.Mock).mockResolvedValue('hashed_password');
+      passwordService.hash.mockResolvedValue('hashed_password');
       prisma.user.create.mockResolvedValue(mockUser);
 
       const dto = {
@@ -71,7 +77,7 @@ describe('AuthService', () => {
       const result = await service.register(dto);
 
       expect(prisma.user.findUnique).toHaveBeenCalledWith({ where: { email: dto.email } });
-      expect(bcrypt.hash).toHaveBeenCalledWith(dto.password, 10);
+      expect(passwordService.hash).toHaveBeenCalledWith(dto.password);
       expect(prisma.user.create).toHaveBeenCalledWith({
         data: {
           name: dto.name,
@@ -120,7 +126,7 @@ describe('AuthService', () => {
   describe('login', () => {
     it('should authenticate user and return a token', async () => {
       prisma.user.findUnique.mockResolvedValue(mockUser);
-      (bcrypt.compare as jest.Mock).mockResolvedValue(true);
+      passwordService.compare.mockResolvedValue(true);
 
       const dto = {
         email: 'test@example.com',
@@ -130,7 +136,7 @@ describe('AuthService', () => {
       const result = await service.login(dto);
 
       expect(prisma.user.findUnique).toHaveBeenCalledWith({ where: { email: dto.email } });
-      expect(bcrypt.compare).toHaveBeenCalledWith(dto.password, mockUser.passwordHash);
+      expect(passwordService.compare).toHaveBeenCalledWith(dto.password, mockUser.passwordHash);
       expect(jwt.sign).toHaveBeenCalledWith({
         sub: mockUser.id,
         email: mockUser.email,
@@ -164,7 +170,7 @@ describe('AuthService', () => {
 
     it('should throw UnauthorizedException if password does not match', async () => {
       prisma.user.findUnique.mockResolvedValue(mockUser);
-      (bcrypt.compare as jest.Mock).mockResolvedValue(false);
+      passwordService.compare.mockResolvedValue(false);
 
       const dto = {
         email: 'test@example.com',

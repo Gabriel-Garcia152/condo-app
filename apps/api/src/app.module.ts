@@ -1,13 +1,14 @@
-import { Module } from '@nestjs/common';
-import { ConfigModule } from '@nestjs/config';
-import { ThrottlerModule } from '@nestjs/throttler';
-import { AppController } from './app.controller';
-import { AppService } from './app.service';
-import { UsersModule } from './modules/users/users.module';
-import { CondominiumModule } from './modules/condominium/condominium.module';
-import { RequestModule } from './modules/request/request.module';
-import { AuthModule } from './modules/auth/auth.module';
-import { PrismaModule } from './modules/prisma/prisma.module';
+import { Module } from '@nestjs/common'
+import { ConfigModule } from '@nestjs/config'
+import { ThrottlerModule } from '@nestjs/throttler'
+import { AppController } from './app.controller'
+import { AppService } from './app.service'
+import { UsersModule } from './modules/users/users.module'
+import { CondominiumModule } from './modules/condominium/condominium.module'
+import { RequestModule } from './modules/request/request.module'
+import { AuthModule } from './modules/auth/auth.module'
+import { PrismaModule } from './modules/prisma/prisma.module'
+import { PasswordModule } from './modules/password/password.module'
 
 @Module({
   imports: [
@@ -27,6 +28,7 @@ import { PrismaModule } from './modules/prisma/prisma.module';
       },
     ]),
     PrismaModule,
+    PasswordModule,
     AuthModule,
     UsersModule,
     CondominiumModule,
