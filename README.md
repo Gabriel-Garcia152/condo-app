@@ -8,12 +8,13 @@ Plataforma para centralizar solicitações de manutenção em condomínios, cone
 
 ## Estrutura do projeto
 
-Este repositório segue o padrão **monorepo**, contendo múltiplas aplicações:
+Este repositório segue o padrão **monorepo** com npm workspaces:
 
 ```id="y7h8mn"
 apps/
   api/        # Backend (NestJS + Prisma)
-  mobile/     # Aplicativo (em desenvolvimento)
+packages/
+  shared-types/  # Contratos compartilhados (enums, interfaces, inputs)
 ```
 
 ---
@@ -54,9 +55,20 @@ Backend responsável por:
 ## Como rodar o projeto (API)
 
 ```bash id="2a3s4d"
+# 1. Instalar dependências (a partir da raiz, workspaces resolvem tudo)
+npm install
+
+# 2. Build dos pacotes compartilhados
+npm run -w packages/shared-types build
+
+# 3. Subir banco de dados
 docker compose up -d
+
+# 4. Rodar migrations
 cd apps/api
 npx prisma migrate dev
+
+# 5. Iniciar servidor
 npm run start:dev
 ```
 
