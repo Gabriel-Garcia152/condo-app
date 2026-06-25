@@ -1,8 +1,9 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger'
 import { IsEnum, IsOptional, IsString } from 'class-validator'
-import { RequestStatus } from '@prisma/client'
+import { RequestStatus } from '@condo-app/shared-types'
+import type { IUpdateStatusInput } from '@condo-app/shared-types'
 
-export class UpdateStatusDto {
+export class UpdateStatusDto implements IUpdateStatusInput {
   @ApiProperty({ enum: RequestStatus })
   @IsEnum(RequestStatus)
   status!: RequestStatus

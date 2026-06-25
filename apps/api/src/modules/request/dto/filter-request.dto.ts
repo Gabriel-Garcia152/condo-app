@@ -1,8 +1,9 @@
 import { ApiPropertyOptional } from '@nestjs/swagger'
 import { IsEnum, IsOptional, IsUUID } from 'class-validator'
-import { RequestStatus } from '@prisma/client'
+import { RequestStatus } from '@condo-app/shared-types'
+import type { IFilterRequestInput } from '@condo-app/shared-types'
 
-export class FilterRequestDto {
+export class FilterRequestDto implements IFilterRequestInput {
   @ApiPropertyOptional({ enum: RequestStatus })
   @IsOptional()
   @IsEnum(RequestStatus)

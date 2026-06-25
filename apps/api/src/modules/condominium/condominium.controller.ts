@@ -18,7 +18,7 @@ import { CondominiumResponseDto } from './dto/condominium-response.dto';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
 import { Roles } from '../auth/decorators/roles.decorator';
-import { UserRole } from '../users/dto/user-role.enum';
+import { UserRole } from '@condo-app/shared-types';
 
 @ApiTags('condominium')
 @Controller('condominium')

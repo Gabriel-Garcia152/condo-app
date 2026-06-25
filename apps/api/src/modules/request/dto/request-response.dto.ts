@@ -1,7 +1,8 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger'
-import { ServiceArea, RequestStatus } from '@prisma/client'
+import { ServiceArea, RequestStatus } from '@condo-app/shared-types'
+import type { IRequest, IStatusHistoryEntry } from '@condo-app/shared-types'
 
-class StatusHistoryEntry {
+class StatusHistoryEntry implements IStatusHistoryEntry {
   @ApiProperty()
   id!: string
 
@@ -18,7 +19,7 @@ class StatusHistoryEntry {
   comment?: string
 }
 
-export class RequestResponseDto {
+export class RequestResponseDto implements IRequest {
   @ApiProperty()
   id!: string
 

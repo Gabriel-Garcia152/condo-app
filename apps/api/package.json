@@ -21,6 +21,7 @@
     "start:hmr": "nest build --webpack --webpackPath webpack-hmr.config.js --watch"
   },
   "dependencies": {
+    "@condo-app/shared-types": "*",
     "@nestjs/common": "^11.0.1",
     "@nestjs/config": "^4.0.4",
     "@nestjs/core": "^11.0.1",

@@ -4,7 +4,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { JwtService } from '@nestjs/jwt';
 import { ConflictException, UnauthorizedException } from '@nestjs/common';
 import { PasswordService } from '../password/password.service';
-import { UserRole } from '../users/dto/user-role.enum';
+import { UserRole } from '@condo-app/shared-types';
 
 const mockPrismaService = {
   user: {

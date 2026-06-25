@@ -3,7 +3,7 @@ import {
   NotFoundException,
   ForbiddenException,
 } from '@nestjs/common'
-import { RequestStatus, UserRole } from '@prisma/client'
+import { RequestStatus, UserRole } from '@condo-app/shared-types'
 import { PrismaService } from '../prisma/prisma.service'
 import { CreateRequestDto } from './dto/create-request.dto'
 import { UpdateRequestDto } from './dto/update-request.dto'

@@ -1,6 +1,7 @@
 import { ApiProperty } from '@nestjs/swagger'
+import type { ICondominium } from '@condo-app/shared-types'
 
-export class CondominiumResponseDto {
+export class CondominiumResponseDto implements ICondominium {
   @ApiProperty()
   id!: string
 

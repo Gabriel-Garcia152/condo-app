@@ -21,7 +21,7 @@ import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard'
 import { RolesGuard } from '../auth/guards/roles.guard'
 import { Roles } from '../auth/decorators/roles.decorator'
 import { CurrentUser } from '../auth/decorators/current-user.decorator'
-import { UserRole } from './dto/user-role.enum'
+import { UserRole } from '@condo-app/shared-types'
 
 @ApiTags('users')
 @Controller('users')

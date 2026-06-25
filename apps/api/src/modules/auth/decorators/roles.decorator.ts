@@ -1,5 +1,5 @@
 import { SetMetadata } from '@nestjs/common'
-import { UserRole } from '../../users/dto/user-role.enum'
+import { UserRole } from '@condo-app/shared-types'
 
 export const ROLES_KEY = 'roles'
 export const Roles = (...roles: UserRole[]) => SetMetadata(ROLES_KEY, roles)

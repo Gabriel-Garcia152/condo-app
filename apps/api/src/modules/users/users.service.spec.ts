@@ -3,7 +3,7 @@ import { UsersService } from './users.service'
 import { PrismaService } from '../prisma/prisma.service'
 import { PasswordService } from '../password/password.service'
 import { ConflictException, NotFoundException } from '@nestjs/common'
-import { UserRole } from './dto/user-role.enum'
+import { UserRole } from '@condo-app/shared-types'
 
 const mockPrismaService = {
   user: {

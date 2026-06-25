@@ -1,7 +1,8 @@
 import { ApiProperty } from '@nestjs/swagger'
 import { IsEmail, IsString } from 'class-validator'
+import type { ILoginInput } from '@condo-app/shared-types'
 
-export class LoginDto {
+export class LoginDto implements ILoginInput {
   @ApiProperty({ example: 'john@example.com' })
   @IsEmail()
   email!: string

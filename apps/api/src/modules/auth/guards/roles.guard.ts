@@ -1,6 +1,6 @@
 import { Injectable, CanActivate, ExecutionContext, ForbiddenException } from '@nestjs/common'
 import { Reflector } from '@nestjs/core'
-import { UserRole } from '../../users/dto/user-role.enum'
+import { UserRole } from '@condo-app/shared-types'
 import { ROLES_KEY } from '../decorators/roles.decorator'
 
 @Injectable()

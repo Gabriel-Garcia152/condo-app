@@ -2,7 +2,7 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { RequestService } from './request.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { NotFoundException, ForbiddenException } from '@nestjs/common';
-import { UserRole } from '@prisma/client';
+import { UserRole } from '@condo-app/shared-types';
 
 const mockPrismaService = {
   request: {

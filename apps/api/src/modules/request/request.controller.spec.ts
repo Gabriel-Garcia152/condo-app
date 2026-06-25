@@ -3,7 +3,7 @@ import { RequestController } from './request.controller';
 import { RequestService } from './request.service';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
-import { UserRole } from '../users/dto/user-role.enum';
+import { UserRole } from '@condo-app/shared-types';
 
 const mockUser = { id: 'user1', role: UserRole.RESIDENT, condominiumId: 'condo1' };
 

@@ -1,8 +1,9 @@
 import { ApiProperty } from '@nestjs/swagger'
 import { IsString, IsNotEmpty, IsEnum, IsUUID, Length } from 'class-validator'
-import { ServiceArea } from '@prisma/client'
+import { ServiceArea } from '@condo-app/shared-types'
+import type { ICreateRequestInput } from '@condo-app/shared-types'
 
-export class CreateRequestDto {
+export class CreateRequestDto implements ICreateRequestInput {
   @ApiProperty({ example: 'Vazamento na pia do banheiro' })
   @IsString()
   @IsNotEmpty()

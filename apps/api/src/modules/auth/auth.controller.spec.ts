@@ -1,7 +1,7 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { AuthController } from './auth.controller';
 import { AuthService } from './auth.service';
-import { UserRole } from '../users/dto/user-role.enum';
+import { UserRole } from '@condo-app/shared-types';
 import { ThrottlerGuard } from '@nestjs/throttler';
 
 const mockAuthResponse = {

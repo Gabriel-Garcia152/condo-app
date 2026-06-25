@@ -1,8 +1,9 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger'
 import { IsEmail, IsEnum, IsOptional, IsString, IsUUID, MinLength } from 'class-validator'
-import { UserRole } from './user-role.enum'
+import { UserRole } from '@condo-app/shared-types'
+import type { ICreateUserInput } from '@condo-app/shared-types'
 
-export class CreateUserDto {
+export class CreateUserDto implements ICreateUserInput {
   @ApiProperty({ example: 'John Doe' })
   @IsString()
   name!: string

@@ -1,7 +1,8 @@
 import { ApiProperty } from '@nestjs/swagger'
 import { IsString, IsNotEmpty, Length, Matches } from 'class-validator'
+import type { ICreateCondominiumInput } from '@condo-app/shared-types'
 
-export class CreateCondominiumDto {
+export class CreateCondominiumDto implements ICreateCondominiumInput {
   @ApiProperty({ example: 'Residencial das Flores' })
   @IsString()
   @IsNotEmpty()

@@ -1,7 +1,8 @@
 import { ApiProperty } from '@nestjs/swagger'
+import type { IAuthResponse } from '@condo-app/shared-types'
 import { UserResponseDto } from '../../users/dto/user-response.dto'
 
-export class AuthResponseDto {
+export class AuthResponseDto implements IAuthResponse {
   @ApiProperty({ example: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...' })
   access_token!: string
 

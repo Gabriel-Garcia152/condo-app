@@ -1,7 +1,8 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger'
-import { UserRole } from './user-role.enum'
+import { UserRole } from '@condo-app/shared-types'
+import type { IUser } from '@condo-app/shared-types'
 
-export class UserResponseDto {
+export class UserResponseDto implements IUser {
   @ApiProperty()
   id!: string
 
