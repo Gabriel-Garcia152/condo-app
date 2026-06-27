@@ -13,6 +13,9 @@ on:
 
 jobs:
   lint:
+    env:
+      DATABASE_URL: 'postgresql://user:password@localhost:5432/nest_app?schema=public'
+      
     runs-on: ubuntu-latest
 
     steps:
