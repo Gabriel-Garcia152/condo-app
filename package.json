@@ -4,5 +4,10 @@
   "workspaces": [
     "apps/*",
     "packages/*"
-  ]
+  ],
+  "scripts": {
+    "lint": "npm run -w @condo-app/api lint",
+    "test": "npm run -w @condo-app/api test",
+    "build": "npm run -w @condo-app/api build"
+  }
 }
