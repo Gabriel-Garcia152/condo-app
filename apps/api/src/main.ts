@@ -3,7 +3,9 @@ import { AppModule } from './app.module';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import { ValidationPipe } from '@nestjs/common';
 
-declare const module: any;
+declare const module: {
+  hot?: { accept(): void; dispose(cb: () => void): void };
+};
 
 async function bootstrap() {
   const app = await NestFactory.create(AppModule);
@@ -27,7 +29,7 @@ async function bootstrap() {
 
   if (module.hot) {
     module.hot.accept();
-    module.hot.dispose(() => app.close());
+    module.hot.dispose(() => void app.close());
   }
 }
-bootstrap();
+void bootstrap();

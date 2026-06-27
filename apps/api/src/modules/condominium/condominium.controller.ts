@@ -10,7 +10,12 @@ import {
   HttpCode,
   HttpStatus,
 } from '@nestjs/common';
-import { ApiBearerAuth, ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger';
+import {
+  ApiBearerAuth,
+  ApiOperation,
+  ApiResponse,
+  ApiTags,
+} from '@nestjs/swagger';
 import { CondominiumService } from './condominium.service';
 import { CreateCondominiumDto } from './dto/create-condominium.dto';
 import { UpdateCondominiumDto } from './dto/update-condominium.dto';
@@ -31,7 +36,9 @@ export class CondominiumController {
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Cria um novo condomínio' })
   @ApiResponse({ status: 201, type: CondominiumResponseDto })
-  create(@Body() createCondominiumDto: CreateCondominiumDto): Promise<CondominiumResponseDto> {
+  create(
+    @Body() createCondominiumDto: CreateCondominiumDto,
+  ): Promise<CondominiumResponseDto> {
     return this.condominiumService.create(createCondominiumDto);
   }
 

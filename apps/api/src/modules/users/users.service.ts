@@ -2,13 +2,14 @@ import {
   Injectable,
   ConflictException,
   NotFoundException,
-} from '@nestjs/common'
-import { PrismaService } from '../prisma/prisma.service'
-import { PasswordService } from '../password/password.service'
-import { CreateUserDto } from './dto/create-user.dto'
-import { UpdateUserDto } from './dto/update-user.dto'
-import { FilterUsersDto } from './dto/filter-user.dto'
-import { UserResponseDto } from './dto/user-response.dto'
+} from '@nestjs/common';
+import { UserRole } from '@condo-app/shared-types';
+import { PrismaService } from '../prisma/prisma.service';
+import { PasswordService } from '../password/password.service';
+import { CreateUserDto } from './dto/create-user.dto';
+import { UpdateUserDto } from './dto/update-user.dto';
+import { FilterUsersDto } from './dto/filter-user.dto';
+import { UserResponseDto } from './dto/user-response.dto';
 
 @Injectable()
 export class UsersService {
@@ -18,12 +19,14 @@ export class UsersService {
   ) {}
 
   async create(dto: CreateUserDto): Promise<UserResponseDto> {
-    const existing = await this.prisma.user.findUnique({ where: { email: dto.email } })
+    const existing = await this.prisma.user.findUnique({
+      where: { email: dto.email },
+    });
     if (existing) {
-      throw new ConflictException('E-mail já cadastrado')
+      throw new ConflictException('E-mail já cadastrado');
     }
 
-    const passwordHash = await this.passwordService.hash(dto.password)
+    const passwordHash = await this.passwordService.hash(dto.password);
 
     const user = await this.prisma.user.create({
       data: {
@@ -34,65 +37,67 @@ export class UsersService {
         condominiumId: dto.condominiumId,
         companyId: dto.companyId ?? null,
       },
-    })
+    });
 
-    return this.toResponse(user)
+    return this.toResponse(user);
   }
 
   async findAll(filterDto: FilterUsersDto): Promise<UserResponseDto[]> {
     const users = await this.prisma.user.findMany({
       where: {
         ...(filterDto.role ? { role: filterDto.role } : {}),
-        ...(filterDto.condominiumId ? { condominiumId: filterDto.condominiumId } : {}),
+        ...(filterDto.condominiumId
+          ? { condominiumId: filterDto.condominiumId }
+          : {}),
       },
       orderBy: { name: 'asc' },
-    })
+    });
 
-    return users.map(this.toResponse)
+    return users.map((u) => this.toResponse(u));
   }
 
   async findOne(id: string): Promise<UserResponseDto> {
-    const user = await this.prisma.user.findUnique({ where: { id } })
+    const user = await this.prisma.user.findUnique({ where: { id } });
     if (!user) {
-      throw new NotFoundException(`Usuário ${id} não encontrado`)
+      throw new NotFoundException(`Usuário ${id} não encontrado`);
     }
-    return this.toResponse(user)
+    return this.toResponse(user);
   }
 
   async update(id: string, dto: UpdateUserDto): Promise<UserResponseDto> {
-    await this.findOne(id)
+    await this.findOne(id);
 
-    const data: Record<string, unknown> = { ...dto }
+    const data: Record<string, unknown> = { ...dto };
 
     if (dto.password) {
-      data.passwordHash = await this.passwordService.hash(dto.password)
-      delete data.password
+      data.passwordHash = await this.passwordService.hash(dto.password);
+      delete data.password;
     }
 
-    const updated = await this.prisma.user.update({ where: { id }, data })
-    return this.toResponse(updated)
+    const updated = await this.prisma.user.update({ where: { id }, data });
+    return this.toResponse(updated);
   }
 
   async remove(id: string): Promise<void> {
-    await this.findOne(id)
-    await this.prisma.user.delete({ where: { id } })
+    await this.findOne(id);
+    await this.prisma.user.delete({ where: { id } });
   }
 
   private toResponse(user: {
-    id: string
-    name: string
-    email: string
-    role: string
-    condominiumId: string
-    companyId: string | null
+    id: string;
+    name: string;
+    email: string;
+    role: string;
+    condominiumId: string;
+    companyId: string | null;
   }): UserResponseDto {
     return {
       id: user.id,
       name: user.name,
       email: user.email,
-      role: user.role as any,
+      role: user.role as UserRole,
       condominiumId: user.condominiumId,
       companyId: user.companyId ?? undefined,
-    }
+    };
   }
 }

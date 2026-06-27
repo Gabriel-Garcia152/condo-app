@@ -1,23 +1,23 @@
-import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger'
-import { UserRole } from '@condo-app/shared-types'
-import type { IUser } from '@condo-app/shared-types'
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { UserRole } from '@condo-app/shared-types';
+import type { IUser } from '@condo-app/shared-types';
 
 export class UserResponseDto implements IUser {
   @ApiProperty()
-  id!: string
+  id!: string;
 
   @ApiProperty()
-  name!: string
+  name!: string;
 
   @ApiProperty()
-  email!: string
+  email!: string;
 
   @ApiProperty({ enum: UserRole })
-  role!: UserRole
+  role!: UserRole;
 
   @ApiProperty()
-  condominiumId!: string
+  condominiumId!: string;
 
   @ApiPropertyOptional()
-  companyId?: string
+  companyId?: string;
 }

@@ -76,7 +76,9 @@ describe('AuthService', () => {
 
       const result = await service.register(dto);
 
-      expect(prisma.user.findUnique).toHaveBeenCalledWith({ where: { email: dto.email } });
+      expect(prisma.user.findUnique).toHaveBeenCalledWith({
+        where: { email: dto.email },
+      });
       expect(passwordService.hash).toHaveBeenCalledWith(dto.password);
       expect(prisma.user.create).toHaveBeenCalledWith({
         data: {
@@ -135,8 +137,13 @@ describe('AuthService', () => {
 
       const result = await service.login(dto);
 
-      expect(prisma.user.findUnique).toHaveBeenCalledWith({ where: { email: dto.email } });
-      expect(passwordService.compare).toHaveBeenCalledWith(dto.password, mockUser.passwordHash);
+      expect(prisma.user.findUnique).toHaveBeenCalledWith({
+        where: { email: dto.email },
+      });
+      expect(passwordService.compare).toHaveBeenCalledWith(
+        dto.password,
+        mockUser.passwordHash,
+      );
       expect(jwt.sign).toHaveBeenCalledWith({
         sub: mockUser.id,
         email: mockUser.email,

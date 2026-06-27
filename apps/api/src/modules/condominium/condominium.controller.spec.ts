@@ -1,8 +1,8 @@
-import { Test, TestingModule } from '@nestjs/testing'
-import { CondominiumController } from './condominium.controller'
-import { CondominiumService } from './condominium.service'
-import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard'
-import { RolesGuard } from '../auth/guards/roles.guard'
+import { Test, TestingModule } from '@nestjs/testing';
+import { CondominiumController } from './condominium.controller';
+import { CondominiumService } from './condominium.service';
+import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import { RolesGuard } from '../auth/guards/roles.guard';
 
 const mockCondominiumResponse = {
   id: 'condo1',

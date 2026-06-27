@@ -1,7 +1,7 @@
-import { Module } from '@nestjs/common'
-import { CondominiumService } from './condominium.service'
-import { CondominiumController } from './condominium.controller'
-import { PrismaModule } from '../prisma/prisma.module'
+import { Module } from '@nestjs/common';
+import { CondominiumService } from './condominium.service';
+import { CondominiumController } from './condominium.controller';
+import { PrismaModule } from '../prisma/prisma.module';
 
 @Module({
   imports: [PrismaModule],

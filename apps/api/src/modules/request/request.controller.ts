@@ -10,19 +10,24 @@ import {
   UseGuards,
   HttpCode,
   HttpStatus,
-} from '@nestjs/common'
-import { ApiBearerAuth, ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger'
-import { RequestService } from './request.service'
-import { CreateRequestDto } from './dto/create-request.dto'
-import { UpdateRequestDto } from './dto/update-request.dto'
-import { UpdateStatusDto } from './dto/update-status.dto'
-import { FilterRequestDto } from './dto/filter-request.dto'
-import { RequestResponseDto } from './dto/request-response.dto'
-import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard'
-import { RolesGuard } from '../auth/guards/roles.guard'
-import { Roles } from '../auth/decorators/roles.decorator'
-import { CurrentUser } from '../auth/decorators/current-user.decorator'
-import { UserRole } from '@condo-app/shared-types'
+} from '@nestjs/common';
+import {
+  ApiBearerAuth,
+  ApiOperation,
+  ApiResponse,
+  ApiTags,
+} from '@nestjs/swagger';
+import { RequestService } from './request.service';
+import { CreateRequestDto } from './dto/create-request.dto';
+import { UpdateRequestDto } from './dto/update-request.dto';
+import { UpdateStatusDto } from './dto/update-status.dto';
+import { FilterRequestDto } from './dto/filter-request.dto';
+import { RequestResponseDto } from './dto/request-response.dto';
+import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import { RolesGuard } from '../auth/guards/roles.guard';
+import { Roles } from '../auth/decorators/roles.decorator';
+import { CurrentUser } from '../auth/decorators/current-user.decorator';
+import { UserRole } from '@condo-app/shared-types';
 
 @ApiTags('request')
 @Controller('request')
@@ -40,7 +45,7 @@ export class RequestController {
     @Body() dto: CreateRequestDto,
     @CurrentUser() user: { id: string; role: UserRole; condominiumId: string },
   ): Promise<RequestResponseDto> {
-    return this.requestService.create(dto, user)
+    return this.requestService.create(dto, user);
   }
 
   @Get()
@@ -50,7 +55,7 @@ export class RequestController {
     @Query() filter: FilterRequestDto,
     @CurrentUser() user: { id: string; role: UserRole; condominiumId: string },
   ): Promise<RequestResponseDto[]> {
-    return this.requestService.findAll(filter, user)
+    return this.requestService.findAll(filter, user);
   }
 
   @Get(':id')
@@ -60,7 +65,7 @@ export class RequestController {
     @Param('id') id: string,
     @CurrentUser() user: { id: string; role: UserRole; condominiumId: string },
   ): Promise<RequestResponseDto> {
-    return this.requestService.findOne(id, user)
+    return this.requestService.findOne(id, user);
   }
 
   @Patch(':id')
@@ -73,7 +78,7 @@ export class RequestController {
     @Body() dto: UpdateRequestDto,
     @CurrentUser() user: { id: string; role: UserRole; condominiumId: string },
   ): Promise<RequestResponseDto> {
-    return this.requestService.update(id, dto, user)
+    return this.requestService.update(id, dto, user);
   }
 
   @Patch(':id/status')
@@ -86,7 +91,7 @@ export class RequestController {
     @Body() dto: UpdateStatusDto,
     @CurrentUser() user: { id: string; role: UserRole; condominiumId: string },
   ): Promise<RequestResponseDto> {
-    return this.requestService.updateStatus(id, dto, user)
+    return this.requestService.updateStatus(id, dto, user);
   }
 
   @Delete(':id')
@@ -99,6 +104,6 @@ export class RequestController {
     @Param('id') id: string,
     @CurrentUser() user: { id: string; role: UserRole; condominiumId: string },
   ): Promise<void> {
-    return this.requestService.remove(id, user)
+    return this.requestService.remove(id, user);
   }
 }

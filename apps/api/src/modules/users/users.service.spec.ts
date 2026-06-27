@@ -1,9 +1,9 @@
-import { Test, TestingModule } from '@nestjs/testing'
-import { UsersService } from './users.service'
-import { PrismaService } from '../prisma/prisma.service'
-import { PasswordService } from '../password/password.service'
-import { ConflictException, NotFoundException } from '@nestjs/common'
-import { UserRole } from '@condo-app/shared-types'
+import { Test, TestingModule } from '@nestjs/testing';
+import { UsersService } from './users.service';
+import { PrismaService } from '../prisma/prisma.service';
+import { PasswordService } from '../password/password.service';
+import { ConflictException, NotFoundException } from '@nestjs/common';
+import { UserRole } from '@condo-app/shared-types';
 
 const mockPrismaService = {
   user: {
@@ -71,7 +71,9 @@ describe('UsersService', () => {
 
       const result = await service.create(dto);
 
-      expect(prisma.user.findUnique).toHaveBeenCalledWith({ where: { email: dto.email } });
+      expect(prisma.user.findUnique).toHaveBeenCalledWith({
+        where: { email: dto.email },
+      });
       expect(passwordService.hash).toHaveBeenCalledWith(dto.password);
       expect(prisma.user.create).toHaveBeenCalledWith({
         data: {
@@ -125,7 +127,10 @@ describe('UsersService', () => {
     it('should apply filters when provided', async () => {
       prisma.user.findMany.mockResolvedValue([mockUser]);
 
-      await service.findAll({ role: UserRole.RESIDENT, condominiumId: 'condo1' });
+      await service.findAll({
+        role: UserRole.RESIDENT,
+        condominiumId: 'condo1',
+      });
 
       expect(prisma.user.findMany).toHaveBeenCalledWith({
         where: { role: UserRole.RESIDENT, condominiumId: 'condo1' },
@@ -140,7 +145,9 @@ describe('UsersService', () => {
 
       const result = await service.findOne('1');
 
-      expect(prisma.user.findUnique).toHaveBeenCalledWith({ where: { id: '1' } });
+      expect(prisma.user.findUnique).toHaveBeenCalledWith({
+        where: { id: '1' },
+      });
       expect(result.id).toEqual(mockUser.id);
     });
 
@@ -154,7 +161,10 @@ describe('UsersService', () => {
   describe('update', () => {
     it('should update a user without password change', async () => {
       prisma.user.findUnique.mockResolvedValue(mockUser);
-      prisma.user.update.mockResolvedValue({ ...mockUser, name: 'Updated Name' });
+      prisma.user.update.mockResolvedValue({
+        ...mockUser,
+        name: 'Updated Name',
+      });
 
       const result = await service.update('1', { name: 'Updated Name' });
 
@@ -168,7 +178,10 @@ describe('UsersService', () => {
     it('should hash new password if provided during update', async () => {
       prisma.user.findUnique.mockResolvedValue(mockUser);
       passwordService.hash.mockResolvedValue('new_hashed_password');
-      prisma.user.update.mockResolvedValue({ ...mockUser, passwordHash: 'new_hashed_password' });
+      prisma.user.update.mockResolvedValue({
+        ...mockUser,
+        passwordHash: 'new_hashed_password',
+      });
 
       await service.update('1', { password: 'new_password' });
 

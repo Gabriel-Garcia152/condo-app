@@ -12,7 +12,11 @@ describe('PrismaService', () => {
         {
           provide: ConfigService,
           useValue: {
-            getOrThrow: jest.fn().mockReturnValue('postgresql://user:password@localhost:5432/nest_app?schema=public'),
+            getOrThrow: jest
+              .fn()
+              .mockReturnValue(
+                'postgresql://user:password@localhost:5432/nest_app?schema=public',
+              ),
           },
         },
       ],

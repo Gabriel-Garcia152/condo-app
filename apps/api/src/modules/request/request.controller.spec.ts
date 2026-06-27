@@ -5,7 +5,11 @@ import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
 import { UserRole } from '@condo-app/shared-types';
 
-const mockUser = { id: 'user1', role: UserRole.RESIDENT, condominiumId: 'condo1' };
+const mockUser = {
+  id: 'user1',
+  role: UserRole.RESIDENT,
+  condominiumId: 'condo1',
+};
 
 const mockRequestResponse = {
   id: 'req1',
@@ -36,9 +40,7 @@ describe('RequestController', () => {
   beforeEach(async () => {
     const module: TestingModule = await Test.createTestingModule({
       controllers: [RequestController],
-      providers: [
-        { provide: RequestService, useValue: mockRequestService },
-      ],
+      providers: [{ provide: RequestService, useValue: mockRequestService }],
     })
       .overrideGuard(JwtAuthGuard)
       .useValue({ canActivate: jest.fn().mockReturnValue(true) })
@@ -98,10 +100,18 @@ describe('RequestController', () => {
 
   describe('updateStatus', () => {
     it('should call RequestService.updateStatus with id, dto and user', async () => {
-      const syndicUser = { id: 'syndic1', role: UserRole.SYNDIC, condominiumId: 'condo1' };
+      const syndicUser = {
+        id: 'syndic1',
+        role: UserRole.SYNDIC,
+        condominiumId: 'condo1',
+      };
       const dto = { status: 'PENDING' as const, comment: 'Aprovado' };
       const result = await controller.updateStatus('req1', dto, syndicUser);
-      expect(service.updateStatus).toHaveBeenCalledWith('req1', dto, syndicUser);
+      expect(service.updateStatus).toHaveBeenCalledWith(
+        'req1',
+        dto,
+        syndicUser,
+      );
       expect(result).toEqual(mockRequestResponse);
     });
   });

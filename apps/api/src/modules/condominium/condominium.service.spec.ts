@@ -1,7 +1,7 @@
-import { Test, TestingModule } from '@nestjs/testing'
-import { CondominiumService } from './condominium.service'
-import { PrismaService } from '../prisma/prisma.service'
-import { ConflictException, NotFoundException } from '@nestjs/common'
+import { Test, TestingModule } from '@nestjs/testing';
+import { CondominiumService } from './condominium.service';
+import { PrismaService } from '../prisma/prisma.service';
+import { ConflictException, NotFoundException } from '@nestjs/common';
 
 const mockPrismaService = {
   condominium: {
@@ -30,12 +30,12 @@ describe('CondominiumService', () => {
         CondominiumService,
         { provide: PrismaService, useValue: mockPrismaService },
       ],
-    }).compile()
+    }).compile();
 
-    service = module.get<CondominiumService>(CondominiumService)
-    prisma = module.get(PrismaService)
+    service = module.get<CondominiumService>(CondominiumService);
+    prisma = module.get(PrismaService);
 
-    jest.clearAllMocks()
+    jest.clearAllMocks();
   });
 
   it('should be defined', () => {

@@ -1,52 +1,52 @@
-import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger'
-import { ServiceArea, RequestStatus } from '@condo-app/shared-types'
-import type { IRequest, IStatusHistoryEntry } from '@condo-app/shared-types'
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { ServiceArea, RequestStatus } from '@condo-app/shared-types';
+import type { IRequest, IStatusHistoryEntry } from '@condo-app/shared-types';
 
 class StatusHistoryEntry implements IStatusHistoryEntry {
   @ApiProperty()
-  id!: string
+  id!: string;
 
   @ApiPropertyOptional()
-  oldStatus?: RequestStatus
+  oldStatus?: RequestStatus;
 
   @ApiProperty({ enum: RequestStatus })
-  newStatus!: RequestStatus
+  newStatus!: RequestStatus;
 
   @ApiProperty()
-  changedAt!: Date
+  changedAt!: Date;
 
   @ApiPropertyOptional()
-  comment?: string
+  comment?: string;
 }
 
 export class RequestResponseDto implements IRequest {
   @ApiProperty()
-  id!: string
+  id!: string;
 
   @ApiProperty()
-  title!: string
+  title!: string;
 
   @ApiProperty()
-  description!: string
+  description!: string;
 
   @ApiProperty({ enum: ServiceArea })
-  area!: ServiceArea
+  area!: ServiceArea;
 
   @ApiProperty({ enum: RequestStatus })
-  status!: RequestStatus
+  status!: RequestStatus;
 
   @ApiProperty()
-  createdAt!: Date
+  createdAt!: Date;
 
   @ApiProperty()
-  updatedAt!: Date
+  updatedAt!: Date;
 
   @ApiProperty()
-  requesterId!: string
+  requesterId!: string;
 
   @ApiProperty()
-  condominiumId!: string
+  condominiumId!: string;
 
   @ApiPropertyOptional({ type: [StatusHistoryEntry] })
-  history?: StatusHistoryEntry[]
+  history?: StatusHistoryEntry[];
 }
