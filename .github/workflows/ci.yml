@@ -23,9 +23,22 @@ jobs:
           node-version: 22.x
           cache: npm
 
-      - run: npm ci
-      - run: npx prisma generate
-      - run: npm run lint
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build shared packages
+        run: npm run -w @condo-app/shared-types build
+
+      - name: Generate Prisma Client
+        run: npx prisma generate
+        working-directory: apps/api
+
+      - name: Run migrations
+        run: npx prisma migrate deploy
+        working-directory: apps/api
+
+      - name: Lint
+        run: npm run lint
 
   test:
     env:
