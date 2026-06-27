@@ -11,11 +11,11 @@ on:
       - main
       - develop
 
+env:
+  DATABASE_URL: 'postgresql://user:password@localhost:5432/nest_app?schema=public'
+
 jobs:
   lint:
-    env:
-      DATABASE_URL: 'postgresql://user:password@localhost:5432/nest_app?schema=public'
-
     runs-on: ubuntu-latest
 
     services:
@@ -32,36 +32,16 @@ jobs:
           --health-interval=5s
           --health-timeout=5s
           --health-retries=5
-          
+
     steps:
       - uses: actions/checkout@v4
 
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22.x
-          cache: npm
-
-      - name: Install dependencies
-        run: npm ci
-
-      - name: Build shared packages
-        run: npm run -w @condo-app/shared-types build
-
-      - name: Generate Prisma Client
-        run: npx prisma generate
-        working-directory: apps/api
-
-      - name: Run migrations
-        run: npx prisma migrate deploy
-        working-directory: apps/api
+      - uses: ./.github/actions/setup
 
       - name: Lint
         run: npm run lint
 
-  test:
-    env:
-      DATABASE_URL: 'postgresql://user:password@localhost:5432/nest_app?schema=public'
-      
+  test:      
     runs-on: ubuntu-latest
 
     services:
@@ -82,26 +62,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: 22.x
-          cache: 'npm'
-          cache-dependency-path: package-lock.json
-
-      - name: Install dependencies
-        run: npm ci
-
-      - name: Build shared packages
-        run: npm run -w @condo-app/shared-types build
-
-      - name: Generate Prisma Client
-        run: npx prisma generate
-        working-directory: apps/api
-
-      - name: Run migrations
-        run: npx prisma migrate deploy
-        working-directory: apps/api
+      - uses: ./.github/actions/setup
 
       - name: Test
         run: npm run test
@@ -130,31 +91,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: 22.x
-          cache: 'npm'
-          cache-dependency-path: package-lock.json
-
-      - name: Install dependencies
-        run: npm ci
-
-      - name: Build shared packages
-        run: npm run -w @condo-app/shared-types build
-
-      - name: Generate Prisma Client
-        run: npx prisma generate
-        working-directory: apps/api
-
-      - name: Setup env
-        run: |
-          echo "DATABASE_URL=postgresql://user:password@localhost:5432/nest_app?schema=public" >> .env
-        working-directory: apps/api
-
-      - name: Run migrations
-        run: npx prisma migrate deploy
-        working-directory: apps/api
+      - uses: ./.github/actions/setup
 
       - name: Build
         run: npm run build
