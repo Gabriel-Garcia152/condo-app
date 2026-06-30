@@ -1,86 +1,110 @@
 # Condo App - Frontend (Web)
 
-Este é o frontend do **Sistema de Gestão de Condomínios**, desenvolvido utilizando **Next.js** (App Router), **React 19**, **Tailwind CSS** e integrado ao monorepo com npm workspaces.
+Frontend do Sistema de Gestao de Condominios, desenvolvido com Next.js (App Router), React 19 e Tailwind CSS v4.
 
 ---
 
-## 🏗️ Arquitetura e Estrutura de Pastas
-
-O projeto adota uma arquitetura modular focada em separação de conceitos (Separation of Concerns) e escalabilidade. Abaixo está a descrição detalhada da estrutura de pastas em `apps/web`:
+## Estrutura de Pastas
 
 ```
 apps/web/
-├── components/          # Componentes de apresentação reutilizáveis
-│   ├── auth/            # Componentes visuais para fluxos de autenticação
-│   ├── condominium/     # Componentes visuais para condomínios
-│   ├── forms/           # Estruturas de formulários genéricas ou utilitários de input
-│   ├── layout/          # Elementos de layout estrutural (sidebar, Navbar, header)
-│   ├── requests/        # Componentes de solicitação de manutenção
-│   └── ui/              # Componentes de UI de baixo nível (botões, inputs, cards, etc.)
-├── features/            # Módulos contendo lógica de negócio e componentes inteligentes
-│   ├── auth/            # Regras e hooks de autenticação
-│   ├── condominium/     # Fluxo de dados e estados de condomínios
-│   ├── requests/        # Fluxo de chamados, filtros e histórico de manutenção
-│   └── users/           # Gestão de usuários do condomínio (moradores, síndicos)
-├── hooks/               # Custom hooks globais do React (que não pertencem a features específicas)
-├── lib/                 # Utilitários e instâncias de clientes (ex: cliente HTTP/api-client.ts)
-├── providers/           # Providers de Contexto (ex: AuthProvider, ThemeProvider, ToastProvider)
-├── services/            # Serviços de integração direta com o backend (ex: auth.ts para API de login)
-├── store/               # Gerenciamento de estado global (ex: Zustand ou React Context)
-├── styles/              # Arquivos e configurações CSS globais
-├── types/               # Definições de tipos TypeScript exclusivas do frontend
-├── src/                 # Fonte da aplicação
-│   └── app/             # Diretório de roteamento (Next.js App Router)
-│       ├── (auth)/      # Grupo de rotas de autenticação (login, register)
-│       ├── condominiums/# Rota de gestão de condomínios
-│       ├── dashboard/   # Rota principal do painel do usuário
-│       ├── profile/     # Rota de perfil do usuário
-│       ├── requests/    # Rota de solicitações de manutenção
-│       ├── favicon.ico  # Ícone da aplicação
-│       ├── globals.css  # Estilos globais carregados pelo layout principal
-│       ├── layout.tsx   # Layout raiz da aplicação
-│       └── page.tsx     # Página inicial (landing page)
-└── middleware.ts        # Middleware para proteção de rotas e controle de acesso
+├── components/
+│   ├── auth/          # LoginForm, RegisterForm
+│   ├── ui/            # button, input, card, dialog, table (shadcn/ui)
+│   ├── condominium/   # (vazio - planejado)
+│   ├── forms/         # (vazio - planejado)
+│   ├── layout/        # (vazio - planejado)
+│   └── requests/      # (vazio - planejado)
+├── features/          # (vazio - planejado)
+├── hooks/             # (vazio - planejado)
+├── lib/               # axios.ts (cliente HTTP com interceptor JWT), api-client.ts, utils.ts
+├── providers/         # AuthProvider (contexto de autenticacao)
+├── services/          # auth.ts (loginService, registerService, logoutService)
+├── store/             # (vazio - planejado)
+├── styles/            # (vazio - planejado)
+├── types/             # (vazio - planejado)
+├── src/app/
+│   ├── (auth)/
+│   │   ├── login/     # Pagina de login
+│   │   └── register/  # Pagina de cadastro
+│   ├── dashboard/     # Painel principal (protegido por middleware)
+│   ├── condominiums/  # (vazio - planejado)
+│   ├── profile/       # (vazio - planejado)
+│   ├── requests/      # (vazio - planejado)
+│   ├── layout.tsx     # Layout raiz (Providers, fontes, CSS)
+│   ├── globals.css    # Estilos globais Tailwind
+│   └── page.tsx       # Landing page
+└── middleware.ts       # Protecao de rotas (redireciona para /login se nao autenticado)
 ```
 
 ---
 
-## 🔌 Integração no Monorepo
+## Requisitos
 
-O frontend consome diretamente o pacote de tipos compartilhados na raiz do repositório:
-* **`@condo-app/shared-types`** (`packages/shared-types`): Contém todas as interfaces, enums (`UserRole`, `RequestStatus`, etc.) e tipos de entrada/saída (DTOs) que alinham a comunicação entre o frontend e a API.
+- Node.js >= 20
+- API rodando em `http://localhost:3000` (ver `apps/api/README.md`)
 
 ---
 
-## 🚀 Como Iniciar o Desenvolvimento
+## Setup
 
-A partir da raiz do monorepo, execute os seguintes passos:
-
-### 1. Instalar as dependências globais do workspace
 ```bash
+# 1. Instalar dependencias (raiz do monorepo)
 npm install
-```
 
-### 2. Gerar o build do pacote de tipos compartilhados
-Antes de rodar o frontend, garanta que os tipos compartilhados estejam construídos:
-```bash
+# 2. Build dos tipos compartilhados
 npm run -w packages/shared-types build
-```
 
-### 3. Rodar o servidor de desenvolvimento do Next.js
-Execute o script focado na workspace `web`:
-```bash
+# 3. Subir banco e rodar migrations (ver apps/api)
+
+# 4. Iniciar frontend
 npm run dev -w web
 ```
 
-O projeto estará disponível em [http://localhost:3001](http://localhost:3001).
+O servidor estara disponivel em `http://localhost:3001`.
 
 ---
 
-## 🛠️ Tecnologias Principais
+## Variaveis de ambiente
 
-* **Framework:** Next.js 16 (App Router)
-* **Biblioteca UI:** React 19
-* **Estilização:** Tailwind CSS v4
-* **Linguagem:** TypeScript
+| Variavel | Descricao | Padrao |
+|----------|-----------|--------|
+| `NEXT_PUBLIC_API_URL` | URL base da API | `http://localhost:3000` |
 
+Crie `apps/web/.env.local` para sobrescrever.
+
+---
+
+## Fluxo de autenticacao
+
+1. Usuario preenche formulario em `/login` ou `/register`
+2. `LoginForm` / `RegisterForm` chama `loginService` / `registerService` (axios)
+3. API retorna `{ access_token, user }`
+4. AuthProvider armazena token em `localStorage` e cookie `auth-token`
+5. Interceptor do Axios injeta `Authorization: Bearer <token>` em todas as requisicoes
+6. Em caso de 401, interceptor limpa sessao e redireciona para `/login`
+7. Middleware do Next.js le o cookie e protege rotas (`/dashboard`)
+
+---
+
+## Scripts
+
+```bash
+npm run dev       # Servidor de desenvolvimento (porta 3001)
+npm run build     # Build de producao
+npm run start     # Servidor de producao (porta 3001)
+npm run lint      # ESLint
+```
+
+---
+
+## Tecnologias
+
+| Categoria | Tecnologia |
+|-----------|------------|
+| Framework | Next.js 16 (App Router) |
+| UI | React 19, Tailwind CSS v4 |
+| Componentes | shadcn/ui (Radix UI, CVA) |
+| HTTP | Axios |
+| Icones | @phosphor-icons/react |
+| Tipos | TypeScript, @condo-app/shared-types |

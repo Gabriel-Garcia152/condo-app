@@ -4,16 +4,14 @@ import {
   IAuthResponse,
   IUser,
 } from "@condo-app/shared-types";
-import { apiClient } from "../lib/api-client";
+import { api } from "../lib/axios";
 
 /**
  * Realiza o login do usuário retornando os dados da sessão e o token JWT.
  */
 export async function loginService(data: ILoginInput): Promise<IAuthResponse> {
-  return apiClient<IAuthResponse>("/auth/login", {
-    method: "POST",
-    body: JSON.stringify(data),
-  });
+  const response = await api.post<IAuthResponse>("/auth/login", data);
+  return response.data;
 }
 
 /**
@@ -22,19 +20,16 @@ export async function loginService(data: ILoginInput): Promise<IAuthResponse> {
 export async function registerService(
   data: ICreateUserInput
 ): Promise<IAuthResponse> {
-  return apiClient<IAuthResponse>("/auth/register", {
-    method: "POST",
-    body: JSON.stringify(data),
-  });
+  const response = await api.post<IAuthResponse>("/auth/register", data);
+  return response.data;
 }
 
 /**
  * Retorna os dados do usuário autenticado a partir do token da sessão.
  */
 export async function getMeService(): Promise<IUser> {
-  return apiClient<IUser>("/users/me", {
-    method: "GET",
-  });
+  const response = await api.get<IUser>("/users/me");
+  return response.data;
 }
 
 /**
@@ -43,5 +38,7 @@ export async function getMeService(): Promise<IUser> {
 export function logoutService(): void {
   if (typeof window !== "undefined") {
     localStorage.removeItem("token");
+    localStorage.removeItem("user");
+    document.cookie = "auth-token=; path=/; max-age=0";
   }
 }
