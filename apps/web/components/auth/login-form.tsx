@@ -11,6 +11,7 @@ import {
 } from "@phosphor-icons/react";
 import type { ILoginInput } from "@condo-app/shared-types";
 import { useAuth } from "@/providers/auth-context";
+import { getLoginErrorMessage } from "@/lib/error-handler";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -51,11 +52,7 @@ export function LoginForm() {
       await login(formData);
       router.push("/dashboard");
     } catch (err: unknown) {
-      const message =
-        err instanceof Error
-          ? err.message
-          : "Ocorreu um erro ao fazer login. Tente novamente.";
-      setFormError(message);
+      setFormError(getLoginErrorMessage(err));
     } finally {
       setIsLoading(false);
     }

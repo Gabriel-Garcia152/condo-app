@@ -12,6 +12,7 @@ import {
   Buildings,
 } from "@phosphor-icons/react";
 import { registerService } from "@/services/auth";
+import { getRegisterErrorMessage } from "@/lib/error-handler";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -60,11 +61,7 @@ export function RegisterForm() {
 
       router.push("/dashboard");
     } catch (err: unknown) {
-      const message =
-        err instanceof Error
-          ? err.message
-          : "Ocorreu um erro ao cadastrar. Tente novamente.";
-      setFormError(message);
+      setFormError(getRegisterErrorMessage(err));
     } finally {
       setIsLoading(false);
     }
@@ -146,6 +143,9 @@ export function RegisterForm() {
             >
               {showPassword ? <EyeSlash size={18} /> : <Eye size={18} />}
             </button>
+            <p className="text-xs text-zinc-400 dark:text-zinc-500 mt-1">
+              Minimo de 6 caracteres
+            </p>
           </div>
 
           <div className="relative">
