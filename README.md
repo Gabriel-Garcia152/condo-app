@@ -1,61 +1,36 @@
 # Sistema de Gestão de Condomínios
 
-## Sobre o projeto
-
 Plataforma para centralizar solicitações de manutenção em condomínios, conectando moradores, síndicos e prestadores de serviço.
 
 ---
 
 ## Estrutura do projeto
 
-Este repositório segue o padrão **monorepo** com npm workspaces:
-
-```id="y7h8mn"
-apps/
-  api/        # Backend (NestJS + Prisma)
-packages/
-  shared-types/  # Contratos compartilhados (enums, interfaces, inputs)
+```text
+condo-app/
+├── apps/
+│   ├── api/          # Backend (NestJS + Prisma + PostgreSQL)
+│   └── web/          # Frontend (Next.js + React + Tailwind)
+├── packages/
+│   └── shared-types/ # Contratos compartilhados (enums, interfaces, inputs)
+├── docker-compose.yaml
+└── package.json
 ```
 
 ---
 
-## Aplicações
+## Pré-requisitos
 
-### API
-
-Backend responsável por:
-
-* autenticação
-* gestão de solicitações
-* orçamentos
-* regras de negócio
-
- Veja mais em: `apps/api/README.md`
+- Node.js >= 20
+- Docker (para o banco PostgreSQL)
+- npm (workspaces)
 
 ---
 
-## Problema que resolve
+## Como rodar o projeto
 
-* Falta de centralização de solicitações
-* Comunicação fragmentada
-* Falta de rastreabilidade
-
----
-
-## Tecnologias principais
-
-* Node.js
-* NestJS
-* Prisma
-* PostgreSQL
-* Docker
-
----
-
-## Como rodar o projeto (API)
-
-```bash id="2a3s4d"
-# 1. Instalar dependências (a partir da raiz, workspaces resolvem tudo)
+```bash
+# 1. Instalar dependências (raiz do monorepo)
 npm install
 
 # 2. Build dos pacotes compartilhados
@@ -65,20 +40,64 @@ npm run -w packages/shared-types build
 docker compose up -d
 
 # 4. Rodar migrations
-cd apps/api
-npx prisma migrate dev
+cd apps/api && npx prisma migrate dev && cd ../..
 
-# 5. Iniciar servidor
-npm run start:dev
+# 5. Iniciar API (http://localhost:3000)
+npm run start:dev -w apps/api
+
+# 6. Em outro terminal, iniciar o frontend (http://localhost:3001)
+npm run dev -w apps/web
 ```
+
+---
+
+## Aplicações
+
+### API (`apps/api`)
+
+Backend NestJS com autenticação JWT, CRUD de usuários/condomínios/solicitações e validação por papel. Documentação Swagger em `/api`.
+
+Comandos úteis:
+
+```bash
+npm run test -w apps/api      # Testes unitários (74 testes)
+npx prisma studio             # Interface do banco
+```
+
+### Web (`apps/web`)
+
+Frontend Next.js com formulários de login e cadastro, dashboard e proteção de rotas via middleware.
+
+---
+
+## Fluxo de autenticação
+
+1. Usuário acessa `/login` ou `/register`
+2. Frontend envia requisição para `POST /auth/login` ou `POST /auth/register`
+3. API valida dados, gera JWT (7 dias) e retorna `{ access_token, user }`
+4. Frontend armazena token em `localStorage` + cookie (`auth-token`)
+5. Middleware do Next.js verifica o cookie e protege rotas como `/dashboard`
+6. Axios intercepta requisições e injeta `Bearer token` automaticamente
+
+---
+
+## Tecnologias
+
+| Camada | Tecnologias |
+|--------|-------------|
+| Backend | Node.js, NestJS, Prisma, PostgreSQL, JWT, bcrypt |
+| Frontend | Next.js 16, React 19, Tailwind CSS v4, Axios |
+| Compartilhado | TypeScript, npm workspaces |
 
 ---
 
 ## Roadmap
 
-* [ ] Aplicativo mobile
-* [ ] Notificações em tempo real
-* [ ] Sistema de permissões avançado
-* [ ] Integrações externas (nota fiscal, pagamentos)
-
----
+- [x] Autenticação (login/register)
+- [x] CRUD de condomínios
+- [x] CRUD de solicitações com transições de status
+- [x] Proteção de rotas (middleware)
+- [ ] Módulo de orçamentos
+- [ ] Notificações em tempo real
+- [ ] Aplicativo mobile
+- [ ] Integrações externas (nota fiscal, pagamentos)
