@@ -18,31 +18,31 @@ export default function DashboardPage() {
 
   return (
     <div className="min-h-screen bg-zinc-950 text-zinc-50">
-      <div className="max-w-4xl mx-auto p-8">
-        <div className="flex items-center justify-between mb-12">
-          <div>
-            <h1 className="text-2xl font-bold">Painel</h1>
+      <div className="max-w-4xl mx-auto p-4 sm:p-6 lg:p-8">
+        <div className="flex items-center justify-between mb-8 sm:mb-12">
+          <div className="min-w-0 flex-1 mr-4">
+            <h1 className="text-xl sm:text-2xl font-bold truncate">Painel</h1>
             {user && (
-              <p className="text-sm text-zinc-500 mt-1">
+              <p className="text-sm text-zinc-500 mt-1 truncate">
                 Bem-vindo, {user.name}
               </p>
             )}
           </div>
-          <Button variant="ghost" onClick={handleLogout}>
+          <Button variant="ghost" onClick={handleLogout} className="shrink-0">
             <SignOut size={18} />
-            Sair
+            <span className="hidden sm:inline">Sair</span>
           </Button>
         </div>
 
-        <div className="grid gap-4 md:grid-cols-2">
+        <div className="grid gap-3 sm:gap-4">
           <Link href="/dashboard/requests">
             <Card className="hover:border-zinc-700 transition-colors cursor-pointer h-full">
               <CardHeader>
                 <div className="flex items-center gap-3 mb-2">
-                  <div className="flex size-10 items-center justify-center rounded-xl bg-blue-50 text-blue-600 dark:bg-blue-950/50 dark:text-blue-400">
+                  <div className="flex size-10 items-center justify-center rounded-xl bg-blue-50 text-blue-600 dark:bg-blue-950/50 dark:text-blue-400 shrink-0">
                     <List size={22} weight="duotone" />
                   </div>
-                  <CardTitle className="text-lg">Solicitações</CardTitle>
+                  <CardTitle className="text-base sm:text-lg">Solicitações</CardTitle>
                 </div>
                 <CardDescription>
                   Visualize e gerencie as solicitações de manutenção do seu condomínio

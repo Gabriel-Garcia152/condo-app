@@ -155,15 +155,16 @@ export function RequestForm() {
               </select>
             </div>
 
-            <div className="flex gap-3 pt-2">
+            <div className="flex flex-col sm:flex-row gap-3 pt-2">
               <Button
                 type="button"
                 variant="outline"
                 onClick={() => router.push("/dashboard/requests")}
+                className="w-full sm:w-auto order-2 sm:order-1"
               >
                 Cancelar
               </Button>
-              <Button type="submit" isLoading={isLoading}>
+              <Button type="submit" isLoading={isLoading} className="w-full sm:w-auto order-1 sm:order-2">
                 Criar Solicitação
               </Button>
             </div>

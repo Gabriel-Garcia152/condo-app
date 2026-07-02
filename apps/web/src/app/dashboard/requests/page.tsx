@@ -6,6 +6,7 @@ import type { IRequest } from "@condo-app/shared-types";
 import { RequestStatus } from "@condo-app/shared-types";
 import { listRequests } from "@/services/requests";
 import { useAuth } from "@/providers/auth-context";
+import { getCondominium } from "@/services/condominium";
 import { Button } from "@/components/ui/button";
 import { RequestCard } from "@/components/requests/request-card";
 import {
@@ -33,6 +34,7 @@ export default function RequestsPage() {
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [statusFilter, setStatusFilter] = useState("");
+  const [condominiumName, setCondominiumName] = useState<string | null>(null);
 
   const fetchRequests = useCallback(async () => {
     setIsLoading(true);
@@ -53,46 +55,54 @@ export default function RequestsPage() {
     fetchRequests();
   }, [fetchRequests]);
 
+  useEffect(() => {
+    if (!user?.condominiumId || condominiumName) return;
+
+    getCondominium(user.condominiumId)
+      .then((c) => setCondominiumName(c.name))
+      .catch(() => {});
+  }, [user?.condominiumId, condominiumName]);
+
   return (
     <div className="min-h-screen bg-zinc-950 text-zinc-50">
-      <div className="max-w-4xl mx-auto p-8">
-        <div className="flex items-center justify-between mb-2">
-          <div className="flex items-center gap-3">
-            <div className="flex size-10 items-center justify-center rounded-xl bg-blue-50 text-blue-600 dark:bg-blue-950/50 dark:text-blue-400">
+      <div className="max-w-4xl mx-auto p-4 sm:p-6 lg:p-8">
+        <div className="flex items-start justify-between gap-3 mb-2">
+          <div className="flex items-center gap-3 min-w-0 flex-1">
+            <div className="flex size-10 items-center justify-center rounded-xl bg-blue-50 text-blue-600 dark:bg-blue-950/50 dark:text-blue-400 shrink-0">
               <List size={22} weight="duotone" />
             </div>
-            <div>
-              <h1 className="text-2xl font-bold">Solicitações</h1>
-              <p className="text-sm text-zinc-500">
-                {user?.role === "RESIDENT"
-                  ? "Minhas solicitações"
-                  : "Solicitações do condomínio"}
+            <div className="min-w-0">
+              <h1 className="text-xl sm:text-2xl font-bold truncate">Solicitações</h1>
+              <p className="text-sm text-zinc-500 truncate">
+                {condominiumName ?? "Solicitações do condomínio"}
               </p>
             </div>
           </div>
-          <Link href="/dashboard/requests/new">
-            <Button>
+          <Link href="/dashboard/requests/new" className="shrink-0">
+            <Button className="sm:w-auto">
               <Plus size={16} weight="bold" />
-              Nova Solicitação
+              <span className="hidden sm:inline">Nova Solicitação</span>
             </Button>
           </Link>
         </div>
 
-        <div className="flex items-center gap-2 mt-8 mb-6">
-          <Funnel size={16} className="text-zinc-500" />
-          {STATUS_FILTERS.map((filter) => (
-            <button
-              key={filter.value}
-              onClick={() => setStatusFilter(filter.value)}
-              className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
-                statusFilter === filter.value
-                  ? "bg-zinc-800 text-zinc-100"
-                  : "bg-zinc-900 text-zinc-500 hover:text-zinc-300 hover:bg-zinc-800/50"
-              }`}
-            >
-              {filter.label}
-            </button>
-          ))}
+        <div className="mt-6 sm:mt-8 mb-4 sm:mb-6 -mx-4 sm:mx-0">
+          <div className="flex items-center gap-2 px-4 sm:px-0 overflow-x-auto flex-nowrap [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]">
+            <Funnel size={16} className="text-zinc-500 shrink-0" />
+            {STATUS_FILTERS.map((filter) => (
+              <button
+                key={filter.value}
+                onClick={() => setStatusFilter(filter.value)}
+                className={`shrink-0 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
+                  statusFilter === filter.value
+                    ? "bg-zinc-800 text-zinc-100"
+                    : "bg-zinc-900 text-zinc-500 hover:text-zinc-300 hover:bg-zinc-800/50"
+                }`}
+              >
+                {filter.label}
+              </button>
+            ))}
+          </div>
         </div>
 
         {isLoading && (

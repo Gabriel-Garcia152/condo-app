@@ -109,7 +109,7 @@ export function RequestCard({ request }: { request: IRequest }) {
             <CardTitle className="text-base font-semibold truncate">
               {request.title}
             </CardTitle>
-            <CardDescription className="flex items-center gap-2 mt-1">
+            <CardDescription className="flex items-center gap-2 mt-1 flex-wrap">
               <span className="flex items-center gap-1 text-xs">
                 <User size={12} />
                 {request.requesterName}
