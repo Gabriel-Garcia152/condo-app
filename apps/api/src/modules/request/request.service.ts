@@ -119,8 +119,6 @@ export class RequestService {
       where.condominiumId = user.condominiumId;
     } else if (user.role === UserRole.ADMIN && filter.condominiumId) {
       where.condominiumId = user.condominiumId;
-    } else if (user.role === UserRole.ADMIN && filter.condominiumId) {
-      where.condominiumId = filter.condominiumId;
     }
 
     const requests = await this.prisma.request.findMany({
