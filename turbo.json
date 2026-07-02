@@ -1,0 +1,47 @@
+{
+  "$schema": "https://turbo.build/schema.json",
+
+  "tasks": {
+    "dev": {
+      "cache": false,
+      "persistent": true
+    },
+
+    "lint": {
+      "outputs": []
+    },
+
+    "typecheck": {
+      "dependsOn": ["^typecheck"],
+      "outputs": []
+    },
+
+    "test": {
+      "dependsOn": [
+        "typecheck",
+        "^test"
+      ],
+      "outputs": [
+        "coverage/**"
+      ]
+    },
+
+    "build": {
+      "dependsOn": [
+        "^build",
+        "test"
+      ],
+      "outputs": [
+        "dist/**",
+        ".next/**"
+      ]
+    },
+
+    "docker": {
+      "dependsOn": [
+        "build"
+      ],
+      "cache": false
+    }
+  }
+}
