@@ -54,7 +54,7 @@ const residentUser = {
 const otherResident = {
   id: 'user2',
   role: UserRole.RESIDENT,
-  condominiumId: 'condo1',
+  condominiumId: 'condo2',
 };
 const otherSyndic = {
   id: 'syndic2',
@@ -110,7 +110,7 @@ describe('RequestService', () => {
           condominiumId: 'condo1',
           history: { create: { newStatus: 'OPEN' } },
         },
-        include: { history: true },
+        include: { history: true, requester: { select: { name: true } } },
       });
       expect(result.status).toEqual('OPEN');
     });
@@ -160,7 +160,7 @@ describe('RequestService', () => {
   });
 
   describe('findAll', () => {
-    it('should return only own requests for RESIDENT', async () => {
+    it('should return condominium requests for RESIDENT', async () => {
       prisma.request.findMany.mockResolvedValue([
         { ...mockRequest, history: [] },
       ]);
@@ -168,8 +168,8 @@ describe('RequestService', () => {
       await service.findAll({}, residentUser);
 
       expect(prisma.request.findMany).toHaveBeenCalledWith({
-        where: { requesterId: 'user1' },
-        include: { history: true },
+        where: { condominiumId: 'condo1' },
+        include: { history: true, requester: { select: { name: true } } },
         orderBy: { createdAt: 'desc' },
       });
     });
@@ -183,7 +183,7 @@ describe('RequestService', () => {
 
       expect(prisma.request.findMany).toHaveBeenCalledWith({
         where: { condominiumId: 'condo1' },
-        include: { history: true },
+        include: { history: true, requester: { select: { name: true } } },
         orderBy: { createdAt: 'desc' },
       });
     });
@@ -197,7 +197,7 @@ describe('RequestService', () => {
 
       expect(prisma.request.findMany).toHaveBeenCalledWith({
         where: {},
-        include: { history: true },
+        include: { history: true, requester: { select: { name: true } } },
         orderBy: { createdAt: 'desc' },
       });
     });
@@ -211,7 +211,7 @@ describe('RequestService', () => {
 
       expect(prisma.request.findMany).toHaveBeenCalledWith({
         where: { status: 'OPEN', condominiumId: 'condo1' },
-        include: { history: true },
+        include: { history: true, requester: { select: { name: true } } },
         orderBy: { createdAt: 'desc' },
       });
     });
@@ -225,7 +225,7 @@ describe('RequestService', () => {
 
       expect(prisma.request.findMany).toHaveBeenCalledWith({
         where: { condominiumId: 'condo1' },
-        include: { history: true },
+        include: { history: true, requester: { select: { name: true } } },
         orderBy: { createdAt: 'desc' },
       });
     });

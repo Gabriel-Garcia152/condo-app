@@ -18,6 +18,7 @@ export interface IRequest {
   createdAt: Date
   updatedAt: Date
   requesterId: string
+  requesterName: string
   condominiumId: string
   history?: IStatusHistoryEntry[]
 }
