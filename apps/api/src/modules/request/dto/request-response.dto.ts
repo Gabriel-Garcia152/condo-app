@@ -45,6 +45,9 @@ export class RequestResponseDto implements IRequest {
   requesterId!: string;
 
   @ApiProperty()
+  requesterName!: string;
+
+  @ApiProperty()
   condominiumId!: string;
 
   @ApiPropertyOptional({ type: [StatusHistoryEntry] })

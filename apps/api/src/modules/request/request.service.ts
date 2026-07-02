@@ -101,7 +101,7 @@ export class RequestService {
           },
         },
       },
-      include: { history: true },
+      include: { history: true, requester: { select: { name: true } } },
     });
 
     return this.toResponse(request);
@@ -115,17 +115,15 @@ export class RequestService {
 
     if (filter.status) where.status = filter.status;
 
-    if (user.role === UserRole.RESIDENT) {
-      where.requesterId = user.id;
-    } else if (user.role === UserRole.SYNDIC) {
+    if (user.role === UserRole.RESIDENT || user.role === UserRole.SYNDIC) {
       where.condominiumId = user.condominiumId;
     } else if (user.role === UserRole.ADMIN && filter.condominiumId) {
-      where.condominiumId = filter.condominiumId;
+      where.condominiumId = user.condominiumId;
     }
 
     const requests = await this.prisma.request.findMany({
       where,
-      include: { history: true },
+      include: { history: true, requester: { select: { name: true } } },
       orderBy: { createdAt: 'desc' },
     });
 
@@ -138,7 +136,10 @@ export class RequestService {
   ): Promise<RequestResponseDto> {
     const request = await this.prisma.request.findUnique({
       where: { id },
-      include: { history: { orderBy: { changedAt: 'asc' } } },
+      include: {
+        history: { orderBy: { changedAt: 'asc' } },
+        requester: { select: { name: true } },
+      },
     });
 
     if (!request) {
@@ -166,7 +167,7 @@ export class RequestService {
     const updated = await this.prisma.request.update({
       where: { id },
       data: dto,
-      include: { history: true },
+      include: { history: true, requester: { select: { name: true } } },
     });
 
     return this.toResponse(updated);
@@ -205,7 +206,10 @@ export class RequestService {
           },
         },
       },
-      include: { history: { orderBy: { changedAt: 'asc' } } },
+      include: {
+        history: { orderBy: { changedAt: 'asc' } },
+        requester: { select: { name: true } },
+      },
     });
 
     return this.toResponse(updated);
@@ -232,14 +236,8 @@ export class RequestService {
   ): void {
     if (user.role === UserRole.ADMIN) return;
 
-    if (user.role === UserRole.RESIDENT && request.requesterId !== user.id) {
-      throw new ForbiddenException(
-        'Você só pode acessar suas próprias solicitações',
-      );
-    }
-
     if (
-      user.role === UserRole.SYNDIC &&
+      (user.role === UserRole.RESIDENT || user.role === UserRole.SYNDIC) &&
       request.condominiumId !== user.condominiumId
     ) {
       throw new ForbiddenException(
@@ -260,6 +258,7 @@ export class RequestService {
     updatedAt: Date;
     requesterId: string;
     condominiumId: string;
+    requester?: { name: string } | null;
     history?: Array<{
       id: string;
       oldStatus: string | null;
@@ -277,6 +276,7 @@ export class RequestService {
       createdAt: request.createdAt,
       updatedAt: request.updatedAt,
       requesterId: request.requesterId,
+      requesterName: request.requester?.name ?? 'Desconhecido',
       condominiumId: request.condominiumId,
       history: request.history?.map((h) => ({
         id: h.id,
