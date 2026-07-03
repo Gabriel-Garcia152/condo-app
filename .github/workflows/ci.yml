@@ -23,6 +23,9 @@ jobs:
 
       - uses: ./.github/actions/setup
 
+      - name: Prisma Generate
+        run: npm run -w @condo-app/api prisma:generate
+
       - name: Lint
         run: npm run lint
 
