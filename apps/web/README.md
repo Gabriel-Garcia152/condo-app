@@ -1,6 +1,6 @@
 # Condo App - Frontend (Web)
 
-Frontend do Sistema de Gestao de Condominios, desenvolvido com Next.js (App Router), React 19 e Tailwind CSS v4.
+Frontend do Sistema de Gestão de Condomínios, desenvolvido com Next.js (App Router), React 19 e Tailwind CSS v4.
 
 ---
 
@@ -9,47 +9,75 @@ Frontend do Sistema de Gestao de Condominios, desenvolvido com Next.js (App Rout
 ```
 apps/web/
 ├── components/
-│   ├── auth/          # LoginForm, RegisterForm
-│   ├── ui/            # button, input, card, dialog, table (shadcn/ui)
-│   ├── condominium/   # (vazio - planejado)
-│   ├── forms/         # (vazio - planejado)
-│   ├── layout/        # (vazio - planejado)
-│   └── requests/      # (vazio - planejado)
-├── features/          # (vazio - planejado)
-├── hooks/             # (vazio - planejado)
-├── lib/               # axios.ts (cliente HTTP com interceptor JWT), api-client.ts, utils.ts
-├── providers/         # AuthProvider (contexto de autenticacao)
-├── services/          # auth.ts (loginService, registerService, logoutService)
-├── store/             # (vazio - planejado)
-├── styles/            # (vazio - planejado)
-├── types/             # (vazio - planejado)
+│   ├── auth/              # LoginForm, RegisterForm
+│   ├── ui/                # button, input, card, dialog, table (shadcn/ui)
+│   └── requests/          # request-card, request-detail, status-actions, request-form
+├── lib/                   # axios.ts (cliente HTTP com interceptor JWT), utils
+├── providers/             # AuthProvider (contexto de autenticação)
+├── services/              # auth, requests, condominium
 ├── src/app/
 │   ├── (auth)/
-│   │   ├── login/     # Pagina de login
-│   │   └── register/  # Pagina de cadastro
-│   ├── dashboard/     # Painel principal (protegido por middleware)
-│   ├── condominiums/  # (vazio - planejado)
-│   ├── profile/       # (vazio - planejado)
-│   ├── requests/      # (vazio - planejado)
-│   ├── layout.tsx     # Layout raiz (Providers, fontes, CSS)
-│   ├── globals.css    # Estilos globais Tailwind
-│   └── page.tsx       # Landing page
-└── middleware.ts       # Protecao de rotas (redireciona para /login se nao autenticado)
+│   │   ├── login/         # Página de login
+│   │   └── register/      # Página de cadastro
+│   ├── dashboard/
+│   │   ├── page.tsx       # Painel principal com navegação
+│   │   └── requests/
+│   │       ├── page.tsx       # Lista de solicitações com filtro por área
+│   │       ├── [id]/page.tsx  # Detalhes da solicitação + timeline + ações
+│   │       └── new/page.tsx   # Criar nova solicitação
+│   ├── layout.tsx         # Layout raiz (Providers, fontes, CSS)
+│   ├── globals.css        # Estilos globais Tailwind
+│   └── page.tsx           # Landing page
+└── middleware.ts           # Proteção de rotas (redireciona para /login)
 ```
 
 ---
 
-## Requisitos
+## Funcionalidades
 
-- Node.js >= 20
-- API rodando em `http://localhost:3000` (ver `apps/api/README.md`)
+### Solicitações
+
+- **Listagem** (`/dashboard/requests`) — cards clicáveis com status, área e solicitante; filtro por área (Hidráulica, Elétrica, Obra)
+- **Detalhes** (`/dashboard/requests/[id]`) — informações completas, timeline de histórico com setas temporais, botões de transição de status por papel
+- **Criação** (`/dashboard/requests/new`) — formulário com título, descrição, área e validação
+- **Transições de status** — botões dinâmicos conforme o papel do usuário e status atual da solicitação
+- **Exclusão** — disponível para ADMIN e SYNDIC com diálogo de confirmação
+
+### Autenticação
+
+- Login e registro com JWT
+- Sessão persistida via `localStorage` + cookie `auth-token`
+- Interceptor Axios injeta `Bearer token` em todas as requisições
+- Redirecionamento automático para `/login` em caso de 401
+- Middleware Next.js protege rotas `/dashboard/*`
+
+### Design
+
+- Mobile-first responsivo (breakpoints `sm`, `lg`)
+- Filtros em scroll horizontal no mobile
+- Botões de ação adaptados (ícone apenas em telas pequenas)
+- Tema escuro (zinc)
+
+---
+
+## Rotas
+
+| Rota | Descrição | Acesso |
+|------|-----------|--------|
+| `/login` | Login | Público |
+| `/register` | Cadastro | Público |
+| `/` | Landing page | Público |
+| `/dashboard` | Painel de navegação | Autenticado |
+| `/dashboard/requests` | Lista de solicitações | Autenticado |
+| `/dashboard/requests/new` | Criar solicitação | Autenticado |
+| `/dashboard/requests/[id]` | Detalhes da solicitação | Autenticado |
 
 ---
 
 ## Setup
 
 ```bash
-# 1. Instalar dependencias (raiz do monorepo)
+# 1. Instalar dependências (raiz do monorepo)
 npm install
 
 # 2. Build dos tipos compartilhados
@@ -61,13 +89,13 @@ npm run -w packages/shared-types build
 npm run dev -w web
 ```
 
-O servidor estara disponivel em `http://localhost:3001`.
+O servidor estará disponível em `http://localhost:3001`.
 
 ---
 
-## Variaveis de ambiente
+## Variáveis de ambiente
 
-| Variavel | Descricao | Padrao |
+| Variável | Descrição | Padrão |
 |----------|-----------|--------|
 | `NEXT_PUBLIC_API_URL` | URL base da API | `http://localhost:3000` |
 
@@ -75,24 +103,12 @@ Crie `apps/web/.env.local` para sobrescrever.
 
 ---
 
-## Fluxo de autenticacao
-
-1. Usuario preenche formulario em `/login` ou `/register`
-2. `LoginForm` / `RegisterForm` chama `loginService` / `registerService` (axios)
-3. API retorna `{ access_token, user }`
-4. AuthProvider armazena token em `localStorage` e cookie `auth-token`
-5. Interceptor do Axios injeta `Authorization: Bearer <token>` em todas as requisicoes
-6. Em caso de 401, interceptor limpa sessao e redireciona para `/login`
-7. Middleware do Next.js le o cookie e protege rotas (`/dashboard`)
-
----
-
 ## Scripts
 
 ```bash
 npm run dev       # Servidor de desenvolvimento (porta 3001)
-npm run build     # Build de producao
-npm run start     # Servidor de producao (porta 3001)
+npm run build     # Build de produção
+npm run start     # Servidor de produção (porta 3001)
 npm run lint      # ESLint
 ```
 
@@ -106,5 +122,5 @@ npm run lint      # ESLint
 | UI | React 19, Tailwind CSS v4 |
 | Componentes | shadcn/ui (Radix UI, CVA) |
 | HTTP | Axios |
-| Icones | @phosphor-icons/react |
+| Ícones | @phosphor-icons/react |
 | Tipos | TypeScript, @condo-app/shared-types |
