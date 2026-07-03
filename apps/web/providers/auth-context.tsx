@@ -32,6 +32,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const storedToken = localStorage.getItem("token");
       const storedUser = localStorage.getItem("user");
       if (storedToken) {
+        // eslint-disable-next-line react-hooks/set-state-in-effect
         setToken(storedToken);
         if (storedUser) {
           setUser(JSON.parse(storedUser) as IUser);

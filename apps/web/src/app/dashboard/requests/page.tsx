@@ -3,7 +3,7 @@
 import { useState, useEffect, useCallback } from "react";
 import Link from "next/link";
 import type { IRequest } from "@condo-app/shared-types";
-import { RequestStatus } from "@condo-app/shared-types";
+import { ServiceArea } from "@condo-app/shared-types";
 import { listRequests } from "@/services/requests";
 import { useAuth } from "@/providers/auth-context";
 import { getCondominium } from "@/services/condominium";
@@ -14,18 +14,14 @@ import {
   Funnel,
   WarningCircle,
   List,
+  ArrowLeft,
 } from "@phosphor-icons/react";
 
-const STATUS_FILTERS: { value: string; label: string }[] = [
+const AREA_FILTERS: { value: string; label: string }[] = [
   { value: "", label: "Todas" },
-  { value: RequestStatus.OPEN, label: "Aberto" },
-  { value: RequestStatus.PENDING, label: "Pendente" },
-  { value: RequestStatus.BUDGETING, label: "Orçando" },
-  { value: RequestStatus.APPROVED, label: "Aprovada" },
-  { value: RequestStatus.IN_PROGRESS, label: "Em Execução" },
-  { value: RequestStatus.VALIDATING, label: "Validando" },
-  { value: RequestStatus.COMPLETED, label: "Concluída" },
-  { value: RequestStatus.CANCELED, label: "Cancelada" },
+  { value: ServiceArea.HYDRAULIC, label: "Hidráulica" },
+  { value: ServiceArea.ELECTRICAL, label: "Elétrica" },
+  { value: ServiceArea.CONSTRUCTION, label: "Obra" },
 ];
 
 export default function RequestsPage() {
@@ -33,14 +29,14 @@ export default function RequestsPage() {
   const [requests, setRequests] = useState<IRequest[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [statusFilter, setStatusFilter] = useState("");
+  const [areaFilter, setAreaFilter] = useState("");
   const [condominiumName, setCondominiumName] = useState<string | null>(null);
 
   const fetchRequests = useCallback(async () => {
     setIsLoading(true);
     setError(null);
     try {
-      const params = statusFilter ? { status: statusFilter } : undefined;
+      const params = areaFilter ? { area: areaFilter } : undefined;
       const data = await listRequests(params);
       setRequests(data);
     } catch {
@@ -48,7 +44,7 @@ export default function RequestsPage() {
     } finally {
       setIsLoading(false);
     }
-  }, [statusFilter]);
+  }, [areaFilter]);
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
@@ -66,6 +62,16 @@ export default function RequestsPage() {
   return (
     <div className="min-h-screen bg-zinc-950 text-zinc-50">
       <div className="max-w-4xl mx-auto p-4 sm:p-6 lg:p-8">
+        <div className="flex items-center gap-2 mb-6">
+          <Link
+            href="/dashboard"
+            className="flex items-center gap-1 text-sm text-zinc-400 hover:text-zinc-200 transition-colors"
+          >
+            <ArrowLeft size={16} />
+            Dashboard
+          </Link>
+        </div>
+
         <div className="flex items-start justify-between gap-3 mb-2">
           <div className="flex items-center gap-3 min-w-0 flex-1">
             <div className="flex size-10 items-center justify-center rounded-xl bg-blue-50 text-blue-600 dark:bg-blue-950/50 dark:text-blue-400 shrink-0">
@@ -89,12 +95,12 @@ export default function RequestsPage() {
         <div className="mt-6 sm:mt-8 mb-4 sm:mb-6 -mx-4 sm:mx-0">
           <div className="flex items-center gap-2 px-4 sm:px-0 overflow-x-auto flex-nowrap [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]">
             <Funnel size={16} className="text-zinc-500 shrink-0" />
-            {STATUS_FILTERS.map((filter) => (
+            {AREA_FILTERS.map((filter) => (
               <button
                 key={filter.value}
-                onClick={() => setStatusFilter(filter.value)}
+                onClick={() => setAreaFilter(filter.value)}
                 className={`shrink-0 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
-                  statusFilter === filter.value
+                  areaFilter === filter.value
                     ? "bg-zinc-800 text-zinc-100"
                     : "bg-zinc-900 text-zinc-500 hover:text-zinc-300 hover:bg-zinc-800/50"
                 }`}
@@ -146,11 +152,11 @@ export default function RequestsPage() {
               <List size={40} weight="thin" />
             </div>
             <p className="text-zinc-500 text-sm mb-1">
-              {statusFilter
+              {areaFilter
                 ? "Nenhuma solicitação encontrada com esse filtro."
                 : "Nenhuma solicitação encontrada."}
             </p>
-            {!statusFilter && (
+            {!areaFilter && (
               <Link href="/dashboard/requests/new">
                 <Button variant="outline" className="mt-4" size="sm">
                   <Plus size={16} />
@@ -162,7 +168,7 @@ export default function RequestsPage() {
         )}
 
         {!isLoading && !error && requests.length > 0 && (
-          <div className="space-y-3">
+          <div className="flex flex-col gap-3">
             {requests.map((request) => (
               <RequestCard key={request.id} request={request} />
             ))}

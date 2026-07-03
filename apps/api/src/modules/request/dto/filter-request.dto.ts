@@ -1,6 +1,6 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
 import { IsEnum, IsOptional, IsUUID } from 'class-validator';
-import { RequestStatus } from '@condo-app/shared-types';
+import { RequestStatus, ServiceArea } from '@condo-app/shared-types';
 import type { IFilterRequestInput } from '@condo-app/shared-types';
 
 export class FilterRequestDto implements IFilterRequestInput {
@@ -13,4 +13,9 @@ export class FilterRequestDto implements IFilterRequestInput {
   @IsOptional()
   @IsUUID()
   condominiumId?: string;
+
+  @ApiPropertyOptional({ enum: ServiceArea })
+  @IsOptional()
+  @IsEnum(ServiceArea)
+  area?: ServiceArea;
 }
