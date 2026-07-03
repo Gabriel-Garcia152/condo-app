@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import type { IRequest } from "@condo-app/shared-types";
 import { RequestStatus, ServiceArea } from "@condo-app/shared-types";
 import {
@@ -102,35 +103,37 @@ export function RequestCard({ request }: { request: IRequest }) {
   const AreaIcon = areaConfig.icon;
 
   return (
-    <Card className="hover:border-zinc-700 transition-colors">
-      <CardHeader className="pb-3">
-        <div className="flex items-start justify-between gap-4">
-          <div className="flex-1 min-w-0">
-            <CardTitle className="text-base font-semibold truncate">
-              {request.title}
-            </CardTitle>
-            <CardDescription className="flex items-center gap-2 mt-1 flex-wrap">
-              <span className="flex items-center gap-1 text-xs">
-                <User size={12} />
-                {request.requesterName}
-              </span>
-              <span className="text-zinc-600 dark:text-zinc-500">•</span>
-              <span className="flex items-center gap-1 text-xs">
-                <AreaIcon size={14} />
-                {areaConfig.label}
-              </span>
-              <span className="text-zinc-600 dark:text-zinc-500">•</span>
-              <span className="text-xs">{formatDate(request.createdAt)}</span>
-            </CardDescription>
+    <Link href={`/dashboard/requests/${request.id}`}>
+      <Card className="hover:border-zinc-700 transition-colors cursor-pointer">
+        <CardHeader className="pb-3">
+          <div className="flex items-start justify-between gap-4">
+            <div className="flex-1 min-w-0">
+              <CardTitle className="text-base font-semibold truncate">
+                {request.title}
+              </CardTitle>
+              <CardDescription className="flex items-center gap-2 mt-1 flex-wrap">
+                <span className="flex items-center gap-1 text-xs">
+                  <User size={12} />
+                  {request.requesterName}
+                </span>
+                <span className="text-zinc-600 dark:text-zinc-500">•</span>
+                <span className="flex items-center gap-1 text-xs">
+                  <AreaIcon size={14} />
+                  {areaConfig.label}
+                </span>
+                <span className="text-zinc-600 dark:text-zinc-500">•</span>
+                <span className="text-xs">{formatDate(request.createdAt)}</span>
+              </CardDescription>
+            </div>
+            <StatusBadge status={request.status} />
           </div>
-          <StatusBadge status={request.status} />
-        </div>
-      </CardHeader>
-      <CardContent>
-        <p className="text-sm text-zinc-600 dark:text-zinc-400 line-clamp-2">
-          {request.description}
-        </p>
-      </CardContent>
-    </Card>
+        </CardHeader>
+        <CardContent>
+          <p className="text-sm text-zinc-600 dark:text-zinc-400 line-clamp-2">
+            {request.description}
+          </p>
+        </CardContent>
+      </Card>
+    </Link>
   );
 }

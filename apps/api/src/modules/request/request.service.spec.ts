@@ -12,6 +12,19 @@ const mockPrismaService = {
     update: jest.fn(),
     delete: jest.fn(),
   },
+  statusHistory: {
+    deleteMany: jest.fn(),
+  },
+  budget: {
+    deleteMany: jest.fn(),
+  },
+  attachment: {
+    deleteMany: jest.fn(),
+  },
+  rating: {
+    deleteMany: jest.fn(),
+  },
+  $transaction: jest.fn((queries) => Promise.all(queries)),
 };
 
 const mockRequest = {
@@ -336,7 +349,7 @@ describe('RequestService', () => {
       await expect(
         service.updateStatus(
           'req1',
-          { status: 'COMPLETED' as const },
+          { status: 'IN_PROGRESS' as const },
           syndicUser,
         ),
       ).rejects.toThrow(ForbiddenException);

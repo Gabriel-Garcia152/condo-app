@@ -33,16 +33,27 @@ const ALLOWED_TRANSITIONS: Record<
     [RequestStatus.CANCELED]: [],
   },
   [UserRole.SYNDIC]: {
-    [RequestStatus.OPEN]: [RequestStatus.PENDING, RequestStatus.CANCELED],
+    [RequestStatus.OPEN]: [
+      RequestStatus.PENDING,
+      RequestStatus.COMPLETED,
+      RequestStatus.CANCELED,
+    ],
+    [RequestStatus.PENDING]: [RequestStatus.COMPLETED],
+    [RequestStatus.BUDGETING]: [
+      RequestStatus.APPROVED,
+      RequestStatus.COMPLETED,
+      RequestStatus.OPEN,
+    ],
+    [RequestStatus.APPROVED]: [RequestStatus.COMPLETED],
+    [RequestStatus.IN_PROGRESS]: [RequestStatus.COMPLETED],
     [RequestStatus.VALIDATING]: [
       RequestStatus.COMPLETED,
       RequestStatus.ADJUSTING,
     ],
-    [RequestStatus.ADJUSTING]: [RequestStatus.BUDGETING],
-    [RequestStatus.PENDING]: [],
-    [RequestStatus.BUDGETING]: [RequestStatus.APPROVED, RequestStatus.OPEN],
-    [RequestStatus.APPROVED]: [],
-    [RequestStatus.IN_PROGRESS]: [],
+    [RequestStatus.ADJUSTING]: [
+      RequestStatus.BUDGETING,
+      RequestStatus.COMPLETED,
+    ],
     [RequestStatus.COMPLETED]: [],
     [RequestStatus.CANCELED]: [],
   },
@@ -114,6 +125,7 @@ export class RequestService {
     const where: Record<string, unknown> = {};
 
     if (filter.status) where.status = filter.status;
+    if (filter.area) where.area = filter.area;
 
     if (user.role === UserRole.RESIDENT || user.role === UserRole.SYNDIC) {
       where.condominiumId = user.condominiumId;
@@ -227,7 +239,13 @@ export class RequestService {
 
     this.validateAccess(request, user);
 
-    await this.prisma.request.delete({ where: { id } });
+    await this.prisma.$transaction([
+      this.prisma.statusHistory.deleteMany({ where: { requestId: id } }),
+      this.prisma.budget.deleteMany({ where: { requestId: id } }),
+      this.prisma.attachment.deleteMany({ where: { requestId: id } }),
+      this.prisma.rating.deleteMany({ where: { requestId: id } }),
+      this.prisma.request.delete({ where: { id } }),
+    ]);
   }
 
   private validateAccess(
