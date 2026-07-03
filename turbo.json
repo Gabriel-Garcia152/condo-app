@@ -28,8 +28,7 @@
 
     "build": {
       "dependsOn": [
-        "^build",
-        "test"
+        "^build"
       ],
       "outputs": [
         "dist/**",
