@@ -4,3 +4,4 @@ dist/
 .prisma/
 coverage/
 docs/
+.turbo/

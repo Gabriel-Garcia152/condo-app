@@ -6,13 +6,13 @@
     "packages/*"
   ],
   "scripts": {
-    "lint": "npm run -w @condo-app/api lint",
-    "test": "npm run -w @condo-app/api test",
-    "build": "npm run -w @condo-app/api build",
+    "lint": "turbo run lint",
+    "test": "turbo run test",
+    "build": "turbo run build",
     "dev": "turbo run dev"
   },
   "dependencies": {
     "turbo": "^2.10.2"
   },
-  "packageManager": "pnpm@11.9.0"
+  "packageManager": "npm@10.9.4"
 }
