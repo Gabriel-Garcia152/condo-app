@@ -1,5 +1,5 @@
 name: Setup Project
-description: 'Set up Node.js, install dependencies, build shared types, and deploy Prisma migrations'
+description: 'Set up Node.js, install dependencies'
 
 runs:
   using: composite
@@ -15,11 +15,3 @@ runs:
 
     - shell: bash
       run: npm run -w @condo-app/shared-types build
-
-    - shell: bash
-      run: npm exec prisma generate
-      working-directory: apps/api
-
-    - shell: bash
-      run: npm exec prisma migrate deploy
-      working-directory: apps/api
