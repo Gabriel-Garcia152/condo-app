@@ -21,6 +21,6 @@
     "strictBindCallApply": false,
     "noFallthroughCasesInSwitch": false,
     "rootDir": "./",
-    "types": ["node", "jest"]
+    "types": ["node", "jest", "multer"]
   }
 }

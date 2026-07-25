@@ -12,6 +12,7 @@ const mockUserResponse = {
   role: UserRole.RESIDENT,
   condominiumId: 'condo1',
   companyId: undefined,
+  avatarUrl: undefined,
 };
 
 const mockUsersService = {
@@ -20,6 +21,7 @@ const mockUsersService = {
   findOne: jest.fn().mockResolvedValue(mockUserResponse),
   update: jest.fn().mockResolvedValue(mockUserResponse),
   remove: jest.fn().mockResolvedValue(undefined),
+  updateAvatar: jest.fn().mockResolvedValue(mockUserResponse),
 };
 
 describe('UsersController', () => {
@@ -101,6 +103,21 @@ describe('UsersController', () => {
       const result = await controller.remove('1');
       expect(service.remove).toHaveBeenCalledWith('1');
       expect(result).toBeUndefined();
+    });
+  });
+
+  describe('uploadAvatar', () => {
+    it('should call UsersService.updateAvatar with file and user id', async () => {
+      const mockFile = {
+        buffer: Buffer.from('test'),
+        originalname: 'avatar.jpg',
+        mimetype: 'image/jpeg',
+        size: 1024,
+      } as Express.Multer.File;
+
+      const result = await controller.uploadAvatar(mockFile, { id: '1' });
+      expect(service.updateAvatar).toHaveBeenCalledWith('1', mockFile);
+      expect(result).toEqual(mockUserResponse);
     });
   });
 });

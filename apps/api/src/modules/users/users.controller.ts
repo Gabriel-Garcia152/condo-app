@@ -8,11 +8,15 @@ import {
   Delete,
   Query,
   UseGuards,
+  UseInterceptors,
+  UploadedFile,
   HttpCode,
   HttpStatus,
 } from '@nestjs/common';
+import { FileInterceptor } from '@nestjs/platform-express';
 import {
   ApiBearerAuth,
+  ApiConsumes,
   ApiOperation,
   ApiResponse,
   ApiTags,
@@ -20,6 +24,7 @@ import {
 import { UsersService } from './users.service';
 import { CreateUserDto } from './dto/create-user.dto';
 import { UpdateUserDto } from './dto/update-user.dto';
+import { UpdateMeDto } from './dto/update-me.dto';
 import { UserResponseDto } from './dto/user-response.dto';
 import { FilterUsersDto } from './dto/filter-user.dto';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
@@ -60,6 +65,45 @@ export class UsersController {
   @ApiResponse({ status: 200, type: UserResponseDto })
   getMe(@CurrentUser() user: { id: string }): Promise<UserResponseDto> {
     return this.usersService.findOne(user.id);
+  }
+
+  @Patch('me')
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Atualiza dados do usuário autenticado' })
+  @ApiResponse({ status: 200, type: UserResponseDto })
+  updateMe(
+    @CurrentUser() user: { id: string },
+    @Body() dto: UpdateMeDto,
+  ): Promise<UserResponseDto> {
+    return this.usersService.updateMe(user.id, dto);
+  }
+
+  @Patch('me/avatar')
+  @UseGuards(JwtAuthGuard)
+  @UseInterceptors(
+    FileInterceptor('file', {
+      limits: {
+        fileSize: Number(process.env.AVATAR_MAX_FILE_SIZE) || 2 * 1024 * 1024,
+      },
+      fileFilter: (_req, file, cb) => {
+        if (!file.mimetype.startsWith('image/')) {
+          cb(new Error('Apenas imagens são permitidas'), false);
+        } else {
+          cb(null, true);
+        }
+      },
+    }),
+  )
+  @ApiBearerAuth()
+  @ApiConsumes('multipart/form-data')
+  @ApiOperation({ summary: 'Atualiza avatar do usuário autenticado' })
+  @ApiResponse({ status: 200, type: UserResponseDto })
+  uploadAvatar(
+    @UploadedFile() file: Express.Multer.File,
+    @CurrentUser() user: { id: string },
+  ): Promise<UserResponseDto> {
+    return this.usersService.updateAvatar(user.id, file);
   }
 
   @Get(':id')
