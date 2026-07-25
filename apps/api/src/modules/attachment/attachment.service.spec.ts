@@ -1,0 +1,254 @@
+import { Test, TestingModule } from '@nestjs/testing';
+import { AttachmentService } from './attachment.service';
+import { PrismaService } from '../prisma/prisma.service';
+import { StorageServiceFacade } from '../storage/storage.service';
+import {
+  NotFoundException,
+  ForbiddenException,
+  BadRequestException,
+} from '@nestjs/common';
+import { UserRole } from '@condo-app/shared-types';
+
+const mockPrismaService = {
+  request: { findUnique: jest.fn() },
+  attachment: {
+    create: jest.fn(),
+    findMany: jest.fn(),
+    findUnique: jest.fn(),
+    delete: jest.fn(),
+  },
+};
+
+const mockStorageService = {
+  upload: jest.fn(),
+  delete: jest.fn(),
+};
+
+const mockRequest = {
+  id: 'req1',
+  title: 'Teste',
+  description: 'Desc',
+  area: 'HYDRAULIC',
+  status: 'OPEN',
+  createdAt: new Date(),
+  updatedAt: new Date(),
+  requesterId: 'user1',
+  condominiumId: 'condo1',
+};
+
+const adminUser = {
+  id: 'admin1',
+  role: UserRole.ADMIN,
+  condominiumId: 'condo1',
+};
+
+const syndicUser = {
+  id: 'syndic1',
+  role: UserRole.SYNDIC,
+  condominiumId: 'condo1',
+};
+
+const mockFile = {
+  buffer: Buffer.from([
+    0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46,
+  ]),
+  originalname: 'photo.jpg',
+  mimetype: 'image/jpeg',
+  size: 1024,
+} as Express.Multer.File;
+
+describe('AttachmentService', () => {
+  let service: AttachmentService;
+
+  beforeEach(async () => {
+    const module: TestingModule = await Test.createTestingModule({
+      providers: [
+        AttachmentService,
+        { provide: PrismaService, useValue: mockPrismaService },
+        { provide: StorageServiceFacade, useValue: mockStorageService },
+      ],
+    }).compile();
+
+    service = module.get<AttachmentService>(AttachmentService);
+    jest.clearAllMocks();
+  });
+
+  it('should be defined', () => {
+    expect(service).toBeDefined();
+  });
+
+  describe('create', () => {
+    it('should create an attachment for ADMIN', async () => {
+      mockPrismaService.request.findUnique.mockResolvedValue(mockRequest);
+      mockStorageService.upload.mockResolvedValue({
+        url: 'http://example.com/test.jpg',
+        key: 'requests/test.jpg',
+      });
+      mockPrismaService.attachment.create.mockResolvedValue({
+        id: 'att1',
+        url: 'http://example.com/test.jpg',
+        type: 'ISSUE_EVIDENCE',
+        originalName: 'photo.jpg',
+        mimeType: 'image/jpeg',
+        size: 1024,
+        storageKey: 'requests/test.jpg',
+        uploadedAt: new Date(),
+        requestId: 'req1',
+      });
+
+      const result = await service.create(
+        { type: 'ISSUE_EVIDENCE', requestId: 'req1' },
+        mockFile,
+        adminUser,
+      );
+
+      expect(result.url).toEqual('http://example.com/test.jpg');
+      expect(result.originalName).toEqual('photo.jpg');
+      expect(mockStorageService.upload).toHaveBeenCalled();
+    });
+
+    it('should throw NotFoundException if request does not exist', async () => {
+      mockPrismaService.request.findUnique.mockResolvedValue(null);
+
+      await expect(
+        service.create(
+          { type: 'ISSUE_EVIDENCE', requestId: 'nonexistent' },
+          mockFile,
+          adminUser,
+        ),
+      ).rejects.toThrow(NotFoundException);
+    });
+
+    it('should throw ForbiddenException for mismatched condominium', async () => {
+      mockPrismaService.request.findUnique.mockResolvedValue({
+        ...mockRequest,
+        condominiumId: 'other_condo',
+      });
+
+      await expect(
+        service.create(
+          { type: 'ISSUE_EVIDENCE', requestId: 'req1' },
+          mockFile,
+          syndicUser,
+        ),
+      ).rejects.toThrow(ForbiddenException);
+    });
+
+    it('should throw BadRequestException if file signature is invalid', async () => {
+      mockPrismaService.request.findUnique.mockResolvedValue(mockRequest);
+      const invalidFile = {
+        ...mockFile,
+        buffer: Buffer.from('not-an-image'),
+      };
+
+      await expect(
+        service.create(
+          { type: 'ISSUE_EVIDENCE', requestId: 'req1' },
+          invalidFile,
+          adminUser,
+        ),
+      ).rejects.toThrow(BadRequestException);
+    });
+
+    it('should throw ForbiddenException if resident tries to add attachment to another users request', async () => {
+      mockPrismaService.request.findUnique.mockResolvedValue({
+        ...mockRequest,
+        requesterId: 'other_user',
+      });
+
+      const residentUser = {
+        id: 'resident1',
+        role: UserRole.RESIDENT,
+        condominiumId: 'condo1',
+      };
+
+      await expect(
+        service.create(
+          { type: 'ISSUE_EVIDENCE', requestId: 'req1' },
+          mockFile,
+          residentUser,
+        ),
+      ).rejects.toThrow(ForbiddenException);
+    });
+
+    it('should throw ForbiddenException if resident tries to add attachment to a non-open request', async () => {
+      mockPrismaService.request.findUnique.mockResolvedValue({
+        ...mockRequest,
+        requesterId: 'resident1',
+        status: 'IN_PROGRESS',
+      });
+
+      const residentUser = {
+        id: 'resident1',
+        role: UserRole.RESIDENT,
+        condominiumId: 'condo1',
+      };
+
+      await expect(
+        service.create(
+          { type: 'ISSUE_EVIDENCE', requestId: 'req1' },
+          mockFile,
+          residentUser,
+        ),
+      ).rejects.toThrow(ForbiddenException);
+    });
+  });
+
+  describe('findByRequest', () => {
+    it('should return attachments for a request', async () => {
+      mockPrismaService.attachment.findMany.mockResolvedValue([
+        {
+          id: 'att1',
+          url: 'http://example.com/test.jpg',
+          type: 'ISSUE_EVIDENCE',
+          originalName: 'photo.jpg',
+          mimeType: 'image/jpeg',
+          size: 1024,
+          storageKey: 'requests/test.jpg',
+          uploadedAt: new Date(),
+          requestId: 'req1',
+        },
+      ]);
+
+      const result = await service.findByRequest('req1');
+      expect(result).toHaveLength(1);
+      expect(result[0].id).toEqual('att1');
+    });
+  });
+
+  describe('remove', () => {
+    it('should delete an attachment', async () => {
+      mockPrismaService.attachment.findUnique.mockResolvedValue({
+        id: 'att1',
+        url: 'http://example.com/test.jpg',
+        type: 'ISSUE_EVIDENCE',
+        originalName: 'photo.jpg',
+        mimeType: 'image/jpeg',
+        size: 1024,
+        storageKey: 'requests/test.jpg',
+        uploadedAt: new Date(),
+        requestId: 'req1',
+        request: mockRequest,
+      });
+      mockStorageService.delete.mockResolvedValue(undefined);
+      mockPrismaService.attachment.delete.mockResolvedValue(undefined);
+
+      await service.remove('att1', adminUser);
+
+      expect(mockStorageService.delete).toHaveBeenCalledWith(
+        'requests/test.jpg',
+      );
+      expect(mockPrismaService.attachment.delete).toHaveBeenCalledWith({
+        where: { id: 'att1' },
+      });
+    });
+
+    it('should throw NotFoundException if attachment does not exist', async () => {
+      mockPrismaService.attachment.findUnique.mockResolvedValue(null);
+
+      await expect(service.remove('nonexistent', adminUser)).rejects.toThrow(
+        NotFoundException,
+      );
+    });
+  });
+});
