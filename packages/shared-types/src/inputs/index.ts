@@ -1,6 +1,7 @@
 export type { ICreateUserInput } from './create-user.input.js'
 export type { ICreateCondominiumInput } from './create-condominium.input.js'
 export type { ICreateRequestInput } from './create-request.input.js'
+export type { ICreateAttachmentInput } from './create-attachment.input.js'
 export type { IUpdateStatusInput } from './update-status.input.js'
 export type { IFilterRequestInput } from './filter-request.input.js'
 export type { IFilterUserInput } from './filter-user.input.js'
