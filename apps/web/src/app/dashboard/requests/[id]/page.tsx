@@ -1,12 +1,14 @@
 "use client";
 
 import { useState, useEffect, useCallback } from "react";
-import { useParams, useRouter } from "next/navigation";
-import type { IRequest } from "@condo-app/shared-types";
+import { useParams, useRouter, useSearchParams } from "next/navigation";
+import type { IRequest, IAttachment } from "@condo-app/shared-types";
 import { UserRole } from "@condo-app/shared-types";
 import { getRequest, deleteRequest } from "@/services/requests";
+import { getAttachmentsByRequest } from "@/services/attachments";
 import { useAuth } from "@/providers/auth-context";
 import { RequestDetail } from "@/components/requests/request-detail";
+import { RequestAttachments } from "@/components/requests/request-attachments";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -17,18 +19,22 @@ import {
   DialogDescription,
   DialogFooter,
 } from "@/components/ui/dialog";
-import { WarningCircle, Trash } from "@phosphor-icons/react";
+import { WarningCircle, Trash, Warning } from "@phosphor-icons/react";
 
 export default function RequestDetailPage() {
   const { id } = useParams<{ id: string }>();
   const router = useRouter();
+  const searchParams = useSearchParams();
   const { user } = useAuth();
   const [request, setRequest] = useState<IRequest | null>(null);
+  const [attachments, setAttachments] = useState<IAttachment[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [refreshTrigger, setRefreshTrigger] = useState(0);
   const [showDeleteDialog, setShowDeleteDialog] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
+
+  const uploadWarning = searchParams.get("uploadWarning");
 
   useEffect(() => {
     if (!id) return;
@@ -37,7 +43,11 @@ export default function RequestDetailPage() {
     setError(null);
 
     getRequest(id)
-      .then(setRequest)
+      .then((req) => {
+        setRequest(req);
+        return getAttachmentsByRequest(id).catch(() => []);
+      })
+      .then(setAttachments)
       .catch(() => setError("Solicitação não encontrada."))
       .finally(() => setIsLoading(false));
   }, [id, refreshTrigger]);
@@ -114,6 +124,19 @@ export default function RequestDetailPage() {
   return (
     <div className="min-h-screen bg-zinc-950 text-zinc-50 p-4 sm:p-6 lg:p-8">
       <div className="max-w-3xl mx-auto">
+        {uploadWarning && (
+          <div className="mb-4 flex items-center gap-2 rounded-xl bg-yellow-50 p-4 text-sm text-yellow-800 border border-yellow-100 dark:bg-yellow-950/30 dark:border-yellow-900/30 dark:text-yellow-400">
+            <Warning size={20} className="shrink-0" />
+            <span>
+              Solicitação criada, mas {uploadWarning}{" "}
+              {Number(uploadWarning) === 1
+                ? "imagem não pôde"
+                : "imagens não puderam"}{" "}
+              ser enviada. Tente anexar novamente pela tela de detalhes.
+            </span>
+          </div>
+        )}
+
         {error && (
           <div className="mb-4 flex items-center gap-2 rounded-xl bg-red-50 p-4 text-sm text-red-800 border border-red-100 dark:bg-red-950/30 dark:border-red-900/30 dark:text-red-400">
             <WarningCircle size={20} className="shrink-0" />
@@ -123,9 +146,18 @@ export default function RequestDetailPage() {
 
         <RequestDetail
           request={request}
+          attachments={attachments}
           userRole={user?.role ?? ""}
           onStatusChange={handleStatusChange}
         />
+
+        <div className="max-w-3xl mx-auto mt-6">
+          <RequestAttachments
+            key={`${request.id}-${attachments.length}`}
+            requestId={request.id}
+            attachments={attachments}
+          />
+        </div>
 
         {canDelete && (
           <Dialog
