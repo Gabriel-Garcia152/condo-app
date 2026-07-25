@@ -6,8 +6,10 @@ import {
 import { UserRole } from '@condo-app/shared-types';
 import { PrismaService } from '../prisma/prisma.service';
 import { PasswordService } from '../password/password.service';
+import { StorageServiceFacade } from '../storage/storage.service';
 import { CreateUserDto } from './dto/create-user.dto';
 import { UpdateUserDto } from './dto/update-user.dto';
+import { UpdateMeDto } from './dto/update-me.dto';
 import { FilterUsersDto } from './dto/filter-user.dto';
 import { UserResponseDto } from './dto/user-response.dto';
 
@@ -16,6 +18,7 @@ export class UsersService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly passwordService: PasswordService,
+    private readonly storage: StorageServiceFacade,
   ) {}
 
   async create(dto: CreateUserDto): Promise<UserResponseDto> {
@@ -78,9 +81,52 @@ export class UsersService {
     return this.toResponse(updated);
   }
 
+  async updateMe(id: string, dto: UpdateMeDto): Promise<UserResponseDto> {
+    const user = await this.prisma.user.findUnique({ where: { id } });
+    if (!user) {
+      throw new NotFoundException(`Usuário ${id} não encontrado`);
+    }
+
+    const updated = await this.prisma.user.update({
+      where: { id },
+      data: { name: dto.name },
+    });
+    return this.toResponse(updated);
+  }
+
   async remove(id: string): Promise<void> {
     await this.findOne(id);
     await this.prisma.user.delete({ where: { id } });
+  }
+
+  async updateAvatar(
+    id: string,
+    file: Express.Multer.File,
+  ): Promise<UserResponseDto> {
+    const user = await this.prisma.user.findUnique({ where: { id } });
+    if (!user) {
+      throw new NotFoundException(`Usuário ${id} não encontrado`);
+    }
+
+    if (user.avatarUrl) {
+      const publicUrl = this.storage.getPublicUrl();
+      const oldKey = user.avatarUrl.replace(publicUrl + '/', '');
+      await this.storage.delete(oldKey).catch(() => {});
+    }
+
+    const result = await this.storage.upload({
+      buffer: file.buffer,
+      originalName: file.originalname,
+      mimeType: file.mimetype,
+      folder: 'avatars',
+    });
+
+    const updated = await this.prisma.user.update({
+      where: { id },
+      data: { avatarUrl: result.url },
+    });
+
+    return this.toResponse(updated);
   }
 
   private toResponse(user: {
@@ -90,6 +136,7 @@ export class UsersService {
     role: string;
     condominiumId: string;
     companyId: string | null;
+    avatarUrl: string | null;
   }): UserResponseDto {
     return {
       id: user.id,
@@ -98,6 +145,7 @@ export class UsersService {
       role: user.role as UserRole,
       condominiumId: user.condominiumId,
       companyId: user.companyId ?? undefined,
+      avatarUrl: user.avatarUrl ?? undefined,
     };
   }
 }

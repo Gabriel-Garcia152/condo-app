@@ -1,7 +1,21 @@
 node_modules/
-.env
 dist/
-.prisma/
 coverage/
-docs/
 .turbo/
+.prisma/
+uploads/
+
+# env
+.env
+.env.local
+.env.*.local
+
+# logs
+*.log
+
+# OS
+.DS_Store
+
+# IDEs
+.vscode/
+.idea/

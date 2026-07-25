@@ -2,6 +2,7 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { UsersService } from './users.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { PasswordService } from '../password/password.service';
+import { StorageServiceFacade } from '../storage/storage.service';
 import { ConflictException, NotFoundException } from '@nestjs/common';
 import { UserRole } from '@condo-app/shared-types';
 
@@ -20,6 +21,14 @@ const mockPasswordService = {
   compare: jest.fn(),
 };
 
+const mockStorageService = {
+  upload: jest.fn().mockResolvedValue({
+    url: 'http://example.com/avatar.jpg',
+    key: 'avatars/avatar.jpg',
+  }),
+  delete: jest.fn().mockResolvedValue(undefined),
+};
+
 const mockUser = {
   id: '1',
   name: 'Test User',
@@ -28,6 +37,7 @@ const mockUser = {
   role: UserRole.RESIDENT,
   condominiumId: 'condo1',
   companyId: null,
+  avatarUrl: null,
 };
 
 describe('UsersService', () => {
@@ -41,6 +51,7 @@ describe('UsersService', () => {
         UsersService,
         { provide: PrismaService, useValue: mockPrismaService },
         { provide: PasswordService, useValue: mockPasswordService },
+        { provide: StorageServiceFacade, useValue: mockStorageService },
       ],
     }).compile();
 
@@ -92,6 +103,7 @@ describe('UsersService', () => {
         role: mockUser.role,
         condominiumId: mockUser.condominiumId,
         companyId: undefined,
+        avatarUrl: undefined,
       });
     });
 

@@ -1,6 +1,6 @@
 "use client";
 
-import type { IRequest, IStatusHistoryEntry } from "@condo-app/shared-types";
+import type { IRequest, IStatusHistoryEntry, IAttachment } from "@condo-app/shared-types";
 import { RequestStatus, ServiceArea } from "@condo-app/shared-types";
 import { StatusActions } from "./status-actions";
 import {
@@ -80,10 +80,12 @@ function HistoryEntry({ entry }: { entry: IStatusHistoryEntry }) {
 
 export function RequestDetail({
   request,
+  attachments = [],
   userRole,
   onStatusChange,
 }: {
   request: IRequest;
+  attachments?: IAttachment[];
   userRole: string;
   onStatusChange?: () => void;
 }) {
@@ -146,6 +148,37 @@ export function RequestDetail({
               {request.description}
             </p>
           </div>
+
+          {attachments && attachments.length > 0 && (
+            <div>
+              <h4 className="text-xs font-semibold uppercase tracking-wider text-zinc-500 mb-2">
+                Imagens Anexadas
+              </h4>
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+                {attachments.map((att) => (
+                  <a
+                    key={att.id}
+                    href={att.url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="group relative aspect-video rounded-xl overflow-hidden bg-zinc-900 border border-zinc-800 hover:border-zinc-700 transition-all cursor-pointer block"
+                  >
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src={att.url}
+                      alt={att.originalName}
+                      className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                    />
+                    <div className="absolute inset-0 bg-black/60 opacity-0 group-hover:opacity-100 transition-opacity flex items-end p-2">
+                      <span className="text-[10px] text-zinc-300 truncate w-full">
+                        {att.originalName}
+                      </span>
+                    </div>
+                  </a>
+                ))}
+              </div>
+            </div>
+          )}
 
           <StatusActions
             request={request}

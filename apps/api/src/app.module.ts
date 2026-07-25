@@ -9,6 +9,8 @@ import { RequestModule } from './modules/request/request.module';
 import { AuthModule } from './modules/auth/auth.module';
 import { PrismaModule } from './modules/prisma/prisma.module';
 import { PasswordModule } from './modules/password/password.module';
+import { StorageModule } from './modules/storage/storage.module';
+import { AttachmentModule } from './modules/attachment/attachment.module';
 
 @Module({
   imports: [
@@ -29,10 +31,12 @@ import { PasswordModule } from './modules/password/password.module';
     ]),
     PrismaModule,
     PasswordModule,
+    StorageModule,
     AuthModule,
     UsersModule,
     CondominiumModule,
     RequestModule,
+    AttachmentModule,
   ],
   controllers: [AppController],
   providers: [AppService],

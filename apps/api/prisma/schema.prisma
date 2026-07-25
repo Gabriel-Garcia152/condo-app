@@ -39,93 +39,97 @@ enum AttachmentType {
 }
 
 model Condominium {
-  id String @id @default(uuid())
-  name String @db.VarChar(50)
-  cnpj String @unique @db.VarChar(14)
-  address String @db.Text
-  users User[]
+  id       String    @id @default(uuid())
+  name     String    @db.VarChar(50)
+  cnpj     String    @unique @db.VarChar(14)
+  address  String    @db.Text
+  users    User[]
   requests Request[]
 }
 
 model Company {
-  id String @id @default(uuid())
-  name String
-  cnpj String @unique
+  id      String @id @default(uuid())
+  name    String
+  cnpj    String @unique
   workers User[]
 }
 
 model User {
-  id String @id @default(uuid())
-  name String @db.VarChar(50)
-  email String @unique @db.VarChar(255)
-  passwordHash String
-  role UserRole @default(RESIDENT)
+  id            String      @id @default(uuid())
+  name          String      @db.VarChar(50)
+  email         String      @unique @db.VarChar(255)
+  passwordHash  String
+  role          UserRole    @default(RESIDENT)
   condominiumId String
-  condominium Condominium @relation(fields: [condominiumId], references: [id])
-  companyId String?
-  company Company? @relation(fields: [companyId], references: [id])
+  condominium   Condominium @relation(fields: [condominiumId], references: [id])
+  companyId     String?
+  company       Company?    @relation(fields: [companyId], references: [id])
+  avatarUrl     String?     @db.Text
 
-  // Relações
   createdRequests Request[] @relation("Requester")
-  budgets Budget[] // Caso o usuário seja um WORKER
+  budgets         Budget[]
 }
 
 model Request {
-  id String @id @default(uuid())
-  title String @db.VarChar(100)
-  description String @db.Text
-  area ServiceArea
-  status RequestStatus @default(OPEN)
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt // Quem abriu o chamado (Morador)
-  requesterId String
-  requester User @relation("Requester", fields: [requesterId], references: [id])
+  id            String          @id @default(uuid())
+  title         String          @db.VarChar(100)
+  description   String          @db.Text
+  area          ServiceArea
+  status        RequestStatus   @default(OPEN)
+  createdAt     DateTime        @default(now())
+  updatedAt     DateTime        @updatedAt // Quem abriu o chamado (Morador)
+  requesterId   String
+  requester     User            @relation("Requester", fields: [requesterId], references: [id])
   condominiumId String
-  condominium Condominium @relation(fields: [condominiumId], references: [id]) // Relações N
-  budgets Budget[]
-  attachments Attachment[]
-  history StatusHistory[]
-  rating Rating?
+  condominium   Condominium     @relation(fields: [condominiumId], references: [id]) // Relações N
+  budgets       Budget[]
+  attachments   Attachment[]
+  history       StatusHistory[]
+  rating        Rating?
 }
 
 model Budget {
-  id String @id @default(uuid())
-  price Decimal @db.Decimal(10, 2)
+  id            String    @id @default(uuid())
+  price         Decimal   @db.Decimal(10, 2)
   estimatedDays Int
-  startDate DateTime?
-  description String @db.Text
-  isApproved Boolean @default(false)
-  createdAt DateTime @default(now())
-  requestId String
-  request Request @relation(fields: [requestId], references: [id])
-  workerId String
-  worker User @relation(fields: [workerId], references: [id])
+  startDate     DateTime?
+  description   String    @db.Text
+  isApproved    Boolean   @default(false)
+  createdAt     DateTime  @default(now())
+  requestId     String
+  request       Request   @relation(fields: [requestId], references: [id])
+  workerId      String
+  worker        User      @relation(fields: [workerId], references: [id])
 }
 
 model StatusHistory {
-  id String @id @default(uuid())
+  id        String         @id @default(uuid())
   oldStatus RequestStatus?
   newStatus RequestStatus
-  changedAt DateTime @default(now())
-  comment String? @db.Text
+  changedAt DateTime       @default(now())
+  comment   String?        @db.Text
   requestId String
-  request Request @relation(fields: [requestId], references: [id])
+  request   Request        @relation(fields: [requestId], references: [id])
 }
 
 model Attachment {
-  id String @id @default(uuid())
-  url String @db.Text
-  type AttachmentType @default(ISSUE_EVIDENCE)
-  uploadedAt DateTime @default(now())
-  requestId String
-  request Request @relation(fields: [requestId], references: [id])
+  id           String         @id @default(uuid())
+  url          String         @db.Text
+  type         AttachmentType @default(ISSUE_EVIDENCE)
+  originalName String         @db.VarChar(255)
+  mimeType     String         @db.VarChar(50)
+  size         Int
+  storageKey   String         @db.Text
+  uploadedAt   DateTime       @default(now())
+  requestId    String
+  request      Request        @relation(fields: [requestId], references: [id])
 }
 
 model Rating {
-  id String @id @default(uuid())
-  score Int // 1-5
-  comment String? @db.Text
+  id        String   @id @default(uuid())
+  score     Int // 1-5
+  comment   String?  @db.Text
   createdAt DateTime @default(now())
-  requestId String @unique
-  request Request @relation(fields: [requestId], references: [id])
+  requestId String   @unique
+  request   Request  @relation(fields: [requestId], references: [id])
 }

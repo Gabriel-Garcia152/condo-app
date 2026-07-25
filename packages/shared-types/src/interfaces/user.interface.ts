@@ -7,4 +7,5 @@ export interface IUser {
   role: UserRole
   condominiumId: string
   companyId?: string
+  avatarUrl?: string | null
 }

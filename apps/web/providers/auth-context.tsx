@@ -18,6 +18,7 @@ interface AuthContextType {
   isLoading: boolean;
   login: (data: ILoginInput) => Promise<void>;
   logout: () => void;
+  updateUser: (data: Partial<IUser>) => void;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
@@ -61,9 +62,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     logoutService();
   }, []);
 
+  const updateUser = useCallback((data: Partial<IUser>) => {
+    setUser((prev) => {
+      if (!prev) return prev;
+      const updated = { ...prev, ...data };
+      localStorage.setItem("user", JSON.stringify(updated));
+      return updated;
+    });
+  }, []);
+
   return (
     <AuthContext.Provider
-      value={{ user, token, isAuthenticated: !!token, isLoading, login, logout }}
+      value={{ user, token, isAuthenticated: !!token, isLoading, login, logout, updateUser }}
     >
       {children}
     </AuthContext.Provider>

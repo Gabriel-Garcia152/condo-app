@@ -1,0 +1,87 @@
+import {
+  Controller,
+  Get,
+  Post,
+  Delete,
+  Param,
+  Body,
+  UseGuards,
+  UseInterceptors,
+  UploadedFile,
+  HttpCode,
+  HttpStatus,
+} from '@nestjs/common';
+import { FileInterceptor } from '@nestjs/platform-express';
+import {
+  ApiBearerAuth,
+  ApiConsumes,
+  ApiOperation,
+  ApiResponse,
+  ApiTags,
+} from '@nestjs/swagger';
+import { AttachmentService } from './attachment.service';
+import { CreateAttachmentDto } from './dto/create-attachment.dto';
+import { AttachmentResponseDto } from './dto/attachment-response.dto';
+import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import { RolesGuard } from '../auth/guards/roles.guard';
+import { Roles } from '../auth/decorators/roles.decorator';
+import { CurrentUser } from '../auth/decorators/current-user.decorator';
+import { UserRole } from '@condo-app/shared-types';
+
+@ApiTags('attachments')
+@Controller('attachments')
+@UseGuards(JwtAuthGuard)
+@ApiBearerAuth()
+export class AttachmentController {
+  constructor(private readonly attachmentService: AttachmentService) {}
+
+  @Post()
+  @UseGuards(RolesGuard)
+  @Roles(UserRole.RESIDENT, UserRole.SYNDIC, UserRole.ADMIN)
+  @UseInterceptors(
+    FileInterceptor('file', {
+      limits: {
+        fileSize: Number(process.env.MAX_FILE_SIZE) || 5 * 1024 * 1024,
+      },
+      fileFilter: (_req, file, cb) => {
+        if (!file.mimetype.startsWith('image/')) {
+          cb(new Error('Apenas imagens são permitidas'), false);
+        } else {
+          cb(null, true);
+        }
+      },
+    }),
+  )
+  @ApiOperation({ summary: 'Upload de anexo para uma solicitação' })
+  @ApiConsumes('multipart/form-data')
+  @ApiResponse({ status: 201, type: AttachmentResponseDto })
+  create(
+    @UploadedFile() file: Express.Multer.File,
+    @Body() dto: CreateAttachmentDto,
+    @CurrentUser() user: { id: string; role: UserRole; condominiumId: string },
+  ): Promise<AttachmentResponseDto> {
+    return this.attachmentService.create(dto, file, user);
+  }
+
+  @Get('by-request/:requestId')
+  @ApiOperation({ summary: 'Lista anexos de uma solicitação' })
+  @ApiResponse({ status: 200, type: [AttachmentResponseDto] })
+  findByRequest(
+    @Param('requestId') requestId: string,
+  ): Promise<AttachmentResponseDto[]> {
+    return this.attachmentService.findByRequest(requestId);
+  }
+
+  @Delete(':id')
+  @UseGuards(RolesGuard)
+  @Roles(UserRole.SYNDIC, UserRole.ADMIN)
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @ApiOperation({ summary: 'Remove um anexo' })
+  @ApiResponse({ status: 204 })
+  remove(
+    @Param('id') id: string,
+    @CurrentUser() user: { id: string; role: UserRole; condominiumId: string },
+  ): Promise<void> {
+    return this.attachmentService.remove(id, user);
+  }
+}

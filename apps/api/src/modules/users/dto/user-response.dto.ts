@@ -20,4 +20,7 @@ export class UserResponseDto implements IUser {
 
   @ApiPropertyOptional()
   companyId?: string;
+
+  @ApiPropertyOptional()
+  avatarUrl?: string | null;
 }
