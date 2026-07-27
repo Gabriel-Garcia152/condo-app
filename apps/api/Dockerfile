@@ -1,5 +1,4 @@
 FROM node:22-alpine AS base
-RUN npm i -g pnpm@latest
 
 # --- Build stage ---
 FROM base AS builder
@@ -21,6 +20,8 @@ RUN npm exec -w apps/api -- prisma generate --schema=/app/apps/api/prisma/schema
 COPY apps/api/src ./apps/api/src
 RUN npm run -w apps/api build
 
+RUN npm prune --omit=dev
+
 # --- Production stage ---
 FROM node:22-alpine AS production
 WORKDIR /app
@@ -28,16 +29,11 @@ WORKDIR /app
 RUN addgroup -g 1001 -S appgroup && \
     adduser -S appuser -u 1001 -G appgroup
 
-COPY package.json package-lock.json ./
-COPY apps/api/package.json ./apps/api/
-COPY packages/shared-types/package.json ./packages/shared-types/
-
-RUN npm ci
+COPY --from=builder /app/node_modules ./node_modules
+COPY --from=builder /app/apps/api/node_modules ./apps/api/node_modules
 
 COPY --from=builder /app/packages/shared-types/dist ./packages/shared-types/dist
 COPY --from=builder /app/apps/api/dist ./apps/api/dist
-COPY --from=builder /app/apps/api/node_modules/.prisma ./apps/api/node_modules/.prisma
-COPY --from=builder /app/apps/api/node_modules/@prisma ./apps/api/node_modules/@prisma
 
 RUN mkdir -p /app/apps/api/uploads && chown -R appuser:appgroup /app/apps/api/uploads
 
