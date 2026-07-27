@@ -12,6 +12,7 @@
     "dev": "turbo run dev"
   },
   "dependencies": {
+    "@nestjs/platform-express": "^11.0.1",
     "turbo": "^2.10.2"
   },
   "devDependencies": {

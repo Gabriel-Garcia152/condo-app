@@ -38,9 +38,6 @@ COPY --from=builder /app/apps/api/dist ./apps/api/dist
 COPY --from=builder /app/apps/api/node_modules/.prisma ./apps/api/node_modules/.prisma
 COPY --from=builder /app/apps/api/node_modules/@prisma ./apps/api/node_modules/@prisma
 
-RUN cp -rn apps/api/node_modules/* node_modules/ 2>/dev/null || true && \
-    cp -rn apps/api/node_modules/.prisma node_modules/ 2>/dev/null || true
-
 RUN mkdir -p /app/apps/api/uploads && chown -R appuser:appgroup /app/apps/api/uploads
 
 USER appuser
