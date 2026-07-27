@@ -55,17 +55,26 @@ npm run start:dev -w apps/api
 npm run dev -w apps/web
 ```
 
-### Produção (Docker Compose completo)
+### Produção (Docker Compose + Supabase)
 
 ```bash
-# Copiar e ajustar .env
-cp apps/api/.env.example apps/api/.env
+# 1. Criar projeto no Supabase (supabase.com/dashboard)
 
-# Subir tudo (PostgreSQL + MinIO + API + Web)
-docker compose --profile full up -d --build
+# 2. Copiar e ajustar .env
+cp apps/api/.env.example apps/api/.env
+# Defina DATABASE_URL com a connection string do Supabase
+# Defina JWT_SECRET, CORS_ORIGIN, S3_PUBLIC_URL
+
+# 3. Subir com override de produção (Supabase DB + MinIO)
+docker compose -f docker-compose.yaml -f docker-compose.prod.yaml up -d --build
+
+# 4. Rodar migrations no Supabase
+DATABASE_URL="<supabase-connection-string>" npx prisma migrate deploy
 ```
 
-> O `docker-compose.yaml` inclui PostgreSQL, MinIO, API e Web. Em desenvolvimento, suba apenas `postgres minio minio-init`.
+> **Produção:** Supabase (PostgreSQL) + MinIO (storage) + Docker Compose.
+> **Desenvolvimento:** `docker compose up -d postgres minio minio-init` (local).
+> Veja `docs/adr/0001-supabase-database-storage-strategy.md` para a decisão arquitetural.
 
 ---
 

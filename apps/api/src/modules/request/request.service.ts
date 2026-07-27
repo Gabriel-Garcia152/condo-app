@@ -268,7 +268,7 @@ export class RequestService {
       }),
     );
 
-    return this.toResponse(refreshedRequest);
+    return this.toResponse(refreshedRequest!);
   }
 
   async remove(
