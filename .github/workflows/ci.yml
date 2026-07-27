@@ -1,0 +1,78 @@
+name: CI
+
+on:
+  push:
+    branches: 
+      - main
+      - develop
+
+  pull_request:
+    branches: 
+      - main
+      - develop
+
+env:
+  DATABASE_URL: 'postgresql://user:password@localhost:5432/nest_app?schema=public'
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: ./.github/actions/setup
+
+      - name: Prisma Generate
+        run: npm run -w @condo-app/api prisma:generate
+
+      - name: Lint
+        run: npm run lint
+
+  test:      
+    runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: postgres:15
+        env:
+          POSTGRES_USER: user
+          POSTGRES_PASSWORD: password
+          POSTGRES_DB: nest_app
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd="pg_isready -U user"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=5
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: ./.github/actions/setup
+
+      - name: Prisma Generate
+        run: npm run -w @condo-app/api prisma:generate
+
+      - name: Prisma Migrate
+        run: npm run -w @condo-app/api prisma:migrate
+
+      - name: Test
+        run: npm run test 
+
+  build:
+    runs-on: ubuntu-latest
+
+    needs: [lint, test]
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: ./.github/actions/setup
+
+      - name: Prisma Generate
+        run: npm run -w @condo-app/api prisma:generate
+
+      - name: Build
+        run: npm run build

@@ -1,0 +1,143 @@
+import {
+  Injectable,
+  NotFoundException,
+  ForbiddenException,
+  BadRequestException,
+} from '@nestjs/common';
+import { RequestStatus, UserRole } from '@condo-app/shared-types';
+import type { IAttachment } from '@condo-app/shared-types';
+import { PrismaService } from '../prisma/prisma.service';
+import { StorageServiceFacade } from '../storage/storage.service';
+import { CreateAttachmentDto } from './dto/create-attachment.dto';
+import { isAllowedImage } from '../../common/utils/file-type.util';
+
+@Injectable()
+export class AttachmentService {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly storage: StorageServiceFacade,
+  ) {}
+
+  async create(
+    dto: CreateAttachmentDto,
+    file: Express.Multer.File,
+    user: { id: string; role: UserRole; condominiumId: string },
+  ): Promise<IAttachment> {
+    const request = await this.prisma.request.findUnique({
+      where: { id: dto.requestId },
+    });
+
+    if (!request) {
+      throw new NotFoundException('Solicitação não encontrada');
+    }
+
+    this.validateAccess(request, user);
+
+    if (!isAllowedImage(file.buffer)) {
+      throw new BadRequestException(
+        'Tipo de arquivo não suportado — envie JPEG, PNG, GIF ou WebP',
+      );
+    }
+
+    const result = await this.storage.upload({
+      buffer: file.buffer,
+      originalName: file.originalname,
+      mimeType: file.mimetype,
+      folder: 'requests',
+    });
+
+    const attachment = await this.prisma.attachment.create({
+      data: {
+        url: result.url,
+        type: dto.type,
+        originalName: file.originalname,
+        mimeType: file.mimetype,
+        size: file.size,
+        storageKey: result.key,
+        requestId: dto.requestId,
+      },
+    });
+
+    return this.toResponse(attachment);
+  }
+
+  async findByRequest(requestId: string): Promise<IAttachment[]> {
+    const attachments = await this.prisma.attachment.findMany({
+      where: { requestId },
+      orderBy: { uploadedAt: 'desc' },
+    });
+
+    return attachments.map((a) => this.toResponse(a));
+  }
+
+  async remove(
+    id: string,
+    user: { id: string; role: UserRole; condominiumId: string },
+  ): Promise<void> {
+    const attachment = await this.prisma.attachment.findUnique({
+      where: { id },
+      include: { request: true },
+    });
+
+    if (!attachment) {
+      throw new NotFoundException('Anexo não encontrado');
+    }
+
+    this.validateAccess(attachment.request, user);
+
+    await this.storage.delete(attachment.storageKey);
+
+    await this.prisma.attachment.delete({ where: { id } });
+  }
+
+  private validateAccess(
+    request: {
+      requesterId: string;
+      condominiumId: string;
+      status: RequestStatus;
+    },
+    user: { id: string; role: UserRole; condominiumId: string },
+  ): void {
+    if (user.role === UserRole.ADMIN) return;
+
+    if (
+      (user.role === UserRole.RESIDENT || user.role === UserRole.SYNDIC) &&
+      request.condominiumId !== user.condominiumId
+    ) {
+      throw new ForbiddenException(
+        'Você só pode acessar solicitações do seu condomínio',
+      );
+    }
+
+    if (
+      user.role === UserRole.RESIDENT &&
+      (request.requesterId !== user.id || request.status !== RequestStatus.OPEN)
+    ) {
+      throw new ForbiddenException(
+        'Você só pode editar suas próprias solicitações abertas',
+      );
+    }
+  }
+
+  private toResponse(attachment: {
+    id: string;
+    url: string;
+    type: string;
+    originalName: string;
+    mimeType: string;
+    size: number;
+    uploadedAt: Date;
+    requestId: string;
+  }): IAttachment {
+    return {
+      id: attachment.id,
+      url: attachment.url,
+      type: attachment.type as IAttachment['type'],
+      originalName: attachment.originalName,
+      mimeType: attachment.mimeType,
+      size: attachment.size,
+      uploadedAt: attachment.uploadedAt,
+      requestId: attachment.requestId,
+    };
+  }
+}

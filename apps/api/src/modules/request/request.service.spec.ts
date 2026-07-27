@@ -1,0 +1,426 @@
+import { Test, TestingModule } from '@nestjs/testing';
+import { RequestService } from './request.service';
+import { PrismaService } from '../prisma/prisma.service';
+import {
+  NotFoundException,
+  ForbiddenException,
+  ConflictException,
+} from '@nestjs/common';
+import { UserRole } from '@condo-app/shared-types';
+
+const mockPrismaService = {
+  request: {
+    create: jest.fn(),
+    findUnique: jest.fn(),
+    findMany: jest.fn(),
+    update: jest.fn(),
+    updateMany: jest.fn(),
+    delete: jest.fn(),
+  },
+  statusHistory: {
+    create: jest.fn(),
+    deleteMany: jest.fn(),
+  },
+  budget: {
+    deleteMany: jest.fn(),
+  },
+  attachment: {
+    deleteMany: jest.fn(),
+  },
+  rating: {
+    deleteMany: jest.fn(),
+  },
+  $transaction: jest.fn((queries) => Promise.all(queries)),
+};
+
+const mockRequest = {
+  id: 'req1',
+  title: 'Vazamento na pia',
+  description: 'Pia vazando',
+  area: 'HYDRAULIC',
+  status: 'OPEN',
+  createdAt: new Date(),
+  updatedAt: new Date(),
+  requesterId: 'user1',
+  condominiumId: 'condo1',
+};
+
+const mockHistory = [
+  {
+    id: 'hist1',
+    oldStatus: null,
+    newStatus: 'OPEN',
+    changedAt: new Date(),
+    comment: null,
+  },
+];
+
+const adminUser = {
+  id: 'admin1',
+  role: UserRole.ADMIN,
+  condominiumId: 'condo1',
+};
+const syndicUser = {
+  id: 'syndic1',
+  role: UserRole.SYNDIC,
+  condominiumId: 'condo1',
+};
+const residentUser = {
+  id: 'user1',
+  role: UserRole.RESIDENT,
+  condominiumId: 'condo1',
+};
+const otherResident = {
+  id: 'user2',
+  role: UserRole.RESIDENT,
+  condominiumId: 'condo2',
+};
+const otherSyndic = {
+  id: 'syndic2',
+  role: UserRole.SYNDIC,
+  condominiumId: 'condo2',
+};
+
+describe('RequestService', () => {
+  let service: RequestService;
+  let prisma: typeof mockPrismaService;
+
+  beforeEach(async () => {
+    const module: TestingModule = await Test.createTestingModule({
+      providers: [
+        RequestService,
+        { provide: PrismaService, useValue: mockPrismaService },
+      ],
+    }).compile();
+
+    service = module.get<RequestService>(RequestService);
+    prisma = module.get(PrismaService);
+
+    jest.clearAllMocks();
+  });
+
+  it('should be defined', () => {
+    expect(service).toBeDefined();
+  });
+
+  describe('create', () => {
+    it('should create a request for the user own condominium', async () => {
+      prisma.request.create.mockResolvedValue({
+        ...mockRequest,
+        history: mockHistory,
+      });
+
+      const dto = {
+        title: 'Vazamento na pia',
+        description: 'Pia vazando',
+        area: 'HYDRAULIC' as const,
+        condominiumId: 'condo1',
+      };
+
+      const result = await service.create(dto, residentUser);
+
+      expect(prisma.request.create).toHaveBeenCalledWith({
+        data: {
+          title: dto.title,
+          description: dto.description,
+          area: dto.area,
+          status: 'OPEN',
+          requesterId: 'user1',
+          condominiumId: 'condo1',
+          history: { create: { newStatus: 'OPEN' } },
+        },
+        include: { requester: { select: { name: true } } },
+      });
+      expect(result.status).toEqual('OPEN');
+    });
+
+    it('should throw ForbiddenException if RESIDENT tries to create for another condominium', async () => {
+      const dto = {
+        title: 'Vazamento',
+        description: 'Teste',
+        area: 'HYDRAULIC' as const,
+        condominiumId: 'condo2',
+      };
+
+      await expect(service.create(dto, residentUser)).rejects.toThrow(
+        ForbiddenException,
+      );
+    });
+
+    it('should throw ForbiddenException if SYNDIC tries to create for another condominium', async () => {
+      const dto = {
+        title: 'Vazamento',
+        description: 'Teste',
+        area: 'HYDRAULIC' as const,
+        condominiumId: 'condo2',
+      };
+
+      await expect(service.create(dto, syndicUser)).rejects.toThrow(
+        ForbiddenException,
+      );
+    });
+
+    it('should allow ADMIN to create for any condominium', async () => {
+      prisma.request.create.mockResolvedValue({
+        ...mockRequest,
+        history: mockHistory,
+      });
+
+      const dto = {
+        title: 'Vazamento',
+        description: 'Teste',
+        area: 'HYDRAULIC' as const,
+        condominiumId: 'condo999',
+      };
+
+      const result = await service.create(dto, adminUser);
+      expect(result).toBeDefined();
+    });
+  });
+
+  describe('findAll', () => {
+    it('should return condominium requests for RESIDENT', async () => {
+      prisma.request.findMany.mockResolvedValue([
+        { ...mockRequest, history: [] },
+      ]);
+
+      await service.findAll({}, residentUser);
+
+      expect(prisma.request.findMany).toHaveBeenCalledWith({
+        where: { condominiumId: 'condo1' },
+        include: { requester: { select: { name: true } } },
+        orderBy: { createdAt: 'desc' },
+      });
+    });
+
+    it('should return only condominium requests for SYNDIC', async () => {
+      prisma.request.findMany.mockResolvedValue([
+        { ...mockRequest, history: [] },
+      ]);
+
+      await service.findAll({}, syndicUser);
+
+      expect(prisma.request.findMany).toHaveBeenCalledWith({
+        where: { condominiumId: 'condo1' },
+        include: { requester: { select: { name: true } } },
+        orderBy: { createdAt: 'desc' },
+      });
+    });
+
+    it('should return all requests for ADMIN', async () => {
+      prisma.request.findMany.mockResolvedValue([
+        { ...mockRequest, history: [] },
+      ]);
+
+      await service.findAll({}, adminUser);
+
+      expect(prisma.request.findMany).toHaveBeenCalledWith({
+        where: {},
+        include: { requester: { select: { name: true } } },
+        orderBy: { createdAt: 'desc' },
+      });
+    });
+
+    it('should apply status filter on top of role scoping', async () => {
+      prisma.request.findMany.mockResolvedValue([
+        { ...mockRequest, history: [] },
+      ]);
+
+      await service.findAll({ status: 'OPEN' }, syndicUser);
+
+      expect(prisma.request.findMany).toHaveBeenCalledWith({
+        where: { status: 'OPEN', condominiumId: 'condo1' },
+        include: { requester: { select: { name: true } } },
+        orderBy: { createdAt: 'desc' },
+      });
+    });
+
+    it('should ignore condominiumId filter for non-ADMIN roles', async () => {
+      prisma.request.findMany.mockResolvedValue([
+        { ...mockRequest, history: [] },
+      ]);
+
+      await service.findAll({ condominiumId: 'condo2' }, syndicUser);
+
+      expect(prisma.request.findMany).toHaveBeenCalledWith({
+        where: { condominiumId: 'condo1' },
+        include: { requester: { select: { name: true } } },
+        orderBy: { createdAt: 'desc' },
+      });
+    });
+  });
+
+  describe('findOne', () => {
+    it('should return a request for the owner RESIDENT', async () => {
+      prisma.request.findUnique.mockResolvedValue({
+        ...mockRequest,
+        history: mockHistory,
+      });
+
+      const result = await service.findOne('req1', residentUser);
+
+      expect(result.id).toEqual('req1');
+    });
+
+    it('should throw ForbiddenException if RESIDENT tries to see another user request', async () => {
+      prisma.request.findUnique.mockResolvedValue({
+        ...mockRequest,
+        history: mockHistory,
+      });
+
+      await expect(service.findOne('req1', otherResident)).rejects.toThrow(
+        ForbiddenException,
+      );
+    });
+
+    it('should throw ForbiddenException if SYNDIC tries to see another condominium request', async () => {
+      prisma.request.findUnique.mockResolvedValue({
+        ...mockRequest,
+        history: mockHistory,
+      });
+
+      await expect(service.findOne('req1', otherSyndic)).rejects.toThrow(
+        ForbiddenException,
+      );
+    });
+
+    it('should allow SYNDIC to see requests from own condominium', async () => {
+      prisma.request.findUnique.mockResolvedValue({
+        ...mockRequest,
+        history: mockHistory,
+      });
+
+      const result = await service.findOne('req1', syndicUser);
+
+      expect(result.id).toEqual('req1');
+    });
+
+    it('should throw NotFoundException if request does not exist', async () => {
+      prisma.request.findUnique.mockResolvedValue(null);
+
+      await expect(service.findOne('nonexistent', adminUser)).rejects.toThrow(
+        NotFoundException,
+      );
+    });
+  });
+
+  describe('update', () => {
+    it('should update a request', async () => {
+      prisma.request.findUnique.mockResolvedValue(mockRequest);
+      prisma.request.update.mockResolvedValue({
+        ...mockRequest,
+        title: 'Novo',
+        history: [],
+      });
+
+      const result = await service.update('req1', { title: 'Novo' }, adminUser);
+
+      expect(result.title).toEqual('Novo');
+    });
+  });
+
+  describe('updateStatus', () => {
+    it('should allow SYNDIC to transition OPEN to PENDING for own condominium', async () => {
+      prisma.request.findUnique
+        .mockResolvedValueOnce(mockRequest)
+        .mockResolvedValueOnce({
+          ...mockRequest,
+          status: 'PENDING',
+          history: [],
+          requester: { name: 'Test User' },
+        });
+      prisma.request.updateMany.mockResolvedValue({ count: 1 });
+      prisma.statusHistory.create.mockResolvedValue({});
+
+      const result = await service.updateStatus(
+        'req1',
+        { status: 'PENDING' },
+        syndicUser,
+      );
+
+      expect(result.status).toEqual('PENDING');
+      expect(prisma.request.updateMany).toHaveBeenCalledWith({
+        where: { id: 'req1', updatedAt: mockRequest.updatedAt },
+        data: { status: 'PENDING' },
+      });
+      expect(prisma.statusHistory.create).toHaveBeenCalledWith({
+        data: {
+          requestId: 'req1',
+          oldStatus: 'OPEN',
+          newStatus: 'PENDING',
+          comment: undefined,
+        },
+      });
+    });
+
+    it('should throw ConflictException on concurrent modification', async () => {
+      const futureDate = new Date(Date.now() + 10000);
+      prisma.request.findUnique.mockResolvedValueOnce({
+        ...mockRequest,
+        updatedAt: futureDate,
+      });
+      prisma.request.updateMany.mockResolvedValue({ count: 0 });
+
+      await expect(
+        service.updateStatus('req1', { status: 'PENDING' }, syndicUser),
+      ).rejects.toThrow(ConflictException);
+    });
+
+    it('should throw ForbiddenException if SYNDIC tries to transition request from another condominium', async () => {
+      prisma.request.findUnique.mockResolvedValue(mockRequest);
+
+      await expect(
+        service.updateStatus(
+          'req1',
+          { status: 'PENDING' as const },
+          otherSyndic,
+        ),
+      ).rejects.toThrow(ForbiddenException);
+    });
+
+    it('should throw ForbiddenException for invalid transition', async () => {
+      prisma.request.findUnique.mockResolvedValue(mockRequest);
+
+      await expect(
+        service.updateStatus(
+          'req1',
+          { status: 'IN_PROGRESS' as const },
+          syndicUser,
+        ),
+      ).rejects.toThrow(ForbiddenException);
+    });
+
+    it('should throw NotFoundException if request does not exist', async () => {
+      prisma.request.findUnique.mockResolvedValue(null);
+
+      await expect(
+        service.updateStatus(
+          'nonexistent',
+          { status: 'PENDING' as const },
+          adminUser,
+        ),
+      ).rejects.toThrow(NotFoundException);
+    });
+  });
+
+  describe('remove', () => {
+    it('should delete a request', async () => {
+      prisma.request.findUnique.mockResolvedValue(mockRequest);
+      prisma.request.delete.mockResolvedValue(mockRequest);
+
+      await service.remove('req1', adminUser);
+
+      expect(prisma.request.delete).toHaveBeenCalledWith({
+        where: { id: 'req1' },
+      });
+    });
+
+    it('should throw NotFoundException if request does not exist', async () => {
+      prisma.request.findUnique.mockResolvedValue(null);
+
+      await expect(service.remove('nonexistent', adminUser)).rejects.toThrow(
+        NotFoundException,
+      );
+    });
+  });
+});

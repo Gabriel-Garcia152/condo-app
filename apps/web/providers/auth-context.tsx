@@ -1,0 +1,65 @@
+"use client";
+
+import {
+  createContext,
+  useContext,
+  useState,
+  useEffect,
+  useCallback,
+} from "react";
+import type { ReactNode } from "react";
+import type { IUser, ILoginInput } from "@condo-app/shared-types";
+import { loginService, logoutService, getMeService } from "@/services/auth";
+
+interface AuthContextType {
+  user: IUser | null;
+  isAuthenticated: boolean;
+  isLoading: boolean;
+  login: (data: ILoginInput) => Promise<void>;
+  logout: () => void;
+  updateUser: (data: Partial<IUser>) => void;
+}
+
+const AuthContext = createContext<AuthContextType | undefined>(undefined);
+
+export function AuthProvider({ children }: { children: ReactNode }) {
+  const [user, setUser] = useState<IUser | null>(null);
+  const [isLoading, setIsLoading] = useState(true);
+
+  useEffect(() => {
+    getMeService()
+      .then(setUser)
+      .catch(() => setUser(null))
+      .finally(() => setIsLoading(false));
+  }, []);
+
+  const login = useCallback(async (data: ILoginInput) => {
+    const response = await loginService(data);
+    setUser(response.user);
+  }, []);
+
+  const logout = useCallback(() => {
+    setUser(null);
+    logoutService();
+  }, []);
+
+  const updateUser = useCallback((data: Partial<IUser>) => {
+    setUser((prev) => (prev ? { ...prev, ...data } : prev));
+  }, []);
+
+  return (
+    <AuthContext.Provider
+      value={{ user, isAuthenticated: !!user, isLoading, login, logout, updateUser }}
+    >
+      {children}
+    </AuthContext.Provider>
+  );
+}
+
+export function useAuth(): AuthContextType {
+  const context = useContext(AuthContext);
+  if (!context) {
+    throw new Error("useAuth must be used within an AuthProvider");
+  }
+  return context;
+}
