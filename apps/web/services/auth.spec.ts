@@ -167,35 +167,27 @@ describe("getMeService", () => {
 });
 
 describe("logoutService", () => {
-  const mockRemoveItem = jest.fn();
+  const mockHref = jest.fn();
 
   beforeAll(() => {
     Object.defineProperty(globalThis, "window", {
-      value: {},
-      writable: true,
-      configurable: true,
-    });
-    Object.defineProperty(globalThis, "localStorage", {
-      value: { removeItem: mockRemoveItem },
-      writable: true,
-      configurable: true,
-    });
-    Object.defineProperty(globalThis, "document", {
-      value: { cookie: "" },
+      value: { location: { set href(_v: string) { mockHref(); } } },
       writable: true,
       configurable: true,
     });
   });
 
   beforeEach(() => {
-    mockRemoveItem.mockClear();
+    jest.clearAllMocks();
   });
 
-  it("remove token e user do localStorage e limpa cookie", () => {
-    logoutService();
+  it("chama POST /auth/logout e redireciona para /login", async () => {
+    mockedApi.post.mockResolvedValueOnce({ data: {} });
 
-    expect(mockRemoveItem).toHaveBeenCalledWith("token");
-    expect(mockRemoveItem).toHaveBeenCalledWith("user");
+    await logoutService();
+
+    expect(mockedApi.post).toHaveBeenCalledWith("/auth/logout");
+    expect(mockHref).toHaveBeenCalled();
   });
 });
 
