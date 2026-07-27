@@ -2,6 +2,7 @@ import {
   Injectable,
   ConflictException,
   NotFoundException,
+  BadRequestException,
 } from '@nestjs/common';
 import { UserRole } from '@condo-app/shared-types';
 import { PrismaService } from '../prisma/prisma.service';
@@ -12,6 +13,7 @@ import { UpdateUserDto } from './dto/update-user.dto';
 import { UpdateMeDto } from './dto/update-me.dto';
 import { FilterUsersDto } from './dto/filter-user.dto';
 import { UserResponseDto } from './dto/user-response.dto';
+import { isAllowedImage } from '../../common/utils/file-type.util';
 
 @Injectable()
 export class UsersService {
@@ -26,7 +28,7 @@ export class UsersService {
       where: { email: dto.email },
     });
     if (existing) {
-      throw new ConflictException('E-mail já cadastrado');
+      throw new ConflictException('Dados inválidos ou já utilizados');
     }
 
     const passwordHash = await this.passwordService.hash(dto.password);
@@ -106,6 +108,12 @@ export class UsersService {
     const user = await this.prisma.user.findUnique({ where: { id } });
     if (!user) {
       throw new NotFoundException(`Usuário ${id} não encontrado`);
+    }
+
+    if (!isAllowedImage(file.buffer)) {
+      throw new BadRequestException(
+        'Tipo de arquivo não suportado — envie JPEG, PNG, GIF ou WebP',
+      );
     }
 
     if (user.avatarUrl) {

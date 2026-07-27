@@ -1,21 +1,104 @@
 import { NestFactory } from '@nestjs/core';
 import { AppModule } from './app.module';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
-import { ValidationPipe } from '@nestjs/common';
+import { ValidationPipe, Logger, LogLevel } from '@nestjs/common';
+import helmet from 'helmet';
 import * as express from 'express';
 import { join } from 'path';
+import { JwtService } from '@nestjs/jwt';
+import type { Request, Response, NextFunction } from 'express';
+import { AllExceptionsFilter } from './common/filters/all-exceptions.filter';
 
 declare const module: {
   hot?: { accept(): void; dispose(cb: () => void): void };
 };
 
-async function bootstrap() {
-  const app = await NestFactory.create(AppModule);
+function createUploadAuthMiddleware(jwtService: JwtService) {
+  const logger = new Logger('UploadAuth');
+  return (req: Request, res: Response, next: NextFunction): void => {
+    const cookies = req.cookies as Record<string, string> | undefined;
+    const token =
+      cookies?.['auth-token'] ??
+      req.headers.authorization?.replace('Bearer ', '');
 
+    if (!token) {
+      res.status(401).json({ message: 'Autenticação necessária' });
+      return;
+    }
+
+    try {
+      const verified = jwtService.verify<{ sub: string }>(token);
+      if (!verified.sub) {
+        res.status(401).json({ message: 'Token inválido' });
+        return;
+      }
+      next();
+    } catch {
+      logger.warn('Tentativa de acesso a upload com token inválido');
+      res.status(401).json({ message: 'Token inválido' });
+    }
+  };
+}
+
+const WEAK_SECRETS = new Set([
+  'change_me_in_production',
+  'secret',
+  'password',
+  'jwt_secret',
+  'changeme',
+  'supersecret',
+  'your-secret-key',
+  'my-secret',
+]);
+
+function validateJwtSecret(logger: Logger): void {
+  const secret = process.env.JWT_SECRET;
+  if (!secret) {
+    logger.fatal('JWT_SECRET não está definido. Encerrando.');
+    process.exit(1);
+  }
+  if (secret.length < 32) {
+    logger.fatal(
+      `JWT_SECRET muito curto (${secret.length} chars). Mínimo: 32. Encerrando.`,
+    );
+    process.exit(1);
+  }
+  if (WEAK_SECRETS.has(secret.toLowerCase())) {
+    logger.fatal(
+      "JWT_SECRET é um valor padrão/fraco. Gere com: node -e \"console.log(require('crypto').randomBytes(32).toString('hex'))\"",
+    );
+    process.exit(1);
+  }
+}
+
+async function bootstrap() {
+  const isProduction = process.env.NODE_ENV === 'production';
+  const logLevels: LogLevel[] = isProduction
+    ? ['error', 'warn', 'log']
+    : ['error', 'warn', 'log', 'debug', 'verbose'];
+
+  const app = await NestFactory.create(AppModule, {
+    logger: logLevels,
+  });
+  const logger = new Logger('Bootstrap');
+
+  validateJwtSecret(logger);
+
+  app.useGlobalFilters(new AllExceptionsFilter());
+  app.use(helmet());
+
+  const jwtService = app.get(JwtService);
+  app.use('/uploads', createUploadAuthMiddleware(jwtService));
   app.use('/uploads', express.static(join(process.cwd(), 'uploads')));
 
+  const corsOrigin = process.env.CORS_ORIGIN || 'http://localhost:3001';
+  const allowedOrigins = corsOrigin
+    .split(',')
+    .map((o) => o.trim())
+    .filter(Boolean);
+
   app.enableCors({
-    origin: process.env.CORS_ORIGIN || 'http://localhost:3001',
+    origin: allowedOrigins.length === 1 ? allowedOrigins[0] : allowedOrigins,
     methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
     credentials: true,
   });
@@ -28,14 +111,22 @@ async function bootstrap() {
     }),
   );
 
-  const config = new DocumentBuilder()
-    .setTitle('Minha API Nest')
-    .setDescription('Documentação dos endpoints')
-    .setVersion('1.0')
-    .build();
-  const document = SwaggerModule.createDocument(app, config);
-  SwaggerModule.setup('api', app, document);
-  await app.listen(process.env.PORT ?? 3000);
+  if (process.env.SWAGGER_ENABLED === 'true') {
+    const config = new DocumentBuilder()
+      .setTitle('Condo App API')
+      .setDescription('Documentação dos endpoints')
+      .setVersion('1.0')
+      .addBearerAuth()
+      .build();
+    const document = SwaggerModule.createDocument(app, config);
+    SwaggerModule.setup('api', app, document);
+    logger.log('Swagger habilitado em /api');
+  }
+
+  const port = process.env.PORT ?? 3000;
+  app.enableShutdownHooks();
+  await app.listen(port);
+  logger.log(`API rodando na porta ${port}`);
 
   if (module.hot) {
     module.hot.accept();

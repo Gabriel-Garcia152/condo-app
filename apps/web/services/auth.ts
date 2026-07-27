@@ -25,7 +25,7 @@ export async function registerService(
 }
 
 /**
- * Retorna os dados do usuário autenticado a partir do token da sessão.
+ * Retorna os dados do usuário autenticado a partir do cookie da sessão.
  */
 export async function getMeService(): Promise<IUser> {
   const response = await api.get<IUser>("/users/me");
@@ -33,12 +33,11 @@ export async function getMeService(): Promise<IUser> {
 }
 
 /**
- * Desconecta o usuário do sistema, removendo o token armazenado.
+ * Encerra a sessão do usuário via backend e redireciona para /login.
  */
-export function logoutService(): void {
+export async function logoutService(): Promise<void> {
+  await api.post("/auth/logout");
   if (typeof window !== "undefined") {
-    localStorage.removeItem("token");
-    localStorage.removeItem("user");
-    document.cookie = "auth-token=; path=/; max-age=0";
+    window.location.href = "/login";
   }
 }

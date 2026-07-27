@@ -9,6 +9,7 @@ import type { IAttachment } from '@condo-app/shared-types';
 import { PrismaService } from '../prisma/prisma.service';
 import { StorageServiceFacade } from '../storage/storage.service';
 import { CreateAttachmentDto } from './dto/create-attachment.dto';
+import { isAllowedImage } from '../../common/utils/file-type.util';
 
 @Injectable()
 export class AttachmentService {
@@ -32,9 +33,9 @@ export class AttachmentService {
 
     this.validateAccess(request, user);
 
-    if (!this.isValidImageBuffer(file.buffer)) {
+    if (!isAllowedImage(file.buffer)) {
       throw new BadRequestException(
-        'Assinatura do arquivo inválida. Apenas imagens válidas (JPEG, PNG, GIF, WEBP) são permitidas.',
+        'Tipo de arquivo não suportado — envie JPEG, PNG, GIF ou WebP',
       );
     }
 
@@ -116,52 +117,6 @@ export class AttachmentService {
         'Você só pode editar suas próprias solicitações abertas',
       );
     }
-  }
-
-  private isValidImageBuffer(buffer: Buffer): boolean {
-    if (!buffer || buffer.length < 4) return false;
-
-    // JPEG: FF D8 FF
-    if (buffer[0] === 0xff && buffer[1] === 0xd8 && buffer[2] === 0xff) {
-      return true;
-    }
-
-    // PNG: 89 50 4E 47
-    if (
-      buffer[0] === 0x89 &&
-      buffer[1] === 0x50 &&
-      buffer[2] === 0x4e &&
-      buffer[3] === 0x47
-    ) {
-      return true;
-    }
-
-    // GIF: 47 49 46 38 ('GIF8')
-    if (
-      buffer[0] === 0x47 &&
-      buffer[1] === 0x49 &&
-      buffer[2] === 0x46 &&
-      buffer[3] === 0x38
-    ) {
-      return true;
-    }
-
-    // WEBP: RIFF (bytes 0-3) and WEBP (bytes 8-11)
-    if (buffer.length >= 12) {
-      const isRiff =
-        buffer[0] === 0x52 &&
-        buffer[1] === 0x49 &&
-        buffer[2] === 0x46 &&
-        buffer[3] === 0x46;
-      const isWebp =
-        buffer[8] === 0x57 &&
-        buffer[9] === 0x45 &&
-        buffer[10] === 0x42 &&
-        buffer[11] === 0x50;
-      if (isRiff && isWebp) return true;
-    }
-
-    return false;
   }
 
   private toResponse(attachment: {

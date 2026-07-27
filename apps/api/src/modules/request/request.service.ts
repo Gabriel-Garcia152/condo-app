@@ -1,7 +1,9 @@
 import {
   Injectable,
+  Logger,
   NotFoundException,
   ForbiddenException,
+  ConflictException,
 } from '@nestjs/common';
 import { RequestStatus, UserRole, ServiceArea } from '@condo-app/shared-types';
 import { PrismaService } from '../prisma/prisma.service';
@@ -83,6 +85,8 @@ const ALLOWED_TRANSITIONS: Record<
 
 @Injectable()
 export class RequestService {
+  private readonly logger = new Logger(RequestService.name);
+
   constructor(private readonly prisma: PrismaService) {}
 
   async create(
@@ -112,8 +116,20 @@ export class RequestService {
           },
         },
       },
-      include: { history: true, requester: { select: { name: true } } },
+      include: { requester: { select: { name: true } } },
     });
+
+    this.logger.log(
+      JSON.stringify({
+        event: 'REQUEST_CREATED',
+        requestId: request.id,
+        userId: user.id,
+        userRole: user.role,
+        condominiumId: user.condominiumId,
+        area: dto.area,
+        timestamp: new Date().toISOString(),
+      }),
+    );
 
     return this.toResponse(request);
   }
@@ -135,7 +151,7 @@ export class RequestService {
 
     const requests = await this.prisma.request.findMany({
       where,
-      include: { history: true, requester: { select: { name: true } } },
+      include: { requester: { select: { name: true } } },
       orderBy: { createdAt: 'desc' },
     });
 
@@ -179,7 +195,7 @@ export class RequestService {
     const updated = await this.prisma.request.update({
       where: { id },
       data: dto,
-      include: { history: true, requester: { select: { name: true } } },
+      include: { requester: { select: { name: true } } },
     });
 
     return this.toResponse(updated);
@@ -206,25 +222,53 @@ export class RequestService {
       );
     }
 
-    const updated = await this.prisma.request.update({
-      where: { id },
-      data: {
-        status: dto.status,
-        history: {
-          create: {
-            oldStatus: request.status,
-            newStatus: dto.status,
-            comment: dto.comment,
-          },
-        },
-      },
-      include: {
-        history: { orderBy: { changedAt: 'asc' } },
-        requester: { select: { name: true } },
-      },
-    });
+    const previousUpdatedAt = request.updatedAt;
 
-    return this.toResponse(updated);
+    const [updateResult, , refreshedRequest] = await this.prisma.$transaction([
+      this.prisma.request.updateMany({
+        where: { id, updatedAt: previousUpdatedAt },
+        data: {
+          status: dto.status,
+        },
+      }),
+      this.prisma.statusHistory.create({
+        data: {
+          requestId: id,
+          oldStatus: request.status,
+          newStatus: dto.status,
+          comment: dto.comment,
+        },
+      }),
+      this.prisma.request.findUnique({
+        where: { id },
+        include: {
+          history: { orderBy: { changedAt: 'asc' } },
+          requester: { select: { name: true } },
+        },
+      }),
+    ]);
+
+    if (updateResult.count === 0) {
+      throw new ConflictException(
+        'Solicitação foi modificada por outro usuário. Recarregue e tente novamente.',
+      );
+    }
+
+    this.logger.log(
+      JSON.stringify({
+        event: 'STATUS_CHANGE',
+        requestId: id,
+        userId: user.id,
+        userRole: user.role,
+        condominiumId: user.condominiumId,
+        from: request.status,
+        to: dto.status,
+        comment: dto.comment,
+        timestamp: new Date().toISOString(),
+      }),
+    );
+
+    return this.toResponse(refreshedRequest);
   }
 
   async remove(
