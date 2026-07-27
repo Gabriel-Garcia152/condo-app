@@ -1,0 +1,9 @@
+node_modules
+dist
+coverage
+.turbo
+uploads
+.env
+.env.*
+*.log
+.DS_Store

@@ -37,20 +37,35 @@ npm install
 # 2. Build dos pacotes compartilhados
 npm run -w packages/shared-types build
 
-# 3. Subir banco de dados + MinIO
-docker compose up -d
+# 3. Copiar variáveis de ambiente e ajustar valores
+cp apps/api/.env.example apps/api/.env
+# ⚠️ JWT_SECRET é obrigatório — gere com:
+# node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
 
-# 4. Rodar migrations
+# 4. Subir banco de dados + MinIO
+docker compose up -d postgres minio minio-init
+
+# 5. Rodar migrations
 npm run -w apps/api prisma:migrate
 
-# 5. Iniciar API (http://localhost:3000)
+# 6. Iniciar API (http://localhost:3000)
 npm run start:dev -w apps/api
 
-# 6. Em outro terminal, iniciar o frontend (http://localhost:3001)
+# 7. Em outro terminal, iniciar o frontend (http://localhost:3001)
 npm run dev -w apps/web
 ```
 
-> O `docker-compose.yaml` sobe PostgreSQL (porta 5432), MinIO (porta 9000 API / 9001 console) e um container `minio-init` que cria automaticamente o bucket `condo-app`.
+### Produção (Docker Compose completo)
+
+```bash
+# Copiar e ajustar .env
+cp apps/api/.env.example apps/api/.env
+
+# Subir tudo (PostgreSQL + MinIO + API + Web)
+docker compose --profile full up -d --build
+```
+
+> O `docker-compose.yaml` inclui PostgreSQL, MinIO, API e Web. Em desenvolvimento, suba apenas `postgres minio minio-init`.
 
 ---
 
@@ -63,7 +78,7 @@ Backend NestJS com autenticação JWT, CRUD de usuários/condomínios/solicitaç
 Comandos úteis:
 
 ```bash
-npm run test -w apps/api          # Testes unitários (89 testes)
+npm run test -w apps/api          # Testes unitários (92 testes)
 npm run -w apps/api prisma:studio # Interface do banco
 ```
 
@@ -77,11 +92,12 @@ Frontend Next.js com formulários de login/cadastro, dashboard com avatar do usu
 
 1. Usuário acessa `/login` ou `/register`
 2. Frontend envia requisição para `POST /auth/login` ou `POST /auth/register`
-3. API valida dados, gera JWT (7 dias) e retorna `{ access_token, user }`
-4. Frontend armazena token em `localStorage` + cookie (`auth-token`)
+3. API valida dados, gera JWT (expiração via `JWT_EXPIRES_IN`) e seta cookie HttpOnly `auth-token`
+4. Frontend usa `withCredentials: true` — cookie é enviado automaticamente
 5. Middleware do Next.js verifica o cookie e protege rotas como `/dashboard`
-6. Axios intercepta requisições e injeta `Bearer token` automaticamente
+6. Axios intercepta requisições e injeta cookie automaticamente
 7. Em caso de 401, interceptor limpa sessão e redireciona para `/login`
+8. Logout via `POST /auth/logout` — limpa cookie no servidor
 
 ---
 
@@ -118,7 +134,7 @@ Anexos de solicitações e avatares de usuário são salvos via `POST /attachmen
 | Backend | Node.js, NestJS, Prisma 7, PostgreSQL 15, MinIO (S3), JWT, bcrypt, class-validator, AWS SDK |
 | Frontend | Next.js 16, React 19, Tailwind CSS v4, shadcn/ui, Axios, Phosphor Icons |
 | Compartilhado | TypeScript, npm workspaces |
-| Infra | Docker Compose (PostgreSQL, MinIO, MinIO Init) |
+| Infra | Docker Compose (PostgreSQL, MinIO, MinIO Init, API, Web), Helmet, Rate Limiting, Cookie HttpOnly, DB Indexes, Optimistic Locking |
 
 ---
 
@@ -135,7 +151,24 @@ Anexos de solicitações e avatares de usuário são salvos via `POST /attachmen
 - [x] Upload de avatar de usuário
 - [x] Perfil do usuário (edição de nome + avatar)
 - [x] Armazenamento em MinIO (S3) com driver local alternativo
-- [ ] Módulo de orçamentos (Budget)
+- [x] Helmet (security headers)
+- [x] Rate limiting global (APP_GUARD)
+- [x] Swagger condicional (SWAGGER_ENABLED)
+- [x] Dockerfiles multi-stage (API + Web)
+- [x] Docker Compose completo (PostgreSQL + MinIO + API + Web)
+- [x] Cookie HttpOnly para JWT
+- [x] Auth para /uploads
+- [x] Global exception filter
+- [x] DB indexes
+- [x] JWT_EXPIRES_IN via env
+- [x] Password strength validation
+- [x] Healthcheck endpoint (/health)
+- [x] Graceful shutdown (enableShutdownHooks)
+- [x] Optimistic locking para status
+- [x] Structured audit log
+- [x] Stale request cleanup (cron)
 - [ ] Notificações em tempo real
 - [ ] Aplicativo mobile
 - [ ] Integrações externas (nota fiscal, pagamentos)
+
+Veja `docs/PRODUCTION_READINESS.md` para detalhes.

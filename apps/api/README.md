@@ -191,7 +191,7 @@ O projeto utiliza **Jest** para testes unitários. Todos os módulos possuem cob
 - `attachment`
 - `storage`
 
-**Total:** 12 suites / 89 testes
+**Total:** 12 suites / 92 testes
 
 ### Como rodar
 
@@ -226,5 +226,8 @@ npm run test:cov
 
 - [ ] Módulo de orçamentos (Budget) — endpoints e UI
 - [ ] Notificações em tempo real
-- [ ] Cache e logs estruturados
 - [ ] Testes de integração
+- [ ] Email verification no registro
+- [ ] 2FA para operações sensíveis
+
+Produção: todos os itens do audit concluídos. Ver `docs/PRODUCTION_READINESS.md`.

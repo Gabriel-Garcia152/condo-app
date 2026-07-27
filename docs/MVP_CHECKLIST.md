@@ -68,7 +68,11 @@
 
 ## 🟢 Fase 4 — Fora do MVP (backlog)
 
-- [ ] Upload de anexos (imagens/vídeos) por etapa do fluxo
+- [x] Upload de anexos (imagens) por etapa do fluxo
+- [x] Upload de avatar do usuário
+- [x] Página de perfil do usuário (edição de nome + avatar)
+- [x] Storage Service (Strategy pattern: S3/MinIO + Local)
+- [x] Exclusão de solicitações com cascade delete
 - [ ] Notificações em tempo real (WebSocket / Push Notification)
 - [ ] Exportação de solicitações em PDF (individual)
 - [ ] Exportação de relatório em Excel (síndico)
@@ -77,3 +81,31 @@
 - [ ] Regra de assembléia para solicitações de alto valor
 - [ ] Aplicativo mobile (`apps/mobile`)
 - [ ] Sistema de permissão de empresas por condomínio
+
+---
+
+## 🔒 Produção (audit — ver `PRODUCTION_READINESS.md`)
+
+- [x] Helmet (security headers)
+- [x] Rate limiting global (APP_GUARD)
+- [x] Swagger condicional (SWAGGER_ENABLED)
+- [x] JWT_SECRET obrigatório
+- [x] Dockerfiles multi-stage (API + Web)
+- [x] Docker Compose completo (PostgreSQL + MinIO + API + Web)
+- [x] Cookie HttpOnly + SameSite para JWT
+- [x] Auth para /uploads (JWT middleware antes de static)
+- [x] Global exception filter (AllExceptionsFilter)
+- [x] DB indexes (Request, Attachment, StatusHistory, User, Budget)
+- [x] JWT_EXPIRES_IN via env (não hardcoded)
+- [x] Password strength validation (regex: 8+ chars, upper+lower+digit)
+- [x] Healthcheck endpoint (/health com DB check)
+- [x] Graceful shutdown (enableShutdownHooks)
+- [x] JWT secret weak validation (startup check ≥32 chars)
+- [x] Generic error messages (anti user-enumeration)
+- [x] File type validation via magic bytes (shared utility)
+- [x] Status transition rate limit (5 req/min per IP)
+- [x] Optimistic locking (updatedAt version check)
+- [x] Structured audit log (REQUEST_CREATED, STATUS_CHANGE events)
+- [x] Structured logging (log levels per env)
+- [x] CORS whitelist (multiple origins via comma)
+- [x] Stale request cleanup (daily cron auto-cancels OPEN > 30d)

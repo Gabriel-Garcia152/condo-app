@@ -23,7 +23,7 @@ export class AuthService {
       where: { email: dto.email },
     });
     if (existing) {
-      throw new ConflictException('E-mail já cadastrado');
+      throw new ConflictException('Dados inválidos ou já utilizados');
     }
 
     const passwordHash = await this.passwordService.hash(dto.password);

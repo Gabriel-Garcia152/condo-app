@@ -1,7 +1,11 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { RequestService } from './request.service';
 import { PrismaService } from '../prisma/prisma.service';
-import { NotFoundException, ForbiddenException } from '@nestjs/common';
+import {
+  NotFoundException,
+  ForbiddenException,
+  ConflictException,
+} from '@nestjs/common';
 import { UserRole } from '@condo-app/shared-types';
 
 const mockPrismaService = {
@@ -10,9 +14,11 @@ const mockPrismaService = {
     findUnique: jest.fn(),
     findMany: jest.fn(),
     update: jest.fn(),
+    updateMany: jest.fn(),
     delete: jest.fn(),
   },
   statusHistory: {
+    create: jest.fn(),
     deleteMany: jest.fn(),
   },
   budget: {
@@ -123,7 +129,7 @@ describe('RequestService', () => {
           condominiumId: 'condo1',
           history: { create: { newStatus: 'OPEN' } },
         },
-        include: { history: true, requester: { select: { name: true } } },
+        include: { requester: { select: { name: true } } },
       });
       expect(result.status).toEqual('OPEN');
     });
@@ -182,7 +188,7 @@ describe('RequestService', () => {
 
       expect(prisma.request.findMany).toHaveBeenCalledWith({
         where: { condominiumId: 'condo1' },
-        include: { history: true, requester: { select: { name: true } } },
+        include: { requester: { select: { name: true } } },
         orderBy: { createdAt: 'desc' },
       });
     });
@@ -196,7 +202,7 @@ describe('RequestService', () => {
 
       expect(prisma.request.findMany).toHaveBeenCalledWith({
         where: { condominiumId: 'condo1' },
-        include: { history: true, requester: { select: { name: true } } },
+        include: { requester: { select: { name: true } } },
         orderBy: { createdAt: 'desc' },
       });
     });
@@ -210,7 +216,7 @@ describe('RequestService', () => {
 
       expect(prisma.request.findMany).toHaveBeenCalledWith({
         where: {},
-        include: { history: true, requester: { select: { name: true } } },
+        include: { requester: { select: { name: true } } },
         orderBy: { createdAt: 'desc' },
       });
     });
@@ -224,7 +230,7 @@ describe('RequestService', () => {
 
       expect(prisma.request.findMany).toHaveBeenCalledWith({
         where: { status: 'OPEN', condominiumId: 'condo1' },
-        include: { history: true, requester: { select: { name: true } } },
+        include: { requester: { select: { name: true } } },
         orderBy: { createdAt: 'desc' },
       });
     });
@@ -238,7 +244,7 @@ describe('RequestService', () => {
 
       expect(prisma.request.findMany).toHaveBeenCalledWith({
         where: { condominiumId: 'condo1' },
-        include: { history: true, requester: { select: { name: true } } },
+        include: { requester: { select: { name: true } } },
         orderBy: { createdAt: 'desc' },
       });
     });
@@ -315,12 +321,16 @@ describe('RequestService', () => {
 
   describe('updateStatus', () => {
     it('should allow SYNDIC to transition OPEN to PENDING for own condominium', async () => {
-      prisma.request.findUnique.mockResolvedValue(mockRequest);
-      prisma.request.update.mockResolvedValue({
-        ...mockRequest,
-        status: 'PENDING',
-        history: [],
-      });
+      prisma.request.findUnique
+        .mockResolvedValueOnce(mockRequest)
+        .mockResolvedValueOnce({
+          ...mockRequest,
+          status: 'PENDING',
+          history: [],
+          requester: { name: 'Test User' },
+        });
+      prisma.request.updateMany.mockResolvedValue({ count: 1 });
+      prisma.statusHistory.create.mockResolvedValue({});
 
       const result = await service.updateStatus(
         'req1',
@@ -329,6 +339,31 @@ describe('RequestService', () => {
       );
 
       expect(result.status).toEqual('PENDING');
+      expect(prisma.request.updateMany).toHaveBeenCalledWith({
+        where: { id: 'req1', updatedAt: mockRequest.updatedAt },
+        data: { status: 'PENDING' },
+      });
+      expect(prisma.statusHistory.create).toHaveBeenCalledWith({
+        data: {
+          requestId: 'req1',
+          oldStatus: 'OPEN',
+          newStatus: 'PENDING',
+          comment: undefined,
+        },
+      });
+    });
+
+    it('should throw ConflictException on concurrent modification', async () => {
+      const futureDate = new Date(Date.now() + 10000);
+      prisma.request.findUnique.mockResolvedValueOnce({
+        ...mockRequest,
+        updatedAt: futureDate,
+      });
+      prisma.request.updateMany.mockResolvedValue({ count: 0 });
+
+      await expect(
+        service.updateStatus('req1', { status: 'PENDING' }, syndicUser),
+      ).rejects.toThrow(ConflictException);
     });
 
     it('should throw ForbiddenException if SYNDIC tries to transition request from another condominium', async () => {
