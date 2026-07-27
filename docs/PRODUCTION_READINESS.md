@@ -343,25 +343,35 @@ Status transitions compare `updatedAt` timestamp atomically via `updateMany`. On
 2. Magic byte validation via `isAllowedImage()` — supports JPEG, PNG, GIF, WebP, BMP, TIFF, HEIC/HEIF
 3. Size limit: 5MB attachments, 2MB avatars (client + server)
 
+### Database
+
+- **Production:** Supabase PostgreSQL (managed, port 5432 direct / port 6543 pooler)
+- **Development:** Local PostgreSQL via Docker Compose
+- Prisma schema and migrations are identical in both environments
+- See `docs/adr/0001-supabase-database-storage-strategy.md` for the decision record
+
 ### Docker
 
 ```bash
-# Dev (infrastructure only)
+# Dev (infrastructure only — local PostgreSQL + MinIO)
 docker compose up -d postgres minio minio-init
 
-# Full stack
-JWT_SECRET=$(openssl rand -hex 32) docker compose up -d --build
+# Production (Supabase PostgreSQL + MinIO)
+docker compose -f docker-compose.yaml -f docker-compose.prod.yaml up -d --build
+
+# Run migrations on Supabase
+DATABASE_URL="<supabase-connection-string>" npx prisma migrate deploy
 ```
 
 ### Environment Variables
 
 | Variable | Required | Default | Description |
 |----------|----------|---------|-------------|
-| `DATABASE_URL` | Yes | — | PostgreSQL connection string |
+| `DATABASE_URL` | Yes | — | PostgreSQL connection string ([Supabase format](https://supabase.com/docs/guides/database/connecting-to-postgres)) |
 | `JWT_SECRET` | Yes | — | JWT signing key (min 32 chars) |
 | `JWT_EXPIRES_IN` | Yes | — | JWT expiration (e.g. `7d`) |
 | `STORAGE_DRIVER` | No | `s3` | `s3` or `local` |
-| `CORS_ORIGIN` | No | `http://localhost:3001` | Comma-separated origins |
+| `CORS_ORIGIN` | Yes | — | Comma-separated origins |
 | `SWAGGER_ENABLED` | No | `false` | Enable Swagger UI |
 | `STALE_REQUEST_DAYS` | No | `30` | Days before auto-cancel |
 
@@ -385,3 +395,4 @@ JWT_SECRET=$(openssl rand -hex 32) docker compose up -d --build
 | 2026-07-27 | H1-H6: JWT_EXPIRES_IN env, Cookie HttpOnly, /uploads auth, Exception filter, DB indexes, N+1 fix |
 | 2026-07-27 | M1-M7: Password validation, error messages, file magic bytes, status rate limit, optimistic locking, audit log |
 | 2026-07-27 | L1-L5: Healthcheck, graceful shutdown, structured logging, CORS whitelist, stale request cleanup |
+| 2026-07-27 | ADR-0001: Supabase PostgreSQL + MinIO Storage — database swap for production (zero code changes) |
