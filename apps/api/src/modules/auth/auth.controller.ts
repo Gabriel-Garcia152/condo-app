@@ -73,7 +73,7 @@ export class AuthController {
     return {
       httpOnly: true,
       secure: isProduction,
-      sameSite: 'none' as const,
+      sameSite: 'lax' as const,
       path: '/',
     };
   }
