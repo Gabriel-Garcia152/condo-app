@@ -3,6 +3,7 @@ import { AppModule } from './app.module';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import { ValidationPipe, Logger, LogLevel } from '@nestjs/common';
 import helmet from 'helmet';
+import cookieParser from 'cookie-parser';
 import * as express from 'express';
 import { join } from 'path';
 import { JwtService } from '@nestjs/jwt';
@@ -86,6 +87,7 @@ async function bootstrap() {
 
   app.useGlobalFilters(new AllExceptionsFilter());
   app.use(helmet());
+  app.use(cookieParser());
 
   const jwtService = app.get(JwtService);
   app.use('/uploads', createUploadAuthMiddleware(jwtService));

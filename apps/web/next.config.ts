@@ -5,11 +5,17 @@ const nextConfig: NextConfig = {
   transpilePackages: ["@condo-app/shared-types"],
   poweredByHeader: false,
   async rewrites() {
-    if (!process.env.API_URL) return [];
+    const apiUrl = process.env.API_URL;
+    if (!apiUrl) {
+      console.warn(
+        "[next.config] API_URL não definida — rewrites de /api/* desativados. Configure API_URL na Vercel ou em .env.local."
+      );
+      return [];
+    }
     return [
       {
         source: "/api/:path*",
-        destination: `${process.env.API_URL}/:path*`,
+        destination: `${apiUrl}/:path*`,
       },
     ];
   },
