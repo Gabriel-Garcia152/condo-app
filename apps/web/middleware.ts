@@ -5,7 +5,7 @@ const protectedRoutes = ["/dashboard"];
 const authRoutes = ["/login", "/register"];
 
 export function middleware(request: NextRequest) {
-  const token = request.cookies.get("auth-token")?.value;
+  // const token = request.cookies.get("auth-token")?.value;
   const { pathname } = request.nextUrl;
 
   const isProtected = protectedRoutes.some((route) =>
@@ -13,15 +13,15 @@ export function middleware(request: NextRequest) {
   );
   const isAuth = authRoutes.some((route) => pathname.startsWith(route));
 
-  if (isProtected && !token) {
-    const loginUrl = new URL("/login", request.url);
-    loginUrl.searchParams.set("redirect", pathname);
-    return NextResponse.redirect(loginUrl);
-  }
+  // if (isProtected && !token) {
+  //   const loginUrl = new URL("/login", request.url);
+  //   loginUrl.searchParams.set("redirect", pathname);
+  //   return NextResponse.redirect(loginUrl);
+  // }
 
-  if (isAuth && token) {
-    return NextResponse.redirect(new URL("/dashboard", request.url));
-  }
+  // if (isAuth && token) {
+  //   return NextResponse.redirect(new URL("/dashboard", request.url));
+  // }
 
   return NextResponse.next();
 }
