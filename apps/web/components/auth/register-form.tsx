@@ -11,8 +11,8 @@ import {
   WarningCircle,
   Buildings,
 } from "@phosphor-icons/react";
-import { registerService } from "@/services/auth";
 import { getRegisterErrorMessage } from "@/lib/error-handler";
+import { useAuth } from "@/providers/auth-context";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -25,6 +25,7 @@ import {
 } from "@/components/ui/card";
 
 export function RegisterForm() {
+  const { register } = useAuth();
   const router = useRouter();
   const [formData, setFormData] = useState({
     name: "",
@@ -47,17 +48,13 @@ export function RegisterForm() {
     setIsLoading(true);
 
     try {
-      const response = await registerService({
+      await register({
         name: formData.name,
         email: formData.email,
         password: formData.password,
         role: "RESIDENT",
         condominiumId: formData.condominiumId,
       });
-
-      localStorage.setItem("token", response.access_token);
-      localStorage.setItem("user", JSON.stringify(response.user));
-      document.cookie = `auth-token=${response.access_token}; path=/; max-age=${7 * 24 * 60 * 60}; SameSite=Lax`;
 
       router.push("/dashboard");
     } catch (err: unknown) {

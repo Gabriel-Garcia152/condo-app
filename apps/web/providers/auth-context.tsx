@@ -8,14 +8,20 @@ import {
   useCallback,
 } from "react";
 import type { ReactNode } from "react";
-import type { IUser, ILoginInput } from "@condo-app/shared-types";
-import { loginService, logoutService, getMeService } from "@/services/auth";
+import type { IUser, ILoginInput, ICreateUserInput } from "@condo-app/shared-types";
+import {
+  loginService,
+  registerService,
+  logoutService,
+  getMeService,
+} from "@/services/auth";
 
 interface AuthContextType {
   user: IUser | null;
   isAuthenticated: boolean;
   isLoading: boolean;
   login: (data: ILoginInput) => Promise<void>;
+  register: (data: ICreateUserInput) => Promise<void>;
   logout: () => void;
   updateUser: (data: Partial<IUser>) => void;
 }
@@ -38,6 +44,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setUser(response.user);
   }, []);
 
+  const register = useCallback(async (data: ICreateUserInput) => {
+    const response = await registerService(data);
+    setUser(response.user);
+  }, []);
+
   const logout = useCallback(() => {
     setUser(null);
     logoutService();
@@ -49,7 +60,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   return (
     <AuthContext.Provider
-      value={{ user, isAuthenticated: !!user, isLoading, login, logout, updateUser }}
+      value={{
+        user,
+        isAuthenticated: !!user,
+        isLoading,
+        login,
+        register,
+        logout,
+        updateUser,
+      }}
     >
       {children}
     </AuthContext.Provider>
