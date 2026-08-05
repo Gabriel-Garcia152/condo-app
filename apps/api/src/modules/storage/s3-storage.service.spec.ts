@@ -1,0 +1,124 @@
+import { ConfigService } from '@nestjs/config';
+import {
+  S3Client,
+  PutObjectCommand,
+  DeleteObjectCommand,
+} from '@aws-sdk/client-s3';
+import { S3StorageService } from './s3-storage.service';
+
+jest.mock('@aws-sdk/client-s3', () => ({
+  S3Client: jest.fn().mockImplementation(() => ({ send: jest.fn() })),
+  PutObjectCommand: jest.fn(),
+  DeleteObjectCommand: jest.fn(),
+}));
+
+function makeConfig() {
+  const values: Record<string, string> = {
+    S3_ENDPOINT: 'https://s3.example.com',
+    S3_REGION: 'us-east-1',
+    S3_ACCESS_KEY: 'access-key',
+    S3_SECRET_KEY: 'secret-key',
+    S3_BUCKET: 'my-bucket',
+    S3_PUBLIC_URL: 'https://cdn.example.com',
+  };
+  return {
+    getOrThrow: jest.fn((key: string) => values[key]),
+  } as unknown as ConfigService;
+}
+
+const file = {
+  folder: 'photos',
+  originalName: 'vacation.png',
+  buffer: Buffer.from('bytes'),
+  mimeType: 'image/png',
+};
+
+describe('S3StorageService', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+  });
+
+  it('should be defined', () => {
+    expect(new S3StorageService(makeConfig())).toBeDefined();
+  });
+
+  it('configures the S3 client from env vars', () => {
+    new S3StorageService(makeConfig());
+
+    expect(S3Client).toHaveBeenCalledWith({
+      endpoint: 'https://s3.example.com',
+      region: 'us-east-1',
+      credentials: {
+        accessKeyId: 'access-key',
+        secretAccessKey: 'secret-key',
+      },
+      forcePathStyle: true,
+    });
+  });
+
+  it('uploads a file and returns its public URL', async () => {
+    const service = new S3StorageService(makeConfig());
+    service['s3'].send.mockResolvedValue({});
+
+    const result = await service.upload(file);
+
+    expect(PutObjectCommand).toHaveBeenCalledWith({
+      Bucket: 'my-bucket',
+      Key: expect.stringMatching(/^photos\/\d+-vacation\.png$/),
+      Body: file.buffer,
+      ContentType: 'image/png',
+    });
+    expect(service['s3'].send).toHaveBeenCalledTimes(1);
+    expect(result.url).toMatch(
+      /^https:\/\/cdn\.example\.com\/photos\/\d+-vacation\.png$/,
+    );
+  });
+
+  it('sanitizes the file name before uploading', async () => {
+    const service = new S3StorageService(makeConfig());
+    service['s3'].send.mockResolvedValue({});
+
+    const result = await service.upload({ ...file, originalName: '../../a b.png' });
+
+    expect(result.url).toMatch(
+      /^https:\/\/cdn\.example\.com\/photos\/\d+-__a_b\.png$/,
+    );
+  });
+
+  it('deletes an object by key', async () => {
+    const service = new S3StorageService(makeConfig());
+    service['s3'].send.mockResolvedValue({});
+
+    await service.delete('avatars/x.png');
+
+    expect(DeleteObjectCommand).toHaveBeenCalledWith({
+      Bucket: 'my-bucket',
+      Key: 'avatars/x.png',
+    });
+    expect(service['s3'].send).toHaveBeenCalledTimes(1);
+  });
+
+  it('sanitizes the key before deleting', async () => {
+    const service = new S3StorageService(makeConfig());
+    service['s3'].send.mockResolvedValue({});
+
+    await service.delete('avatars/../secret.png');
+
+    const [command] = (DeleteObjectCommand as jest.Mock).mock.calls[0];
+    expect(command.Key).not.toContain('..');
+  });
+
+  it('logs and swallows delete failures', async () => {
+    const service = new S3StorageService(makeConfig());
+    service['s3'].send.mockRejectedValueOnce(new Error('NoSuchKey'));
+    const logSpy = jest.spyOn(service['logger'], 'error');
+
+    await expect(service.delete('avatars/x.png')).resolves.toBeUndefined();
+    expect(logSpy).toHaveBeenCalled();
+  });
+
+  it('returns the configured public URL', () => {
+    const service = new S3StorageService(makeConfig());
+    expect(service.getPublicUrl()).toBe('https://cdn.example.com');
+  });
+});

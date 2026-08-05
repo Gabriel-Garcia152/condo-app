@@ -11,15 +11,17 @@ export interface JwtPayload {
   condominiumId: string;
 }
 
+export function extractAuthTokenFromCookie(req: Request): string | null {
+  const cookies = req?.cookies as Record<string, string> | undefined;
+  return cookies?.['auth-token'] ?? null;
+}
+
 @Injectable()
 export class JwtStrategy extends PassportStrategy(Strategy) {
   constructor(configService: ConfigService) {
     super({
       jwtFromRequest: ExtractJwt.fromExtractors([
-        (req: Request) => {
-          const cookies = req?.cookies as Record<string, string> | undefined;
-          return cookies?.['auth-token'] ?? null;
-        },
+        extractAuthTokenFromCookie,
         ExtractJwt.fromAuthHeaderAsBearerToken(),
       ]),
       ignoreExpiration: false,

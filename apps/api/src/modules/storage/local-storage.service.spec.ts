@@ -1,0 +1,129 @@
+import { ConfigService } from '@nestjs/config';
+import { LocalStorageService } from './local-storage.service';
+import * as fs from 'fs/promises';
+import * as path from 'path';
+
+jest.mock('fs/promises', () => ({
+  mkdir: jest.fn().mockResolvedValue(undefined),
+  writeFile: jest.fn().mockResolvedValue(undefined),
+  unlink: jest.fn().mockResolvedValue(undefined),
+}));
+
+jest.mock('path', () => {
+  const actual = jest.requireActual<typeof import('path')>('path');
+  return { ...actual, resolve: jest.fn(actual.resolve) };
+});
+
+function makeConfig(publicUrl?: string) {
+  return {
+    getOrThrow: jest.fn((key: string) => {
+      if (key === 'UPLOAD_DIR') return '/tmp/uploads';
+      throw new Error(`Missing config ${key}`);
+    }),
+    get: jest.fn((key: string) =>
+      key === 'LOCAL_PUBLIC_URL' ? publicUrl : undefined,
+    ),
+  } as unknown as ConfigService;
+}
+
+const file = {
+  folder: 'avatars',
+  originalName: 'my photo.png',
+  buffer: Buffer.from('fake-image-bytes'),
+  mimeType: 'image/png',
+};
+
+describe('LocalStorageService', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+  });
+
+  it('should be defined', () => {
+    expect(new LocalStorageService(makeConfig())).toBeDefined();
+  });
+
+  it('falls back to the default public URL', () => {
+    const service = new LocalStorageService(makeConfig());
+    expect(service.getPublicUrl()).toBe('http://localhost:3000/uploads');
+  });
+
+  it('uses the configured public URL', () => {
+    const service = new LocalStorageService(
+      makeConfig('https://media.example.com/uploads'),
+    );
+    expect(service.getPublicUrl()).toBe('https://media.example.com/uploads');
+  });
+
+  it('uploads a file and returns its public URL', async () => {
+    const service = new LocalStorageService(makeConfig());
+
+    const result = await service.upload(file);
+
+    expect(fs.mkdir).toHaveBeenCalledWith('/tmp/uploads/avatars', {
+      recursive: true,
+    });
+    expect(fs.writeFile).toHaveBeenCalledTimes(1);
+    expect(result.key).toMatch(/^avatars\/\d+-my_photo\.png$/);
+    expect(result.url).toMatch(
+      /^http:\/\/localhost:3000\/uploads\/avatars\/\d+-my_photo\.png$/,
+    );
+  });
+
+  it('sanitizes the file name before writing', async () => {
+    const service = new LocalStorageService(makeConfig());
+
+    await service.upload({ ...file, originalName: '../../evil.png' });
+
+    const [filePath] = (fs.writeFile as jest.Mock).mock.calls[0];
+    expect(filePath).toContain('_evil.png');
+    expect(filePath).not.toContain('..');
+  });
+
+  it('throws when the resolved directory escapes the upload dir', async () => {
+    (path.resolve as jest.Mock).mockImplementationOnce(() => '/etc');
+    const service = new LocalStorageService(makeConfig());
+
+    await expect(service.upload(file)).rejects.toThrow(
+      'Path traversal detected',
+    );
+  });
+
+  it('throws when the resolved file path escapes the upload dir', async () => {
+    const realResolve = (path.resolve as jest.Mock).getMockImplementation()!;
+    (path.resolve as jest.Mock)
+      .mockImplementationOnce(realResolve)
+      .mockImplementationOnce(realResolve)
+      .mockImplementationOnce(() => '/etc');
+    const service = new LocalStorageService(makeConfig());
+
+    await expect(service.upload(file)).rejects.toThrow(
+      'Path traversal detected',
+    );
+  });
+
+  it('deletes a file by key', async () => {
+    const service = new LocalStorageService(makeConfig());
+
+    await service.delete('avatars/x.png');
+
+    expect(fs.unlink).toHaveBeenCalledWith('/tmp/uploads/avatars/x.png');
+  });
+
+  it('sanitizes the key before deleting', async () => {
+    const service = new LocalStorageService(makeConfig());
+
+    await service.delete('avatars/../secret.png');
+
+    const [filePath] = (fs.unlink as jest.Mock).mock.calls[0];
+    expect(filePath).not.toContain('..');
+  });
+
+  it('logs and swallows delete failures', async () => {
+    (fs.unlink as jest.Mock).mockRejectedValueOnce(new Error('ENOENT'));
+    const service = new LocalStorageService(makeConfig());
+    const logSpy = jest.spyOn(service['logger'], 'error');
+
+    await expect(service.delete('avatars/x.png')).resolves.toBeUndefined();
+    expect(logSpy).toHaveBeenCalled();
+  });
+});

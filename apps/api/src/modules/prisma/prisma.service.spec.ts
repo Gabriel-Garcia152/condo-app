@@ -28,4 +28,22 @@ describe('PrismaService', () => {
   it('should be defined', () => {
     expect(service).toBeDefined();
   });
+
+  it('connects to the database on module init', async () => {
+    const connectSpy = jest.spyOn(service, '$connect').mockResolvedValue();
+
+    await service.onModuleInit();
+
+    expect(connectSpy).toHaveBeenCalled();
+  });
+
+  it('disconnects from the database on module destroy', async () => {
+    const disconnectSpy = jest
+      .spyOn(service, '$disconnect')
+      .mockResolvedValue();
+
+    await service.onModuleDestroy();
+
+    expect(disconnectSpy).toHaveBeenCalled();
+  });
 });
