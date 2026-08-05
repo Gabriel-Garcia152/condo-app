@@ -30,21 +30,26 @@ export default function RequestsPage() {
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [areaFilter, setAreaFilter] = useState("");
+  const [mineOnly, setMineOnly] = useState(false);
   const [condominiumName, setCondominiumName] = useState<string | null>(null);
 
   const fetchRequests = useCallback(async () => {
     setIsLoading(true);
     setError(null);
     try {
-      const params = areaFilter ? { area: areaFilter } : undefined;
-      const data = await listRequests(params);
+      const params: { area?: string; mine?: boolean } = {};
+      if (areaFilter) params.area = areaFilter;
+      if (mineOnly) params.mine = true;
+      const data = await listRequests(
+        Object.keys(params).length > 0 ? params : undefined
+      );
       setRequests(data);
     } catch {
       setError("Erro ao carregar solicitações. Tente novamente.");
     } finally {
       setIsLoading(false);
     }
-  }, [areaFilter]);
+  }, [areaFilter, mineOnly]);
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
@@ -108,6 +113,19 @@ export default function RequestsPage() {
                 {filter.label}
               </button>
             ))}
+
+            <span className="shrink-0 w-px h-4 bg-zinc-800" />
+
+            <button
+              onClick={() => setMineOnly((prev) => !prev)}
+              className={`shrink-0 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
+                mineOnly
+                  ? "bg-blue-600 text-white"
+                  : "bg-zinc-900 text-zinc-500 hover:text-zinc-300 hover:bg-zinc-800/50"
+              }`}
+            >
+              Minhas solicitações
+            </button>
           </div>
         </div>
 

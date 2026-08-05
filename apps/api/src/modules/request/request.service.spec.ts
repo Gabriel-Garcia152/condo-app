@@ -248,6 +248,30 @@ describe('RequestService', () => {
         orderBy: { createdAt: 'desc' },
       });
     });
+
+    it('should filter by requesterId when mine is true for RESIDENT', async () => {
+      prisma.request.findMany.mockResolvedValue([]);
+
+      await service.findAll({ mine: true }, residentUser);
+
+      expect(prisma.request.findMany).toHaveBeenCalledWith({
+        where: { requesterId: 'user1', condominiumId: 'condo1' },
+        include: { requester: { select: { name: true } } },
+        orderBy: { createdAt: 'desc' },
+      });
+    });
+
+    it('should filter by requesterId when mine is true for ADMIN', async () => {
+      prisma.request.findMany.mockResolvedValue([]);
+
+      await service.findAll({ mine: true }, adminUser);
+
+      expect(prisma.request.findMany).toHaveBeenCalledWith({
+        where: { requesterId: 'admin1' },
+        include: { requester: { select: { name: true } } },
+        orderBy: { createdAt: 'desc' },
+      });
+    });
   });
 
   describe('findOne', () => {
@@ -305,7 +329,7 @@ describe('RequestService', () => {
   });
 
   describe('update', () => {
-    it('should update a request', async () => {
+    it('should update a request for ADMIN', async () => {
       prisma.request.findUnique.mockResolvedValue(mockRequest);
       prisma.request.update.mockResolvedValue({
         ...mockRequest,
@@ -316,6 +340,74 @@ describe('RequestService', () => {
       const result = await service.update('req1', { title: 'Novo' }, adminUser);
 
       expect(result.title).toEqual('Novo');
+    });
+
+    it('should allow the owner RESIDENT to update their own request', async () => {
+      prisma.request.findUnique.mockResolvedValue(mockRequest);
+      prisma.request.update.mockResolvedValue({
+        ...mockRequest,
+        title: 'Novo',
+        history: [],
+      });
+
+      const result = await service.update(
+        'req1',
+        { title: 'Novo' },
+        residentUser,
+      );
+
+      expect(result.title).toEqual('Novo');
+    });
+
+    it('should throw ForbiddenException if RESIDENT tries to update another user request', async () => {
+      prisma.request.findUnique.mockResolvedValue(mockRequest);
+
+      const otherResidentSameCondo = {
+        id: 'userX',
+        role: UserRole.RESIDENT,
+        condominiumId: 'condo1',
+      };
+
+      await expect(
+        service.update('req1', { title: 'Novo' }, otherResidentSameCondo),
+      ).rejects.toThrow(ForbiddenException);
+    });
+
+    it('should throw ForbiddenException if SYNDIC tries to update another user request', async () => {
+      prisma.request.findUnique.mockResolvedValue(mockRequest);
+
+      await expect(
+        service.update('req1', { title: 'Novo' }, syndicUser),
+      ).rejects.toThrow(ForbiddenException);
+    });
+
+    it('should only update the allowed fields', async () => {
+      prisma.request.findUnique.mockResolvedValue(mockRequest);
+      prisma.request.update.mockResolvedValue({
+        ...mockRequest,
+        title: 'Novo',
+        history: [],
+      });
+
+      await service.update(
+        'req1',
+        { title: 'Novo', description: 'Nova descrição' },
+        residentUser,
+      );
+
+      expect(prisma.request.update).toHaveBeenCalledWith({
+        where: { id: 'req1' },
+        data: { title: 'Novo', description: 'Nova descrição' },
+        include: { requester: { select: { name: true } } },
+      });
+    });
+
+    it('should throw NotFoundException if request does not exist', async () => {
+      prisma.request.findUnique.mockResolvedValue(null);
+
+      await expect(
+        service.update('nonexistent', { title: 'Novo' }, adminUser),
+      ).rejects.toThrow(NotFoundException);
     });
   });
 

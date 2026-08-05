@@ -71,7 +71,7 @@ export class RequestController {
 
   @Patch(':id')
   @UseGuards(RolesGuard)
-  @Roles(UserRole.ADMIN)
+  @Roles(UserRole.RESIDENT, UserRole.SYNDIC, UserRole.ADMIN)
   @ApiOperation({ summary: 'Atualiza dados de uma solicitação' })
   @ApiResponse({ status: 200, type: RequestResponseDto })
   update(

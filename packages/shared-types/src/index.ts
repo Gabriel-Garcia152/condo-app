@@ -3,6 +3,7 @@ export type {
   ICreateCondominiumInput,
   ICreateRequestInput,
   ICreateAttachmentInput,
+  IUpdateRequestInput,
   IUpdateStatusInput,
   IFilterRequestInput,
   IFilterUserInput,

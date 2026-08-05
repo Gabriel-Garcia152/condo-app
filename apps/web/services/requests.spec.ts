@@ -2,6 +2,7 @@ import {
   listRequests,
   getRequest,
   createRequest,
+  updateRequest,
   updateRequestStatus,
   deleteRequest,
 } from "./requests";
@@ -45,6 +46,16 @@ describe("listRequests", () => {
 
     expect(mockedApi.get).toHaveBeenCalledWith("/request", { params: undefined });
   });
+
+  it("busca somente as solicitações do usuário com mine", async () => {
+    mockedApi.get.mockResolvedValueOnce({ data: [] });
+
+    await listRequests({ mine: true });
+
+    expect(mockedApi.get).toHaveBeenCalledWith("/request", {
+      params: { mine: true },
+    });
+  });
 });
 
 describe("getRequest", () => {
@@ -72,6 +83,27 @@ describe("createRequest", () => {
       title: "Torneira quebrada",
     });
     expect(result).toEqual(mockRequest);
+  });
+});
+
+describe("updateRequest", () => {
+  beforeEach(() => jest.clearAllMocks());
+
+  it("atualiza título e descrição de uma solicitação", async () => {
+    mockedApi.patch.mockResolvedValueOnce({
+      data: { ...mockRequest, title: "Título novo" },
+    });
+
+    const result = await updateRequest("req-1", {
+      title: "Título novo",
+      description: "Descrição nova",
+    });
+
+    expect(mockedApi.patch).toHaveBeenCalledWith("/request/req-1", {
+      title: "Título novo",
+      description: "Descrição nova",
+    });
+    expect(result.title).toBe("Título novo");
   });
 });
 

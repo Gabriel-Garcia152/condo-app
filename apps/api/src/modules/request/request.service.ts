@@ -142,6 +142,7 @@ export class RequestService {
 
     if (filter.status) where.status = filter.status;
     if (filter.area) where.area = filter.area;
+    if (filter.mine) where.requesterId = user.id;
 
     if (user.role === UserRole.RESIDENT || user.role === UserRole.SYNDIC) {
       where.condominiumId = user.condominiumId;
@@ -192,9 +193,18 @@ export class RequestService {
 
     this.validateAccess(request, user);
 
+    if (user.role !== UserRole.ADMIN && request.requesterId !== user.id) {
+      throw new ForbiddenException(
+        'Você só pode editar suas próprias solicitações',
+      );
+    }
+
     const updated = await this.prisma.request.update({
       where: { id },
-      data: dto,
+      data: {
+        ...(dto.title !== undefined && { title: dto.title }),
+        ...(dto.description !== undefined && { description: dto.description }),
+      },
       include: { requester: { select: { name: true } } },
     });
 

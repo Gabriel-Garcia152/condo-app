@@ -5,4 +5,5 @@ export interface IFilterRequestInput {
   status?: RequestStatus
   condominiumId?: string
   area?: ServiceArea
+  mine?: boolean
 }

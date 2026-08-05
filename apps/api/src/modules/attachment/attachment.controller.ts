@@ -74,7 +74,7 @@ export class AttachmentController {
 
   @Delete(':id')
   @UseGuards(RolesGuard)
-  @Roles(UserRole.SYNDIC, UserRole.ADMIN)
+  @Roles(UserRole.RESIDENT, UserRole.SYNDIC, UserRole.ADMIN)
   @HttpCode(HttpStatus.NO_CONTENT)
   @ApiOperation({ summary: 'Remove um anexo' })
   @ApiResponse({ status: 204 })

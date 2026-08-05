@@ -27,9 +27,11 @@ const MAX_FILE_SIZE = 5 * 1024 * 1024;
 export function RequestAttachments({
   requestId,
   attachments: initialAttachments,
+  canEdit = true,
 }: {
   requestId: string;
   attachments: IAttachment[];
+  canEdit?: boolean;
 }) {
   const [attachments, setAttachments] = useState<IAttachment[]>(
     initialAttachments
@@ -79,35 +81,39 @@ export function RequestAttachments({
         </h4>
 
         <div className="flex items-center gap-2">
-          <select
-            value={type}
-            onChange={(e) => setType(e.target.value)}
-            className="bg-zinc-800 text-zinc-300 text-xs rounded-lg px-2 py-1.5 border border-zinc-700"
-          >
-            {TYPE_OPTIONS.map((opt) => (
-              <option key={opt.value} value={opt.value}>
-                {opt.label}
-              </option>
-            ))}
-          </select>
+          {canEdit && (
+            <>
+              <select
+                value={type}
+                onChange={(e) => setType(e.target.value)}
+                className="bg-zinc-800 text-zinc-300 text-xs rounded-lg px-2 py-1.5 border border-zinc-700"
+              >
+                {TYPE_OPTIONS.map((opt) => (
+                  <option key={opt.value} value={opt.value}>
+                    {opt.label}
+                  </option>
+                ))}
+              </select>
 
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => fileInputRef.current?.click()}
-            isLoading={isUploading}
-          >
-            <Upload size={14} />
-            <span className="hidden sm:inline">Enviar imagem</span>
-          </Button>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => fileInputRef.current?.click()}
+                isLoading={isUploading}
+              >
+                <Upload size={14} />
+                <span className="hidden sm:inline">Enviar imagem</span>
+              </Button>
 
-          <input
-            ref={fileInputRef}
-            type="file"
-            accept="image/*"
-            className="hidden"
-            onChange={handleUpload}
-          />
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept="image/*"
+                className="hidden"
+                onChange={handleUpload}
+              />
+            </>
+          )}
         </div>
       </div>
 
@@ -155,13 +161,15 @@ export function RequestAttachments({
                 </p>
               </div>
 
-              <button
-                type="button"
-                onClick={() => handleDelete(att.id)}
-                className="absolute top-1.5 right-1.5 p-1 rounded-md bg-black/60 text-zinc-400 opacity-0 group-hover:opacity-100 transition-opacity hover:text-red-400"
-              >
-                <Trash size={12} />
-              </button>
+              {canEdit && (
+                <button
+                  type="button"
+                  onClick={() => handleDelete(att.id)}
+                  className="absolute top-1.5 right-1.5 p-1 rounded-md bg-black/60 text-zinc-400 opacity-0 group-hover:opacity-100 transition-opacity hover:text-red-400"
+                >
+                  <Trash size={12} />
+                </button>
+              )}
             </div>
           );
         })}

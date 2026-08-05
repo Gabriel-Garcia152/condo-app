@@ -250,5 +250,88 @@ describe('AttachmentService', () => {
         NotFoundException,
       );
     });
+
+    it('should allow the owner RESIDENT to delete an attachment from own open request', async () => {
+      mockPrismaService.attachment.findUnique.mockResolvedValue({
+        id: 'att1',
+        url: 'http://example.com/test.jpg',
+        type: 'ISSUE_EVIDENCE',
+        originalName: 'photo.jpg',
+        mimeType: 'image/jpeg',
+        size: 1024,
+        storageKey: 'requests/test.jpg',
+        uploadedAt: new Date(),
+        requestId: 'req1',
+        request: mockRequest,
+      });
+      mockStorageService.delete.mockResolvedValue(undefined);
+      mockPrismaService.attachment.delete.mockResolvedValue(undefined);
+
+      const residentOwner = {
+        id: 'user1',
+        role: UserRole.RESIDENT,
+        condominiumId: 'condo1',
+      };
+
+      await service.remove('att1', residentOwner);
+
+      expect(mockStorageService.delete).toHaveBeenCalledWith(
+        'requests/test.jpg',
+      );
+    });
+
+    it('should throw ForbiddenException if RESIDENT tries to delete another user attachment', async () => {
+      mockPrismaService.attachment.findUnique.mockResolvedValue({
+        id: 'att1',
+        url: 'http://example.com/test.jpg',
+        type: 'ISSUE_EVIDENCE',
+        originalName: 'photo.jpg',
+        mimeType: 'image/jpeg',
+        size: 1024,
+        storageKey: 'requests/test.jpg',
+        uploadedAt: new Date(),
+        requestId: 'req1',
+        request: mockRequest,
+      });
+
+      const otherResident = {
+        id: 'userX',
+        role: UserRole.RESIDENT,
+        condominiumId: 'condo1',
+      };
+
+      await expect(service.remove('att1', otherResident)).rejects.toThrow(
+        ForbiddenException,
+      );
+    });
+
+    it('should throw ForbiddenException if RESIDENT tries to delete attachment from a non-open request', async () => {
+      mockPrismaService.attachment.findUnique.mockResolvedValue({
+        id: 'att1',
+        url: 'http://example.com/test.jpg',
+        type: 'ISSUE_EVIDENCE',
+        originalName: 'photo.jpg',
+        mimeType: 'image/jpeg',
+        size: 1024,
+        storageKey: 'requests/test.jpg',
+        uploadedAt: new Date(),
+        requestId: 'req1',
+        request: {
+          ...mockRequest,
+          requesterId: 'user1',
+          status: 'IN_PROGRESS',
+        },
+      });
+
+      const residentOwner = {
+        id: 'user1',
+        role: UserRole.RESIDENT,
+        condominiumId: 'condo1',
+      };
+
+      await expect(service.remove('att1', residentOwner)).rejects.toThrow(
+        ForbiddenException,
+      );
+    });
   });
 });

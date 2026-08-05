@@ -1,6 +1,7 @@
 import {
   getCreateRequestErrorMessage,
   getRegisterErrorMessage,
+  getUpdateRequestErrorMessage,
 } from "./error-handler";
 
 describe("getCreateRequestErrorMessage", () => {
@@ -58,5 +59,28 @@ describe("getRegisterErrorMessage", () => {
       response: { status: 400, data: { message: "some custom message" } },
     };
     expect(getRegisterErrorMessage(err)).toBe("some custom message");
+  });
+});
+
+describe("getUpdateRequestErrorMessage", () => {
+  it("retorna mensagem de permissão para 403", () => {
+    const err = { response: { status: 403, data: { message: "Forbidden" } } };
+    expect(getUpdateRequestErrorMessage(err)).toBe(
+      "Você não tem permissão para editar esta solicitação.",
+    );
+  });
+
+  it("retorna mensagem padrão para 400 sem detalhes", () => {
+    const err = { response: { status: 400, data: {} } };
+    expect(getUpdateRequestErrorMessage(err)).toBe(
+      "Dados inválidos. Verifique as informações e tente novamente.",
+    );
+  });
+
+  it("usa a mensagem da API quando não há mapa", () => {
+    const err = {
+      response: { status: 422, data: { message: "Unprocessable entity" } },
+    };
+    expect(getUpdateRequestErrorMessage(err)).toBe("Unprocessable entity");
   });
 });

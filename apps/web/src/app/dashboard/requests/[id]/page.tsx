@@ -3,12 +3,13 @@
 import { useState, useEffect, useCallback } from "react";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import type { IRequest, IAttachment } from "@condo-app/shared-types";
-import { UserRole } from "@condo-app/shared-types";
+import { UserRole, RequestStatus } from "@condo-app/shared-types";
 import { getRequest, deleteRequest } from "@/services/requests";
 import { getAttachmentsByRequest } from "@/services/attachments";
 import { useAuth } from "@/providers/auth-context";
 import { RequestDetail } from "@/components/requests/request-detail";
 import { RequestAttachments } from "@/components/requests/request-attachments";
+import { RequestEditDialog } from "@/components/requests/request-edit-dialog";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -71,6 +72,20 @@ export default function RequestDetailPage() {
 
   const canDelete =
     user?.role === UserRole.ADMIN || user?.role === UserRole.SYNDIC;
+
+  const isOwner = user?.id != null && request?.requesterId === user.id;
+
+  const canEdit = user?.role === UserRole.ADMIN || isOwner;
+
+  const canManageAttachments =
+    user?.role === UserRole.ADMIN ||
+    user?.role === UserRole.SYNDIC ||
+    (isOwner &&
+      (user?.role !== UserRole.RESIDENT || request?.status === RequestStatus.OPEN));
+
+  const handleRequestSaved = useCallback((updated: IRequest) => {
+    setRequest(updated);
+  }, []);
 
   if (isLoading) {
     return (
@@ -156,54 +171,64 @@ export default function RequestDetailPage() {
             key={`${request.id}-${attachments.length}`}
             requestId={request.id}
             attachments={attachments}
+            canEdit={canManageAttachments}
           />
         </div>
 
-        {canDelete && (
-          <Dialog
-            open={showDeleteDialog}
-            onOpenChange={setShowDeleteDialog}
-          >
-            <DialogTrigger asChild>
-              <div className="flex justify-end mt-6">
-                <Button
-                  variant="outline"
-                  size="sm"
-                  className="border-red-200 text-red-700 hover:bg-red-50 dark:border-red-900 dark:text-red-400 dark:hover:bg-red-950/30"
-                >
-                  <Trash size={14} />
-                  Excluir Solicitação
-                </Button>
-              </div>
-            </DialogTrigger>
-            <DialogContent>
-              <DialogHeader>
-                <DialogTitle>Excluir Solicitação</DialogTitle>
-                <DialogDescription>
-                  Tem certeza que deseja excluir esta solicitação? Esta ação não
-                  pode ser desfeita.
-                </DialogDescription>
-              </DialogHeader>
-              <DialogFooter>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => setShowDeleteDialog(false)}
-                >
-                  Cancelar
-                </Button>
-                <Button
-                  size="sm"
-                  className="bg-red-600 hover:bg-red-700 text-white"
-                  isLoading={isDeleting}
-                  onClick={handleDelete}
-                >
-                  <Trash size={14} />
-                  Excluir
-                </Button>
-              </DialogFooter>
-            </DialogContent>
-          </Dialog>
+        {(canEdit || canDelete) && (
+          <div className="flex justify-end gap-2 mt-6">
+            {canEdit && (
+              <RequestEditDialog
+                request={request}
+                onSaved={handleRequestSaved}
+              />
+            )}
+
+            {canDelete && (
+              <Dialog
+                open={showDeleteDialog}
+                onOpenChange={setShowDeleteDialog}
+              >
+                <DialogTrigger asChild>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="border-red-200 text-red-700 hover:bg-red-50 dark:border-red-900 dark:text-red-400 dark:hover:bg-red-950/30"
+                  >
+                    <Trash size={14} />
+                    Excluir Solicitação
+                  </Button>
+                </DialogTrigger>
+                <DialogContent>
+                  <DialogHeader>
+                    <DialogTitle>Excluir Solicitação</DialogTitle>
+                    <DialogDescription>
+                      Tem certeza que deseja excluir esta solicitação? Esta ação
+                      não pode ser desfeita.
+                    </DialogDescription>
+                  </DialogHeader>
+                  <DialogFooter>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => setShowDeleteDialog(false)}
+                    >
+                      Cancelar
+                    </Button>
+                    <Button
+                      size="sm"
+                      className="bg-red-600 hover:bg-red-700 text-white"
+                      isLoading={isDeleting}
+                      onClick={handleDelete}
+                    >
+                      <Trash size={14} />
+                      Excluir
+                    </Button>
+                  </DialogFooter>
+                </DialogContent>
+              </Dialog>
+            )}
+          </div>
         )}
       </div>
     </div>
