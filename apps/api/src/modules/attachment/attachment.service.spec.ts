@@ -192,6 +192,57 @@ describe('AttachmentService', () => {
         ),
       ).rejects.toThrow(ForbiddenException);
     });
+
+    it('should allow a RESIDENT to attach ISSUE_EVIDENCE to own open request', async () => {
+      mockPrismaService.request.findUnique.mockResolvedValue(mockRequest);
+      mockStorageService.upload.mockResolvedValue({
+        url: 'http://example.com/evidence.jpg',
+        key: 'requests/evidence.jpg',
+      });
+      mockPrismaService.attachment.create.mockResolvedValue({
+        id: 'att2',
+        url: 'http://example.com/evidence.jpg',
+        type: 'ISSUE_EVIDENCE',
+        originalName: 'evidence.jpg',
+        mimeType: 'image/jpeg',
+        size: 1024,
+        storageKey: 'requests/evidence.jpg',
+        uploadedAt: new Date(),
+        requestId: 'req1',
+      });
+
+      const residentOwner = {
+        id: 'user1',
+        role: UserRole.RESIDENT,
+        condominiumId: 'condo1',
+      };
+
+      const result = await service.create(
+        { type: 'ISSUE_EVIDENCE', requestId: 'req1' },
+        mockFile,
+        residentOwner,
+      );
+
+      expect(result.type).toEqual('ISSUE_EVIDENCE');
+    });
+
+    it('should throw ForbiddenException if resident tries to attach a non-evidence type', async () => {
+      mockPrismaService.request.findUnique.mockResolvedValue(mockRequest);
+
+      const residentOwner = {
+        id: 'user1',
+        role: UserRole.RESIDENT,
+        condominiumId: 'condo1',
+      };
+
+      await expect(
+        service.create(
+          { type: 'BUDGET_DOC', requestId: 'req1' },
+          mockFile,
+          residentOwner,
+        ),
+      ).rejects.toThrow(ForbiddenException);
+    });
   });
 
   describe('findByRequest', () => {

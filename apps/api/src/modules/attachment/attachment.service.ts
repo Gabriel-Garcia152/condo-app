@@ -4,7 +4,11 @@ import {
   ForbiddenException,
   BadRequestException,
 } from '@nestjs/common';
-import { RequestStatus, UserRole } from '@condo-app/shared-types';
+import {
+  RequestStatus,
+  UserRole,
+  AttachmentType,
+} from '@condo-app/shared-types';
 import type { IAttachment } from '@condo-app/shared-types';
 import { PrismaService } from '../prisma/prisma.service';
 import { StorageServiceFacade } from '../storage/storage.service';
@@ -32,6 +36,15 @@ export class AttachmentService {
     }
 
     this.validateAccess(request, user);
+
+    if (
+      user.role === UserRole.RESIDENT &&
+      dto.type !== AttachmentType.ISSUE_EVIDENCE
+    ) {
+      throw new ForbiddenException(
+        'Residentes só podem anexar imagens de evidência',
+      );
+    }
 
     if (!isAllowedImage(file.buffer)) {
       throw new BadRequestException(

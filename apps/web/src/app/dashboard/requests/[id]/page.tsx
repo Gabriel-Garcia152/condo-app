@@ -3,7 +3,7 @@
 import { useState, useEffect, useCallback } from "react";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import type { IRequest, IAttachment } from "@condo-app/shared-types";
-import { UserRole, RequestStatus } from "@condo-app/shared-types";
+import { UserRole, RequestStatus, AttachmentType } from "@condo-app/shared-types";
 import { getRequest, deleteRequest } from "@/services/requests";
 import { getAttachmentsByRequest } from "@/services/attachments";
 import { useAuth } from "@/providers/auth-context";
@@ -83,6 +83,16 @@ export default function RequestDetailPage() {
     (isOwner &&
       (user?.role !== UserRole.RESIDENT || request?.status === RequestStatus.OPEN));
 
+  const allowedAttachmentTypes =
+    user?.role === UserRole.RESIDENT
+      ? [AttachmentType.ISSUE_EVIDENCE]
+      : [
+          AttachmentType.ISSUE_EVIDENCE,
+          AttachmentType.BUDGET_DOC,
+          AttachmentType.WORK_PROOF,
+          AttachmentType.INVOICE,
+        ];
+
   const handleRequestSaved = useCallback((updated: IRequest) => {
     setRequest(updated);
   }, []);
@@ -161,7 +171,6 @@ export default function RequestDetailPage() {
 
         <RequestDetail
           request={request}
-          attachments={attachments}
           userRole={user?.role ?? ""}
           onStatusChange={handleStatusChange}
         />
@@ -172,6 +181,7 @@ export default function RequestDetailPage() {
             requestId={request.id}
             attachments={attachments}
             canEdit={canManageAttachments}
+            allowedTypes={allowedAttachmentTypes}
           />
         </div>
 

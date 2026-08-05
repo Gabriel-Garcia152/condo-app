@@ -15,11 +15,25 @@ import {
   WarningCircle,
 } from "@phosphor-icons/react";
 
-const TYPE_OPTIONS = [
+const TYPE_OPTIONS: { value: AttachmentType; label: string }[] = [
   { value: AttachmentType.ISSUE_EVIDENCE, label: "Evidência" },
   { value: AttachmentType.BUDGET_DOC, label: "Documento de Orçamento" },
   { value: AttachmentType.WORK_PROOF, label: "Comprovação de Serviço" },
   { value: AttachmentType.INVOICE, label: "Nota Fiscal" },
+];
+
+const SECTIONS: { type: AttachmentType; label: string }[] = [
+  { type: AttachmentType.ISSUE_EVIDENCE, label: "Evidências" },
+  { type: AttachmentType.BUDGET_DOC, label: "Documentos de Orçamento" },
+  { type: AttachmentType.WORK_PROOF, label: "Comprovação de Serviço" },
+  { type: AttachmentType.INVOICE, label: "Notas Fiscais" },
+];
+
+const ALL_TYPES: AttachmentType[] = [
+  AttachmentType.ISSUE_EVIDENCE,
+  AttachmentType.BUDGET_DOC,
+  AttachmentType.WORK_PROOF,
+  AttachmentType.INVOICE,
 ];
 
 const MAX_FILE_SIZE = 5 * 1024 * 1024;
@@ -28,18 +42,26 @@ export function RequestAttachments({
   requestId,
   attachments: initialAttachments,
   canEdit = true,
+  allowedTypes = ALL_TYPES,
 }: {
   requestId: string;
   attachments: IAttachment[];
   canEdit?: boolean;
+  allowedTypes?: AttachmentType[];
 }) {
   const [attachments, setAttachments] = useState<IAttachment[]>(
     initialAttachments
   );
   const [isUploading, setIsUploading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [type, setType] = useState<string>(AttachmentType.ISSUE_EVIDENCE);
+  const [type, setType] = useState<AttachmentType>(
+    AttachmentType.ISSUE_EVIDENCE
+  );
   const fileInputRef = useRef<HTMLInputElement>(null);
+
+  const uploadOptions = TYPE_OPTIONS.filter((opt) =>
+    allowedTypes.includes(opt.value)
+  );
 
   const handleUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -83,17 +105,19 @@ export function RequestAttachments({
         <div className="flex items-center gap-2">
           {canEdit && (
             <>
-              <select
-                value={type}
-                onChange={(e) => setType(e.target.value)}
-                className="bg-zinc-800 text-zinc-300 text-xs rounded-lg px-2 py-1.5 border border-zinc-700"
-              >
-                {TYPE_OPTIONS.map((opt) => (
-                  <option key={opt.value} value={opt.value}>
-                    {opt.label}
-                  </option>
-                ))}
-              </select>
+              {uploadOptions.length > 1 && (
+                <select
+                  value={type}
+                  onChange={(e) => setType(e.target.value as AttachmentType)}
+                  className="bg-zinc-800 text-zinc-300 text-xs rounded-lg px-2 py-1.5 border border-zinc-700"
+                >
+                  {uploadOptions.map((opt) => (
+                    <option key={opt.value} value={opt.value}>
+                      {opt.label}
+                    </option>
+                  ))}
+                </select>
+              )}
 
               <Button
                 variant="outline"
@@ -128,52 +152,66 @@ export function RequestAttachments({
         <p className="text-xs text-zinc-500">Nenhum anexo.</p>
       )}
 
-      <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3">
-        {attachments.map((att) => {
-          const isImage = att.mimeType?.startsWith("image/");
+      {SECTIONS.map((section) => {
+        const items = attachments.filter((a) => a.type === section.type);
 
-          return (
-            <div
-              key={att.id}
-              className="group relative rounded-lg bg-zinc-900 overflow-hidden border border-zinc-800"
-            >
-              {isImage ? (
-                <a href={att.url} target="_blank" rel="noopener noreferrer">
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img
-                    src={att.url}
-                    alt={att.originalName}
-                    className="w-full aspect-square object-cover"
-                  />
-                </a>
-              ) : (
-                <div className="flex items-center justify-center aspect-square bg-zinc-800 p-3">
-                  <FileImage size={32} className="text-zinc-500" />
-                </div>
-              )}
+        if (items.length === 0) return null;
 
-              <div className="p-2">
-                <p className="text-[11px] font-medium text-zinc-200 truncate">
-                  {att.originalName}
-                </p>
-                <p className="text-[10px] text-zinc-500">
-                  {(att.size / 1024).toFixed(0)} KB
-                </p>
-              </div>
+        return (
+          <div key={section.type} className="space-y-2">
+            <h4 className="text-xs font-semibold uppercase tracking-wider text-zinc-500">
+              {section.label}
+            </h4>
 
-              {canEdit && (
-                <button
-                  type="button"
-                  onClick={() => handleDelete(att.id)}
-                  className="absolute top-1.5 right-1.5 p-1 rounded-md bg-black/60 text-zinc-400 opacity-0 group-hover:opacity-100 transition-opacity hover:text-red-400"
-                >
-                  <Trash size={12} />
-                </button>
-              )}
+            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3">
+              {items.map((att) => {
+                const isImage = att.mimeType?.startsWith("image/");
+
+                return (
+                  <div
+                    key={att.id}
+                    className="group relative rounded-lg bg-zinc-900 overflow-hidden border border-zinc-800"
+                  >
+                    {isImage ? (
+                      <a href={att.url} target="_blank" rel="noopener noreferrer">
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img
+                          src={att.url}
+                          alt={att.originalName}
+                          className="w-full aspect-square object-cover"
+                        />
+                      </a>
+                    ) : (
+                      <div className="flex items-center justify-center aspect-square bg-zinc-800 p-3">
+                        <FileImage size={32} className="text-zinc-500" />
+                      </div>
+                    )}
+
+                    <div className="p-2">
+                      <p className="text-[11px] font-medium text-zinc-200 truncate">
+                        {att.originalName}
+                      </p>
+                      <p className="text-[10px] text-zinc-500">
+                        {(att.size / 1024).toFixed(0)} KB
+                      </p>
+                    </div>
+
+                    {canEdit && (
+                      <button
+                        type="button"
+                        onClick={() => handleDelete(att.id)}
+                        className="absolute top-1.5 right-1.5 p-1 rounded-md bg-black/60 text-zinc-400 opacity-0 group-hover:opacity-100 transition-opacity hover:text-red-400"
+                      >
+                        <Trash size={12} />
+                      </button>
+                    )}
+                  </div>
+                );
+              })}
             </div>
-          );
-        })}
-      </div>
+          </div>
+        );
+      })}
     </div>
   );
 }
