@@ -31,19 +31,25 @@ describe('RolesGuard', () => {
   });
 
   it('allows access when the user has the required role', () => {
-    jest.spyOn(reflector, 'getAllAndOverride').mockReturnValue([UserRole.ADMIN]);
+    jest
+      .spyOn(reflector, 'getAllAndOverride')
+      .mockReturnValue([UserRole.ADMIN]);
     const ctx = makeContext({ role: UserRole.ADMIN }) as never;
     expect(guard.canActivate(ctx)).toBe(true);
   });
 
   it('throws ForbiddenException when the user lacks the required role', () => {
-    jest.spyOn(reflector, 'getAllAndOverride').mockReturnValue([UserRole.ADMIN]);
+    jest
+      .spyOn(reflector, 'getAllAndOverride')
+      .mockReturnValue([UserRole.ADMIN]);
     const ctx = makeContext({ role: UserRole.RESIDENT }) as never;
     expect(() => guard.canActivate(ctx)).toThrow(ForbiddenException);
   });
 
   it('throws ForbiddenException when there is no authenticated user', () => {
-    jest.spyOn(reflector, 'getAllAndOverride').mockReturnValue([UserRole.ADMIN]);
+    jest
+      .spyOn(reflector, 'getAllAndOverride')
+      .mockReturnValue([UserRole.ADMIN]);
     const ctx = makeContext(undefined) as never;
     expect(() => guard.canActivate(ctx)).toThrow(ForbiddenException);
   });

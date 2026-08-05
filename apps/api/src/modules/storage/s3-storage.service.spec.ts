@@ -1,4 +1,5 @@
 import { ConfigService } from '@nestjs/config';
+import { Logger } from '@nestjs/common';
 import {
   S3Client,
   PutObjectCommand,
@@ -12,6 +13,11 @@ jest.mock('@aws-sdk/client-s3', () => ({
   DeleteObjectCommand: jest.fn(),
 }));
 
+type S3ServiceInternals = {
+  s3: { send: jest.Mock };
+  logger: Logger;
+};
+
 function makeConfig() {
   const values: Record<string, string> = {
     S3_ENDPOINT: 'https://s3.example.com',
@@ -24,6 +30,12 @@ function makeConfig() {
   return {
     getOrThrow: jest.fn((key: string) => values[key]),
   } as unknown as ConfigService;
+}
+
+function makeService() {
+  const service = new S3StorageService(makeConfig());
+  const send = (service as unknown as S3ServiceInternals).s3.send;
+  return { service, send };
 }
 
 const file = {
@@ -57,28 +69,32 @@ describe('S3StorageService', () => {
   });
 
   it('uploads a file and returns its public URL', async () => {
-    const service = new S3StorageService(makeConfig());
-    service['s3'].send.mockResolvedValue({});
+    const { service, send } = makeService();
+    send.mockResolvedValue({});
 
     const result = await service.upload(file);
 
-    expect(PutObjectCommand).toHaveBeenCalledWith({
-      Bucket: 'my-bucket',
-      Key: expect.stringMatching(/^photos\/\d+-vacation\.png$/),
-      Body: file.buffer,
-      ContentType: 'image/png',
-    });
-    expect(service['s3'].send).toHaveBeenCalledTimes(1);
+    const [command] = (PutObjectCommand as jest.Mock).mock.calls[0] as [
+      { Bucket: string; Key: string; Body: Buffer; ContentType: string },
+    ];
+    expect(command.Bucket).toBe('my-bucket');
+    expect(command.Key).toMatch(/^photos\/\d+-vacation\.png$/);
+    expect(command.Body).toBe(file.buffer);
+    expect(command.ContentType).toBe('image/png');
+    expect(send).toHaveBeenCalledTimes(1);
     expect(result.url).toMatch(
       /^https:\/\/cdn\.example\.com\/photos\/\d+-vacation\.png$/,
     );
   });
 
   it('sanitizes the file name before uploading', async () => {
-    const service = new S3StorageService(makeConfig());
-    service['s3'].send.mockResolvedValue({});
+    const { service, send } = makeService();
+    send.mockResolvedValue({});
 
-    const result = await service.upload({ ...file, originalName: '../../a b.png' });
+    const result = await service.upload({
+      ...file,
+      originalName: '../../a b.png',
+    });
 
     expect(result.url).toMatch(
       /^https:\/\/cdn\.example\.com\/photos\/\d+-__a_b\.png$/,
@@ -86,8 +102,8 @@ describe('S3StorageService', () => {
   });
 
   it('deletes an object by key', async () => {
-    const service = new S3StorageService(makeConfig());
-    service['s3'].send.mockResolvedValue({});
+    const { service, send } = makeService();
+    send.mockResolvedValue({});
 
     await service.delete('avatars/x.png');
 
@@ -95,23 +111,28 @@ describe('S3StorageService', () => {
       Bucket: 'my-bucket',
       Key: 'avatars/x.png',
     });
-    expect(service['s3'].send).toHaveBeenCalledTimes(1);
+    expect(send).toHaveBeenCalledTimes(1);
   });
 
   it('sanitizes the key before deleting', async () => {
-    const service = new S3StorageService(makeConfig());
-    service['s3'].send.mockResolvedValue({});
+    const { service, send } = makeService();
+    send.mockResolvedValue({});
 
     await service.delete('avatars/../secret.png');
 
-    const [command] = (DeleteObjectCommand as jest.Mock).mock.calls[0];
+    const [command] = (DeleteObjectCommand as jest.Mock).mock.calls[0] as [
+      { Bucket: string; Key: string },
+    ];
     expect(command.Key).not.toContain('..');
   });
 
   it('logs and swallows delete failures', async () => {
-    const service = new S3StorageService(makeConfig());
-    service['s3'].send.mockRejectedValueOnce(new Error('NoSuchKey'));
-    const logSpy = jest.spyOn(service['logger'], 'error');
+    const { service, send } = makeService();
+    send.mockRejectedValueOnce(new Error('NoSuchKey'));
+    const logSpy = jest.spyOn(
+      (service as unknown as S3ServiceInternals).logger,
+      'error',
+    );
 
     await expect(service.delete('avatars/x.png')).resolves.toBeUndefined();
     expect(logSpy).toHaveBeenCalled();

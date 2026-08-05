@@ -2,9 +2,10 @@ import { AllExceptionsFilter } from './all-exceptions.filter';
 import { HttpException, HttpStatus } from '@nestjs/common';
 
 function makeHost() {
+  const json = jest.fn() as jest.Mock<void, [body: Record<string, unknown>]>;
   const response = {
     status: jest.fn().mockReturnThis(),
-    json: jest.fn(),
+    json,
   };
   const request = { method: 'GET', url: '/test' };
   const host = {
@@ -48,7 +49,10 @@ describe('AllExceptionsFilter', () => {
 
     filter.catch(
       new HttpException(
-        { message: ['email must be an email', 'password is too weak'], statusCode: 400 },
+        {
+          message: ['email must be an email', 'password is too weak'],
+          statusCode: 400,
+        },
         HttpStatus.BAD_REQUEST,
       ),
       host,
@@ -71,7 +75,10 @@ describe('AllExceptionsFilter', () => {
     );
 
     expect(response.json).toHaveBeenCalledWith(
-      expect.objectContaining({ statusCode: 418, message: 'Erro interno do servidor' }),
+      expect.objectContaining({
+        statusCode: 418,
+        message: 'Erro interno do servidor',
+      }),
     );
   });
 

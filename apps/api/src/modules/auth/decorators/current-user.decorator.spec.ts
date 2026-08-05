@@ -1,14 +1,14 @@
 import { CurrentUser } from './current-user.decorator';
-import { createParamDecorator } from '@nestjs/common';
 import type { ExecutionContext } from '@nestjs/common';
 
 jest.mock('@nestjs/common', () => {
-  const actual = jest.requireActual('@nestjs/common');
+  const actual =
+    jest.requireActual<typeof import('@nestjs/common')>('@nestjs/common');
   return {
     ...actual,
     createParamDecorator: jest.fn(
       (factory: (data: unknown, ctx: ExecutionContext) => unknown) => factory,
-    ),
+    ) as unknown as typeof actual.createParamDecorator,
   };
 });
 

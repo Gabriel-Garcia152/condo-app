@@ -30,10 +30,15 @@ describe('StaleRequestCleanupService', () => {
     await service.handleStaleRequests();
 
     expect(prisma.request.updateMany).toHaveBeenCalledTimes(1);
-    const [args] = prisma.request.updateMany.mock.calls[0];
-    expect(args.where.status).toBe(RequestStatus.OPEN);
-    expect(args.where.createdAt.lt).toBeInstanceOf(Date);
-    expect(args.data.status).toBe(RequestStatus.CANCELED);
+    const [updateArgs] = prisma.request.updateMany.mock.calls[0] as [
+      {
+        where: { status: RequestStatus; createdAt: { lt: Date } };
+        data: { status: RequestStatus };
+      },
+    ];
+    expect(updateArgs.where.status).toBe(RequestStatus.OPEN);
+    expect(updateArgs.where.createdAt.lt).toBeInstanceOf(Date);
+    expect(updateArgs.data.status).toBe(RequestStatus.CANCELED);
   });
 
   it('does not log when there are no stale requests', async () => {
@@ -52,7 +57,10 @@ describe('StaleRequestCleanupService', () => {
     await service.handleStaleRequests();
 
     expect(logSpy).toHaveBeenCalledTimes(1);
-    const payload = JSON.parse(String(logSpy.mock.calls[0][0]));
+    const payload = JSON.parse(String(logSpy.mock.calls[0][0])) as {
+      event: string;
+      closedCount: number;
+    };
     expect(payload.event).toBe('STALE_REQUESTS_CLEANUP');
     expect(payload.closedCount).toBe(2);
   });

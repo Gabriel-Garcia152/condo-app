@@ -4,7 +4,9 @@ import type { Request } from 'express';
 
 describe('extractAuthTokenFromCookie', () => {
   it('returns the token from the auth-token cookie', () => {
-    const req = { cookies: { 'auth-token': 'jwt-token' } } as unknown as Request;
+    const req = {
+      cookies: { 'auth-token': 'jwt-token' },
+    } as unknown as Request;
     expect(extractAuthTokenFromCookie(req)).toBe('jwt-token');
   });
 
@@ -14,13 +16,17 @@ describe('extractAuthTokenFromCookie', () => {
   });
 
   it('returns null when request is undefined', () => {
-    expect(extractAuthTokenFromCookie(undefined as unknown as Request)).toBeNull();
+    expect(
+      extractAuthTokenFromCookie(undefined as unknown as Request),
+    ).toBeNull();
   });
 });
 
 describe('JwtStrategy', () => {
   const mockConfig = {
-    getOrThrow: jest.fn().mockReturnValue('a-very-secret-key-with-at-least-32-chars'),
+    getOrThrow: jest
+      .fn()
+      .mockReturnValue('a-very-secret-key-with-at-least-32-chars'),
   };
 
   it('should be defined', () => {

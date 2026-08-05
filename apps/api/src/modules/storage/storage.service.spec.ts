@@ -62,7 +62,10 @@ describe('StorageServiceFacade', () => {
   });
 
   it('delegates upload to the selected driver', async () => {
-    mockLocal.upload.mockResolvedValue({ url: 'https://x/u.png', key: 'u.png' });
+    mockLocal.upload.mockResolvedValue({
+      url: 'https://x/u.png',
+      key: 'u.png',
+    });
     const facade = makeFacade('local');
 
     await expect(facade.upload(file)).resolves.toEqual({

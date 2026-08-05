@@ -10,7 +10,7 @@ describe('JwtAuthGuard', () => {
     const guard = new JwtAuthGuard();
     const parentPrototype = Object.getPrototypeOf(
       Object.getPrototypeOf(guard),
-    );
+    ) as { canActivate: (context: ExecutionContext) => boolean };
     const superSpy = jest
       .spyOn(parentPrototype, 'canActivate')
       .mockReturnValue(true);

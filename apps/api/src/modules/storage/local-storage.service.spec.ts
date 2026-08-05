@@ -11,7 +11,10 @@ jest.mock('fs/promises', () => ({
 
 jest.mock('path', () => {
   const actual = jest.requireActual<typeof import('path')>('path');
-  return { ...actual, resolve: jest.fn(actual.resolve) };
+  return {
+    ...actual,
+    resolve: jest.fn((...args: string[]) => actual.resolve(...args)),
+  };
 });
 
 function makeConfig(publicUrl?: string) {
@@ -74,7 +77,7 @@ describe('LocalStorageService', () => {
 
     await service.upload({ ...file, originalName: '../../evil.png' });
 
-    const [filePath] = (fs.writeFile as jest.Mock).mock.calls[0];
+    const [filePath] = (fs.writeFile as jest.Mock).mock.calls[0] as [string];
     expect(filePath).toContain('_evil.png');
     expect(filePath).not.toContain('..');
   });
@@ -114,7 +117,7 @@ describe('LocalStorageService', () => {
 
     await service.delete('avatars/../secret.png');
 
-    const [filePath] = (fs.unlink as jest.Mock).mock.calls[0];
+    const [filePath] = (fs.unlink as jest.Mock).mock.calls[0] as [string];
     expect(filePath).not.toContain('..');
   });
 
