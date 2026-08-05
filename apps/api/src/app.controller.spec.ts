@@ -2,39 +2,66 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { AppController } from './app.controller';
 import { AppService } from './app.service';
 import { PrismaService } from './modules/prisma/prisma.service';
+import type { Response } from 'express';
 
 describe('AppController', () => {
-  let appController: AppController;
+  let controller: AppController;
+  let prisma: { $queryRaw: jest.Mock };
 
   beforeEach(async () => {
-    const app: TestingModule = await Test.createTestingModule({
+    prisma = { $queryRaw: jest.fn() };
+
+    const module: TestingModule = await Test.createTestingModule({
       controllers: [AppController],
-      providers: [
-        AppService,
-        {
-          provide: PrismaService,
-          useValue: {
-            $queryRaw: jest.fn().mockResolvedValue([{ '?column?': 1 }]),
-          },
-        },
-      ],
+      providers: [AppService, { provide: PrismaService, useValue: prisma }],
     }).compile();
 
-    appController = app.get<AppController>(AppController);
+    controller = module.get<AppController>(AppController);
   });
 
-  describe('root', () => {
-    it('should return "Hello World!"', () => {
-      expect(appController.getHello()).toBe('Hello World!');
-    });
+  function makeResponse() {
+    const status = jest.fn();
+    return {
+      response: { status } as unknown as Response,
+      status,
+    };
+  }
+
+  it('should be defined', () => {
+    expect(controller).toBeDefined();
   });
 
-  describe('health', () => {
-    it('should return ok status with database check', async () => {
-      const result = await appController.healthCheck();
-      expect(result.status).toBe('ok');
-      expect(result.checks.database).toBe('ok');
-      expect(result.timestamp).toBeDefined();
-    });
+  it('getHello returns Hello World', () => {
+    expect(controller.getHello()).toBe('Hello World!');
+  });
+
+  it('liveness returns ok without touching the database', () => {
+    const result = controller.liveness();
+
+    expect(result.status).toBe('ok');
+    expect(result).toHaveProperty('timestamp');
+    expect(prisma.$queryRaw).not.toHaveBeenCalled();
+  });
+
+  it('readiness returns ok when the database responds', async () => {
+    prisma.$queryRaw.mockResolvedValue([{ '?column?': 1 }]);
+    const { response: res, status } = makeResponse();
+
+    const result = await controller.readiness(res);
+
+    expect(result.status).toBe('ok');
+    expect(result.checks.database).toBe('ok');
+    expect(status).not.toHaveBeenCalled();
+  });
+
+  it('readiness returns degraded and sets 503 when the database is down', async () => {
+    prisma.$queryRaw.mockRejectedValue(new Error('connection refused'));
+    const { response: res, status } = makeResponse();
+
+    const result = await controller.readiness(res);
+
+    expect(result.status).toBe('degraded');
+    expect(result.checks.database).toBe('error');
+    expect(status).toHaveBeenCalledWith(503);
   });
 });
