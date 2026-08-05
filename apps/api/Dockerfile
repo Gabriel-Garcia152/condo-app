@@ -14,6 +14,7 @@ COPY packages/shared-types ./packages/shared-types
 RUN npm run -w packages/shared-types build
 
 COPY apps/api/tsconfig.json ./apps/api/
+COPY apps/api/tsconfig.build.json ./apps/api/
 COPY apps/api/prisma ./apps/api/prisma
 RUN npm exec -w apps/api -- prisma generate --schema=/app/apps/api/prisma/schema.prisma
 

@@ -74,7 +74,8 @@ describe('S3StorageService', () => {
 
     const result = await service.upload(file);
 
-    const [command] = (PutObjectCommand as jest.Mock).mock.calls[0] as [
+    const [command] = (PutObjectCommand as unknown as jest.Mock).mock
+      .calls[0] as [
       { Bucket: string; Key: string; Body: Buffer; ContentType: string },
     ];
     expect(command.Bucket).toBe('my-bucket');
@@ -120,9 +121,8 @@ describe('S3StorageService', () => {
 
     await service.delete('avatars/../secret.png');
 
-    const [command] = (DeleteObjectCommand as jest.Mock).mock.calls[0] as [
-      { Bucket: string; Key: string },
-    ];
+    const [command] = (DeleteObjectCommand as unknown as jest.Mock).mock
+      .calls[0] as [{ Bucket: string; Key: string }];
     expect(command.Key).not.toContain('..');
   });
 
