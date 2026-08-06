@@ -58,7 +58,8 @@ export class AttachmentController {
   create(
     @UploadedFile() file: Express.Multer.File,
     @Body() dto: CreateAttachmentDto,
-    @CurrentUser() user: { id: string; role: UserRole; condominiumId: string },
+    @CurrentUser()
+    user: { id: string; role: UserRole; condominiumId: string | null },
   ): Promise<AttachmentResponseDto> {
     return this.attachmentService.create(dto, file, user);
   }
@@ -80,7 +81,8 @@ export class AttachmentController {
   @ApiResponse({ status: 204 })
   remove(
     @Param('id') id: string,
-    @CurrentUser() user: { id: string; role: UserRole; condominiumId: string },
+    @CurrentUser()
+    user: { id: string; role: UserRole; condominiumId: string | null },
   ): Promise<void> {
     return this.attachmentService.remove(id, user);
   }

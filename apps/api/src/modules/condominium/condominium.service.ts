@@ -2,11 +2,16 @@ import {
   Injectable,
   ConflictException,
   NotFoundException,
+  ForbiddenException,
 } from '@nestjs/common';
+import { UserRole, MembershipStatus } from '@condo-app/shared-types';
 import { PrismaService } from '../prisma/prisma.service';
 import { CreateCondominiumDto } from './dto/create-condominium.dto';
 import { UpdateCondominiumDto } from './dto/update-condominium.dto';
+import { FilterCondominiumDto } from './dto/filter-condominium.dto';
 import { CondominiumResponseDto } from './dto/condominium-response.dto';
+import { JoinCondominiumResponseDto } from './dto/join-condominium-response.dto';
+import { MemberResponseDto } from './dto/member-response.dto';
 
 @Injectable()
 export class CondominiumService {
@@ -31,8 +36,18 @@ export class CondominiumService {
     return this.toResponse(condo);
   }
 
-  async findAll(): Promise<CondominiumResponseDto[]> {
+  async findAll(
+    filter: FilterCondominiumDto = {},
+  ): Promise<CondominiumResponseDto[]> {
     const condos = await this.prisma.condominium.findMany({
+      where: filter.search
+        ? {
+            OR: [
+              { name: { contains: filter.search, mode: 'insensitive' } },
+              { address: { contains: filter.search, mode: 'insensitive' } },
+            ],
+          }
+        : undefined,
       orderBy: { name: 'asc' },
     });
     return condos.map((c) => this.toResponse(c));
@@ -46,6 +61,86 @@ export class CondominiumService {
       throw new NotFoundException(`Condomínio ${id} não encontrado`);
     }
     return this.toResponse(condominium);
+  }
+
+  async join(
+    condominiumId: string,
+    user: { id: string; role: string; condominiumId: string | null },
+  ): Promise<JoinCondominiumResponseDto> {
+    if (user.role !== UserRole.RESIDENT) {
+      throw new ForbiddenException(
+        'Apenas moradores podem solicitar entrada em um condomínio',
+      );
+    }
+
+    if (user.condominiumId) {
+      throw new ForbiddenException('Você já pertence a um condomínio');
+    }
+
+    const condominium = await this.prisma.condominium.findUnique({
+      where: { id: condominiumId },
+    });
+    if (!condominium) {
+      throw new NotFoundException(`Condomínio ${condominiumId} não encontrado`);
+    }
+
+    const membership = await this.prisma.condominiumMembership.upsert({
+      where: {
+        userId_condominiumId: {
+          userId: user.id,
+          condominiumId,
+        },
+      },
+      update: {
+        status: MembershipStatus.PENDING,
+        approvedById: null,
+        approvedAt: null,
+      },
+      create: {
+        userId: user.id,
+        condominiumId,
+        status: MembershipStatus.PENDING,
+      },
+    });
+
+    return { status: membership.status };
+  }
+
+  async findMembers(
+    condominiumId: string,
+    status: MembershipStatus | undefined,
+    user: { id: string; role: UserRole; condominiumId: string | null },
+  ): Promise<MemberResponseDto[]> {
+    if (user.role !== UserRole.ADMIN && user.role !== UserRole.SYNDIC) {
+      throw new ForbiddenException('Acesso negado');
+    }
+
+    if (user.role === UserRole.SYNDIC && user.condominiumId !== condominiumId) {
+      throw new ForbiddenException(
+        'Você só pode gerenciar membros do seu condomínio',
+      );
+    }
+
+    const members = await this.prisma.condominiumMembership.findMany({
+      where: {
+        condominiumId,
+        ...(status ? { status } : {}),
+      },
+      include: {
+        user: { select: { id: true, name: true, email: true, role: true } },
+      },
+      orderBy: { createdAt: 'asc' },
+    });
+
+    return members.map((m) => ({
+      id: m.user.id,
+      name: m.user.name,
+      email: m.user.email,
+      role: m.user.role,
+      status: m.status,
+      createdAt: m.createdAt,
+      approvedAt: m.approvedAt,
+    }));
   }
 
   async update(

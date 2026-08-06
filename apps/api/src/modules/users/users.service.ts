@@ -3,13 +3,15 @@ import {
   ConflictException,
   NotFoundException,
   BadRequestException,
+  ForbiddenException,
 } from '@nestjs/common';
-import { UserRole } from '@condo-app/shared-types';
+import { UserRole, MembershipStatus } from '@condo-app/shared-types';
 import { PrismaService } from '../prisma/prisma.service';
 import { PasswordService } from '../password/password.service';
 import { StorageServiceFacade } from '../storage/storage.service';
 import { CreateUserDto } from './dto/create-user.dto';
 import { UpdateUserDto } from './dto/update-user.dto';
+import { UpdateUserAccessDto } from './dto/update-user-access.dto';
 import { UpdateMeDto } from './dto/update-me.dto';
 import { FilterUsersDto } from './dto/filter-user.dto';
 import { UserResponseDto } from './dto/user-response.dto';
@@ -33,15 +35,29 @@ export class UsersService {
 
     const passwordHash = await this.passwordService.hash(dto.password);
 
-    const user = await this.prisma.user.create({
-      data: {
-        name: dto.name,
-        email: dto.email,
-        passwordHash,
-        role: dto.role,
-        condominiumId: dto.condominiumId,
-        companyId: dto.companyId ?? null,
-      },
+    const user = await this.prisma.$transaction(async (tx) => {
+      const created = await tx.user.create({
+        data: {
+          name: dto.name,
+          email: dto.email,
+          passwordHash,
+          role: dto.role,
+          condominiumId: dto.condominiumId ?? null,
+          companyId: dto.companyId ?? null,
+        },
+      });
+
+      if (dto.condominiumId) {
+        await tx.condominiumMembership.create({
+          data: {
+            userId: created.id,
+            condominiumId: dto.condominiumId,
+            status: MembershipStatus.APPROVED,
+          },
+        });
+      }
+
+      return created;
     });
 
     return this.toResponse(user);
@@ -62,7 +78,10 @@ export class UsersService {
   }
 
   async findOne(id: string): Promise<UserResponseDto> {
-    const user = await this.prisma.user.findUnique({ where: { id } });
+    const user = await this.prisma.user.findUnique({
+      where: { id },
+      include: { memberships: { orderBy: { createdAt: 'desc' } } },
+    });
     if (!user) {
       throw new NotFoundException(`Usuário ${id} não encontrado`);
     }
@@ -81,6 +100,84 @@ export class UsersService {
 
     const updated = await this.prisma.user.update({ where: { id }, data });
     return this.toResponse(updated);
+  }
+
+  async updateAccess(
+    targetUserId: string,
+    dto: UpdateUserAccessDto,
+    actor: { id: string; role: UserRole; condominiumId: string | null },
+  ): Promise<UserResponseDto> {
+    const target = await this.prisma.user.findUnique({
+      where: { id: targetUserId },
+    });
+    if (!target) {
+      throw new NotFoundException(`Usuário ${targetUserId} não encontrado`);
+    }
+
+    let condominiumId = dto.condominiumId;
+    if (actor.role === UserRole.SYNDIC) {
+      if (!actor.condominiumId) {
+        throw new ForbiddenException('Síndico sem condomínio vinculado');
+      }
+      condominiumId = actor.condominiumId;
+    }
+    if (!condominiumId) {
+      throw new BadRequestException('condominiumId é obrigatório');
+    }
+
+    const membership = await this.prisma.condominiumMembership.findUnique({
+      where: {
+        userId_condominiumId: {
+          userId: targetUserId,
+          condominiumId,
+        },
+      },
+    });
+    if (!membership) {
+      throw new NotFoundException('Vínculo com o condomínio não encontrado');
+    }
+
+    if (dto.status === MembershipStatus.APPROVED) {
+      await this.prisma.$transaction([
+        this.prisma.condominiumMembership.update({
+          where: { id: membership.id },
+          data: {
+            status: MembershipStatus.APPROVED,
+            approvedById: actor.id,
+            approvedAt: new Date(),
+          },
+        }),
+        this.prisma.user.update({
+          where: { id: targetUserId },
+          data: { condominiumId },
+        }),
+      ]);
+    } else if (dto.status === MembershipStatus.REJECTED) {
+      await this.prisma.$transaction([
+        this.prisma.condominiumMembership.update({
+          where: { id: membership.id },
+          data: {
+            status: MembershipStatus.REJECTED,
+            approvedById: actor.id,
+            approvedAt: new Date(),
+          },
+        }),
+        ...(target.condominiumId === condominiumId
+          ? [
+              this.prisma.user.update({
+                where: { id: targetUserId },
+                data: { condominiumId: null },
+              }),
+            ]
+          : []),
+      ]);
+    } else {
+      throw new BadRequestException(
+        'Status inválido — use APPROVED ou REJECTED',
+      );
+    }
+
+    return this.findOne(targetUserId);
   }
 
   async updateMe(id: string, dto: UpdateMeDto): Promise<UserResponseDto> {
@@ -142,16 +239,22 @@ export class UsersService {
     name: string;
     email: string;
     role: string;
-    condominiumId: string;
+    condominiumId: string | null;
     companyId: string | null;
     avatarUrl: string | null;
+    memberships?: Array<{ condominiumId: string; status: string }>;
   }): UserResponseDto {
+    const membership = user.condominiumId
+      ? user.memberships?.find((m) => m.condominiumId === user.condominiumId)
+      : undefined;
+
     return {
       id: user.id,
       name: user.name,
       email: user.email,
       role: user.role as UserRole,
       condominiumId: user.condominiumId,
+      membershipStatus: membership?.status as MembershipStatus | undefined,
       companyId: user.companyId ?? undefined,
       avatarUrl: user.avatarUrl ?? undefined,
     };

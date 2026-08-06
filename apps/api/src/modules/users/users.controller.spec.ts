@@ -20,6 +20,7 @@ const mockUsersService = {
   findAll: jest.fn().mockResolvedValue([mockUserResponse]),
   findOne: jest.fn().mockResolvedValue(mockUserResponse),
   update: jest.fn().mockResolvedValue(mockUserResponse),
+  updateAccess: jest.fn().mockResolvedValue(mockUserResponse),
   remove: jest.fn().mockResolvedValue(undefined),
   updateAvatar: jest.fn().mockResolvedValue(mockUserResponse),
 };
@@ -94,6 +95,20 @@ describe('UsersController', () => {
       const dto = { name: 'New Name' };
       const result = await controller.update('1', dto);
       expect(service.update).toHaveBeenCalledWith('1', dto);
+      expect(result).toEqual(mockUserResponse);
+    });
+  });
+
+  describe('updateAccess', () => {
+    it('should call UsersService.updateAccess with dto and current user', async () => {
+      const dto = { status: 'APPROVED' as const, condominiumId: 'condo1' };
+      const user = {
+        id: 'syndic1',
+        role: UserRole.SYNDIC,
+        condominiumId: 'condo1',
+      };
+      const result = await controller.updateAccess('1', dto, user);
+      expect(service.updateAccess).toHaveBeenCalledWith('1', dto, user);
       expect(result).toEqual(mockUserResponse);
     });
   });

@@ -1,7 +1,12 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { CondominiumService } from './condominium.service';
 import { PrismaService } from '../prisma/prisma.service';
-import { ConflictException, NotFoundException } from '@nestjs/common';
+import {
+  ConflictException,
+  NotFoundException,
+  ForbiddenException,
+} from '@nestjs/common';
+import { UserRole } from '@condo-app/shared-types';
 
 const mockPrismaService = {
   condominium: {
@@ -10,6 +15,10 @@ const mockPrismaService = {
     findMany: jest.fn(),
     update: jest.fn(),
     delete: jest.fn(),
+  },
+  condominiumMembership: {
+    upsert: jest.fn(),
+    findMany: jest.fn(),
   },
 };
 
@@ -86,10 +95,162 @@ describe('CondominiumService', () => {
       const result = await service.findAll();
 
       expect(prisma.condominium.findMany).toHaveBeenCalledWith({
+        where: undefined,
         orderBy: { name: 'asc' },
       });
       expect(result).toHaveLength(1);
       expect(result[0].id).toEqual(mockCondominium.id);
+    });
+
+    it('should filter by search on name or address', async () => {
+      prisma.condominium.findMany.mockResolvedValue([mockCondominium]);
+
+      await service.findAll({ search: 'flores' });
+
+      expect(prisma.condominium.findMany).toHaveBeenCalledWith({
+        where: {
+          OR: [
+            { name: { contains: 'flores', mode: 'insensitive' } },
+            { address: { contains: 'flores', mode: 'insensitive' } },
+          ],
+        },
+        orderBy: { name: 'asc' },
+      });
+    });
+  });
+
+  describe('join', () => {
+    const residentUser = {
+      id: 'user1',
+      role: UserRole.RESIDENT,
+      condominiumId: null,
+    };
+
+    it('should create a PENDING membership for a resident', async () => {
+      prisma.condominium.findUnique.mockResolvedValue(mockCondominium);
+      prisma.condominiumMembership.upsert.mockResolvedValue({
+        status: 'PENDING',
+      });
+
+      const result = await service.join('condo1', residentUser);
+
+      expect(prisma.condominium.findUnique).toHaveBeenCalledWith({
+        where: { id: 'condo1' },
+      });
+      expect(prisma.condominiumMembership.upsert).toHaveBeenCalledWith({
+        where: {
+          userId_condominiumId: {
+            userId: 'user1',
+            condominiumId: 'condo1',
+          },
+        },
+        update: {
+          status: 'PENDING',
+          approvedById: null,
+          approvedAt: null,
+        },
+        create: {
+          userId: 'user1',
+          condominiumId: 'condo1',
+          status: 'PENDING',
+        },
+      });
+      expect(result).toEqual({ status: 'PENDING' });
+    });
+
+    it('should throw NotFoundException when condominium does not exist', async () => {
+      prisma.condominium.findUnique.mockResolvedValue(null);
+
+      await expect(service.join('nonexistent', residentUser)).rejects.toThrow(
+        NotFoundException,
+      );
+    });
+
+    it('should throw ForbiddenException for non-resident roles', async () => {
+      await expect(
+        service.join('condo1', {
+          id: 'user2',
+          role: UserRole.SYNDIC,
+          condominiumId: null,
+        }),
+      ).rejects.toThrow(ForbiddenException);
+    });
+
+    it('should throw ForbiddenException when user already belongs to a condominium', async () => {
+      await expect(
+        service.join('condo1', {
+          id: 'user3',
+          role: UserRole.RESIDENT,
+          condominiumId: 'other-condo',
+        }),
+      ).rejects.toThrow(ForbiddenException);
+    });
+  });
+
+  describe('findMembers', () => {
+    const syndic = {
+      id: 'syndic1',
+      role: UserRole.SYNDIC,
+      condominiumId: 'condo1',
+    };
+
+    const membershipRow = {
+      user: {
+        id: 'user1',
+        name: 'João',
+        email: 'joao@example.com',
+        role: 'RESIDENT',
+      },
+      status: 'PENDING',
+      createdAt: new Date('2026-01-01'),
+      approvedAt: null,
+    };
+
+    it('should list members of the syndic own condominium', async () => {
+      prisma.condominiumMembership.findMany.mockResolvedValue([membershipRow]);
+
+      const result = await service.findMembers('condo1', undefined, syndic);
+
+      expect(prisma.condominiumMembership.findMany).toHaveBeenCalledWith({
+        where: { condominiumId: 'condo1' },
+        include: {
+          user: { select: { id: true, name: true, email: true, role: true } },
+        },
+        orderBy: { createdAt: 'asc' },
+      });
+      expect(result).toHaveLength(1);
+      expect(result[0].id).toEqual('user1');
+      expect(result[0].status).toEqual('PENDING');
+    });
+
+    it('should filter by status when provided', async () => {
+      prisma.condominiumMembership.findMany.mockResolvedValue([membershipRow]);
+
+      await service.findMembers('condo1', 'PENDING', syndic);
+
+      expect(prisma.condominiumMembership.findMany).toHaveBeenCalledWith({
+        where: { condominiumId: 'condo1', status: 'PENDING' },
+        include: {
+          user: { select: { id: true, name: true, email: true, role: true } },
+        },
+        orderBy: { createdAt: 'asc' },
+      });
+    });
+
+    it('should throw ForbiddenException when syndic queries another condominium', async () => {
+      await expect(
+        service.findMembers('other-condo', undefined, syndic),
+      ).rejects.toThrow(ForbiddenException);
+    });
+
+    it('should throw ForbiddenException for residents', async () => {
+      await expect(
+        service.findMembers('condo1', undefined, {
+          id: 'user1',
+          role: UserRole.RESIDENT,
+          condominiumId: 'condo1',
+        }),
+      ).rejects.toThrow(ForbiddenException);
     });
   });
 

@@ -44,7 +44,8 @@ export class RequestController {
   @ApiResponse({ status: 201, type: RequestResponseDto })
   create(
     @Body() dto: CreateRequestDto,
-    @CurrentUser() user: { id: string; role: UserRole; condominiumId: string },
+    @CurrentUser()
+    user: { id: string; role: UserRole; condominiumId: string | null },
   ): Promise<RequestResponseDto> {
     return this.requestService.create(dto, user);
   }
@@ -54,7 +55,8 @@ export class RequestController {
   @ApiResponse({ status: 200, type: [RequestResponseDto] })
   findAll(
     @Query() filter: FilterRequestDto,
-    @CurrentUser() user: { id: string; role: UserRole; condominiumId: string },
+    @CurrentUser()
+    user: { id: string; role: UserRole; condominiumId: string | null },
   ): Promise<RequestResponseDto[]> {
     return this.requestService.findAll(filter, user);
   }
@@ -64,7 +66,8 @@ export class RequestController {
   @ApiResponse({ status: 200, type: RequestResponseDto })
   findOne(
     @Param('id') id: string,
-    @CurrentUser() user: { id: string; role: UserRole; condominiumId: string },
+    @CurrentUser()
+    user: { id: string; role: UserRole; condominiumId: string | null },
   ): Promise<RequestResponseDto> {
     return this.requestService.findOne(id, user);
   }
@@ -77,7 +80,8 @@ export class RequestController {
   update(
     @Param('id') id: string,
     @Body() dto: UpdateRequestDto,
-    @CurrentUser() user: { id: string; role: UserRole; condominiumId: string },
+    @CurrentUser()
+    user: { id: string; role: UserRole; condominiumId: string | null },
   ): Promise<RequestResponseDto> {
     return this.requestService.update(id, dto, user);
   }
@@ -91,7 +95,8 @@ export class RequestController {
   updateStatus(
     @Param('id') id: string,
     @Body() dto: UpdateStatusDto,
-    @CurrentUser() user: { id: string; role: UserRole; condominiumId: string },
+    @CurrentUser()
+    user: { id: string; role: UserRole; condominiumId: string | null },
   ): Promise<RequestResponseDto> {
     return this.requestService.updateStatus(id, dto, user);
   }
@@ -104,7 +109,8 @@ export class RequestController {
   @ApiResponse({ status: 204 })
   remove(
     @Param('id') id: string,
-    @CurrentUser() user: { id: string; role: UserRole; condominiumId: string },
+    @CurrentUser()
+    user: { id: string; role: UserRole; condominiumId: string | null },
   ): Promise<void> {
     return this.requestService.remove(id, user);
   }

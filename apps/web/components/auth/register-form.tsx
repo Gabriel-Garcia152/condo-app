@@ -9,12 +9,13 @@ import {
   Eye,
   EyeSlash,
   WarningCircle,
-  Buildings,
 } from "@phosphor-icons/react";
+import type { ICreateUserInput } from "@condo-app/shared-types";
 import { getRegisterErrorMessage } from "@/lib/error-handler";
 import { useAuth } from "@/providers/auth-context";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { CondominiumSearch } from "@/components/condominium/condominium-search";
 import {
   Card,
   CardContent,
@@ -27,15 +28,23 @@ import {
 export function RegisterForm() {
   const { register } = useAuth();
   const router = useRouter();
-  const [formData, setFormData] = useState({
+  const [formData, setFormData] = useState<{
+    name: string;
+    email: string;
+    password: string;
+    confirmPassword: string;
+    condominiumId?: string;
+  }>({
     name: "",
     email: "",
     password: "",
-    condominiumId: "",
+    confirmPassword: "",
   });
   const [showPassword, setShowPassword] = useState(false);
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
+  const [confirmError, setConfirmError] = useState<string | null>(null);
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const { name, value } = e.target;
@@ -45,16 +54,26 @@ export function RegisterForm() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setFormError(null);
+    setConfirmError(null);
+
+    if (formData.password !== formData.confirmPassword) {
+      setConfirmError("As senhas não coincidem.");
+      return;
+    }
+
     setIsLoading(true);
 
     try {
-      await register({
+      const payload: ICreateUserInput = {
         name: formData.name,
         email: formData.email,
         password: formData.password,
         role: "RESIDENT",
-        condominiumId: formData.condominiumId,
-      });
+        ...(formData.condominiumId
+          ? { condominiumId: formData.condominiumId }
+          : {}),
+      };
+      await register(payload);
 
       router.push("/dashboard");
     } catch (err: unknown) {
@@ -147,20 +166,41 @@ export function RegisterForm() {
 
           <div className="relative">
             <Input
-              label="ID do Condomínio"
-              name="condominiumId"
-              type="text"
-              placeholder="ID do condomínio"
+              label="Confirmar Senha"
+              name="confirmPassword"
+              type={showConfirmPassword ? "text" : "password"}
+              placeholder="••••••••"
               required
               disabled={isLoading}
-              value={formData.condominiumId}
+              value={formData.confirmPassword}
               onChange={handleChange}
-              className="pl-10"
+              error={confirmError ?? undefined}
+              className="pl-10 pr-10"
             />
             <div className="absolute left-3.5 top-[38px] text-zinc-400 pointer-events-none">
-              <Buildings size={18} />
+              <LockSimple size={18} />
             </div>
+            <button
+              type="button"
+              onClick={() => setShowConfirmPassword(!showConfirmPassword)}
+              className="absolute right-3.5 top-[38px] text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 cursor-pointer"
+            >
+              {showConfirmPassword ? (
+                <EyeSlash size={18} />
+              ) : (
+                <Eye size={18} />
+              )}
+            </button>
           </div>
+
+          <CondominiumSearch
+            onSelect={(condominium) =>
+              setFormData((prev) => ({
+                ...prev,
+                condominiumId: condominium?.id,
+              }))
+            }
+          />
 
           <Button type="submit" className="w-full mt-2" isLoading={isLoading}>
             Cadastrar

@@ -14,6 +14,8 @@ const mockCondominiumService = {
   create: jest.fn().mockResolvedValue(mockCondominiumResponse),
   findAll: jest.fn().mockResolvedValue([mockCondominiumResponse]),
   findOne: jest.fn().mockResolvedValue(mockCondominiumResponse),
+  join: jest.fn().mockResolvedValue({ status: 'PENDING' }),
+  findMembers: jest.fn().mockResolvedValue([]),
   update: jest.fn().mockResolvedValue(mockCondominiumResponse),
   remove: jest.fn().mockResolvedValue(undefined),
 };
@@ -59,10 +61,39 @@ describe('CondominiumController', () => {
   });
 
   describe('findAll', () => {
-    it('should call CondominiumService.findAll and return the result', async () => {
-      const result = await controller.findAll();
-      expect(service.findAll).toHaveBeenCalled();
+    it('should call CondominiumService.findAll with the filter and return the result', async () => {
+      const result = await controller.findAll({ search: 'flores' });
+      expect(service.findAll).toHaveBeenCalledWith({ search: 'flores' });
       expect(result).toEqual([mockCondominiumResponse]);
+    });
+  });
+
+  describe('join', () => {
+    it('should call CondominiumService.join and return the result', async () => {
+      const user = { id: 'user1', role: 'RESIDENT', condominiumId: null };
+      const result = await controller.join('condo1', user as never);
+      expect(service.join).toHaveBeenCalledWith('condo1', user);
+      expect(result).toEqual({ status: 'PENDING' });
+    });
+  });
+
+  describe('findMembers', () => {
+    it('should call CondominiumService.findMembers with the filter', async () => {
+      const user = {
+        id: 'syndic1',
+        role: 'SYNDIC',
+        condominiumId: 'condo1',
+      };
+      await controller.findMembers(
+        'condo1',
+        { status: 'PENDING' },
+        user as never,
+      );
+      expect(service.findMembers).toHaveBeenCalledWith(
+        'condo1',
+        'PENDING',
+        user,
+      );
     });
   });
 

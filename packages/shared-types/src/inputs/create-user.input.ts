@@ -5,6 +5,6 @@ export interface ICreateUserInput {
   email: string
   password: string
   role: UserRole
-  condominiumId: string
+  condominiumId?: string
   companyId?: string
 }

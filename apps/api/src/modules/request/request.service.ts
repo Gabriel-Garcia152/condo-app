@@ -91,8 +91,14 @@ export class RequestService {
 
   async create(
     dto: CreateRequestDto,
-    user: { id: string; role: UserRole; condominiumId: string },
+    user: { id: string; role: UserRole; condominiumId: string | null },
   ): Promise<RequestResponseDto> {
+    if (user.role === UserRole.RESIDENT && !user.condominiumId) {
+      throw new ForbiddenException(
+        'Aguarde a aprovação do seu cadastro no condomínio',
+      );
+    }
+
     if (
       user.role !== UserRole.ADMIN &&
       dto.condominiumId !== user.condominiumId
@@ -136,7 +142,7 @@ export class RequestService {
 
   async findAll(
     filter: FilterRequestDto,
-    user: { id: string; role: UserRole; condominiumId: string },
+    user: { id: string; role: UserRole; condominiumId: string | null },
   ): Promise<RequestResponseDto[]> {
     const where: Record<string, unknown> = {};
 
@@ -161,7 +167,7 @@ export class RequestService {
 
   async findOne(
     id: string,
-    user: { id: string; role: UserRole; condominiumId: string },
+    user: { id: string; role: UserRole; condominiumId: string | null },
   ): Promise<RequestResponseDto> {
     const request = await this.prisma.request.findUnique({
       where: { id },
@@ -183,7 +189,7 @@ export class RequestService {
   async update(
     id: string,
     dto: UpdateRequestDto,
-    user: { id: string; role: UserRole; condominiumId: string },
+    user: { id: string; role: UserRole; condominiumId: string | null },
   ): Promise<RequestResponseDto> {
     const request = await this.prisma.request.findUnique({ where: { id } });
 
@@ -214,7 +220,7 @@ export class RequestService {
   async updateStatus(
     id: string,
     dto: UpdateStatusDto,
-    user: { id: string; role: UserRole; condominiumId: string },
+    user: { id: string; role: UserRole; condominiumId: string | null },
   ): Promise<RequestResponseDto> {
     const request = await this.prisma.request.findUnique({ where: { id } });
 
@@ -283,7 +289,7 @@ export class RequestService {
 
   async remove(
     id: string,
-    user: { id: string; role: UserRole; condominiumId: string },
+    user: { id: string; role: UserRole; condominiumId: string | null },
   ): Promise<void> {
     const request = await this.prisma.request.findUnique({ where: { id } });
 
@@ -304,7 +310,7 @@ export class RequestService {
 
   private validateAccess(
     request: { requesterId: string; condominiumId: string },
-    user: { id: string; role: UserRole; condominiumId: string },
+    user: { id: string; role: UserRole; condominiumId: string | null },
   ): void {
     if (user.role === UserRole.ADMIN) return;
 

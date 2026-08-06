@@ -7,12 +7,16 @@ export type {
   IUpdateStatusInput,
   IFilterRequestInput,
   IFilterUserInput,
+  IFilterCondominiumInput,
+  IJoinCondominiumInput,
+  IUpdateUserAccessInput,
   ILoginInput,
 } from './inputs/index.js'
 
 export type {
   IUser,
   ICondominium,
+  IMember,
   IRequest,
   IStatusHistoryEntry,
   IAttachment,
@@ -23,6 +27,7 @@ export type {
 
 export {
   UserRole,
+  MembershipStatus,
   RequestStatus,
   ServiceArea,
   AttachmentType,

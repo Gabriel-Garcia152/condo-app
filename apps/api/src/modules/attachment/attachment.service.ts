@@ -25,7 +25,7 @@ export class AttachmentService {
   async create(
     dto: CreateAttachmentDto,
     file: Express.Multer.File,
-    user: { id: string; role: UserRole; condominiumId: string },
+    user: { id: string; role: UserRole; condominiumId: string | null },
   ): Promise<IAttachment> {
     const request = await this.prisma.request.findUnique({
       where: { id: dto.requestId },
@@ -85,7 +85,7 @@ export class AttachmentService {
 
   async remove(
     id: string,
-    user: { id: string; role: UserRole; condominiumId: string },
+    user: { id: string; role: UserRole; condominiumId: string | null },
   ): Promise<void> {
     const attachment = await this.prisma.attachment.findUnique({
       where: { id },
@@ -109,7 +109,7 @@ export class AttachmentService {
       condominiumId: string;
       status: RequestStatus;
     },
-    user: { id: string; role: UserRole; condominiumId: string },
+    user: { id: string; role: UserRole; condominiumId: string | null },
   ): void {
     if (user.role === UserRole.ADMIN) return;
 
