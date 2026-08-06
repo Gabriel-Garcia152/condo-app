@@ -5,14 +5,14 @@ export interface IJwtPayload {
   sub: string
   email: string
   role: UserRole
-  condominiumId: string
+  condominiumId: string | null
 }
 
 export interface ICurrentUser {
   id: string
   email: string
   role: UserRole
-  condominiumId: string
+  condominiumId: string | null
 }
 
 export interface IAuthResponse {

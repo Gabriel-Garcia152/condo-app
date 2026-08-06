@@ -6,10 +6,12 @@ import {
   Patch,
   Param,
   Delete,
+  Query,
   UseGuards,
   HttpCode,
   HttpStatus,
 } from '@nestjs/common';
+import { Throttle } from '@nestjs/throttler';
 import {
   ApiBearerAuth,
   ApiOperation,
@@ -19,10 +21,15 @@ import {
 import { CondominiumService } from './condominium.service';
 import { CreateCondominiumDto } from './dto/create-condominium.dto';
 import { UpdateCondominiumDto } from './dto/update-condominium.dto';
+import { FilterCondominiumDto } from './dto/filter-condominium.dto';
+import { FindMembersDto } from './dto/find-members.dto';
 import { CondominiumResponseDto } from './dto/condominium-response.dto';
+import { JoinCondominiumResponseDto } from './dto/join-condominium-response.dto';
+import { MemberResponseDto } from './dto/member-response.dto';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
 import { Roles } from '../auth/decorators/roles.decorator';
+import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { UserRole } from '@condo-app/shared-types';
 
 @ApiTags('condominium')
@@ -43,10 +50,34 @@ export class CondominiumController {
   }
 
   @Get()
-  @ApiOperation({ summary: 'Lista todos os condomínios' })
+  @Throttle({ default: { limit: 20, ttl: 60000 } })
+  @ApiOperation({
+    summary: 'Lista condomínios, com busca por nome ou endereço',
+  })
   @ApiResponse({ status: 200, type: [CondominiumResponseDto] })
-  findAll(): Promise<CondominiumResponseDto[]> {
-    return this.condominiumService.findAll();
+  findAll(
+    @Query() filter: FilterCondominiumDto,
+  ): Promise<CondominiumResponseDto[]> {
+    return this.condominiumService.findAll(filter);
+  }
+
+  @Get(':id/members')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.ADMIN, UserRole.SYNDIC)
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Lista membros (e candidatos) de um condomínio' })
+  @ApiResponse({ status: 200, type: [MemberResponseDto] })
+  findMembers(
+    @Param('id') id: string,
+    @Query() filter: FindMembersDto,
+    @CurrentUser()
+    user: {
+      id: string;
+      role: UserRole;
+      condominiumId: string | null;
+    },
+  ): Promise<MemberResponseDto[]> {
+    return this.condominiumService.findMembers(id, filter.status, user);
   }
 
   @Get(':id')
@@ -54,6 +85,26 @@ export class CondominiumController {
   @ApiResponse({ status: 200, type: CondominiumResponseDto })
   findOne(@Param('id') id: string): Promise<CondominiumResponseDto> {
     return this.condominiumService.findOne(id);
+  }
+
+  @Post(':id/join')
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth()
+  @Throttle({ default: { limit: 5, ttl: 60000 } })
+  @ApiOperation({
+    summary: 'Solicita entrada em um condomínio (lista de espera)',
+  })
+  @ApiResponse({ status: 201, type: JoinCondominiumResponseDto })
+  join(
+    @Param('id') id: string,
+    @CurrentUser()
+    user: {
+      id: string;
+      role: UserRole;
+      condominiumId: string | null;
+    },
+  ): Promise<JoinCondominiumResponseDto> {
+    return this.condominiumService.join(id, user);
   }
 
   @Patch(':id')

@@ -24,6 +24,7 @@ import {
 import { UsersService } from './users.service';
 import { CreateUserDto } from './dto/create-user.dto';
 import { UpdateUserDto } from './dto/update-user.dto';
+import { UpdateUserAccessDto } from './dto/update-user-access.dto';
 import { UpdateMeDto } from './dto/update-me.dto';
 import { UserResponseDto } from './dto/user-response.dto';
 import { FilterUsersDto } from './dto/filter-user.dto';
@@ -114,6 +115,27 @@ export class UsersController {
   @ApiResponse({ status: 200, type: UserResponseDto })
   findOne(@Param('id') id: string): Promise<UserResponseDto> {
     return this.usersService.findOne(id);
+  }
+
+  @Patch(':id/access')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.ADMIN, UserRole.SYNDIC)
+  @ApiBearerAuth()
+  @ApiOperation({
+    summary: 'Aprova ou revoga o acesso de um usuário a um condomínio',
+  })
+  @ApiResponse({ status: 200, type: UserResponseDto })
+  updateAccess(
+    @Param('id') id: string,
+    @Body() dto: UpdateUserAccessDto,
+    @CurrentUser()
+    user: {
+      id: string;
+      role: UserRole;
+      condominiumId: string | null;
+    },
+  ): Promise<UserResponseDto> {
+    return this.usersService.updateAccess(id, dto, user);
   }
 
   @Patch(':id')
