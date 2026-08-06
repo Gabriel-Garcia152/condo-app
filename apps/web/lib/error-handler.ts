@@ -99,6 +99,18 @@ const UPDATE_REQUEST_MESSAGES: Record<number, string> = {
   403: "Você não tem permissão para editar esta solicitação.",
 };
 
+const JOIN_CONDOMINIUM_MESSAGES: Record<number, string> = {
+  403: "Você já pertence a um condomínio ou não pode solicitar entrada.",
+  404: "Condomínio não encontrado. Tente novamente.",
+  429: "Muitas tentativas. Aguarde alguns segundos e tente novamente.",
+};
+
+const UPDATE_ACCESS_MESSAGES: Record<number, string> = {
+  400: "Dados inválidos. Verifique as informações e tente novamente.",
+  403: "Você não tem permissão para gerenciar este morador.",
+  404: "Morador ou vínculo com o condomínio não encontrado.",
+};
+
 export function getLoginErrorMessage(err: unknown): string {
   return getErrorMessage(err, LOGIN_MESSAGES);
 }
@@ -113,4 +125,12 @@ export function getCreateRequestErrorMessage(err: unknown): string {
 
 export function getUpdateRequestErrorMessage(err: unknown): string {
   return getErrorMessage(err, UPDATE_REQUEST_MESSAGES);
+}
+
+export function getJoinCondominiumErrorMessage(err: unknown): string {
+  return getErrorMessage(err, JOIN_CONDOMINIUM_MESSAGES);
+}
+
+export function getUpdateAccessErrorMessage(err: unknown): string {
+  return getErrorMessage(err, UPDATE_ACCESS_MESSAGES);
 }
