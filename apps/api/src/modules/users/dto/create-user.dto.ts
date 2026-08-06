@@ -37,9 +37,10 @@ export class CreateUserDto implements ICreateUserInput {
   @IsEnum(UserRole)
   role!: UserRole;
 
-  @ApiProperty({ example: 'uuid-v4-condominium-id' })
+  @ApiPropertyOptional({ example: 'uuid-v4-condominium-id' })
+  @IsOptional()
   @IsUUID()
-  condominiumId!: string;
+  condominiumId?: string;
 
   @ApiPropertyOptional({ example: 'uuid-v4-company-id' })
   @IsOptional()

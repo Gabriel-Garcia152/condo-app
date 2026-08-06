@@ -3,9 +3,11 @@
 import { useAuth } from "@/providers/auth-context";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { List, SignOut, User } from "@phosphor-icons/react";
+import { Users, List, SignOut, User } from "@phosphor-icons/react";
 import { Card, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { PendingApproval } from "@/components/condominium/pending-approval";
+import { UserRole, MembershipStatus } from "@condo-app/shared-types";
 
 export default function DashboardPage() {
   const { user, logout } = useAuth();
@@ -15,6 +17,15 @@ export default function DashboardPage() {
     logout();
     router.push("/login");
   };
+
+  const isBlocked =
+    user?.role === UserRole.RESIDENT &&
+    (!user.condominiumId ||
+      user.membershipStatus === MembershipStatus.PENDING ||
+      user.membershipStatus === MembershipStatus.REJECTED);
+
+  const canManageMembers =
+    user?.role === UserRole.SYNDIC || user?.role === UserRole.ADMIN;
 
   return (
     <div className="min-h-screen bg-zinc-950 text-zinc-50">
@@ -48,6 +59,11 @@ export default function DashboardPage() {
           </Button>
         </div>
 
+        {isBlocked ? (
+          <div className="flex justify-center py-8">
+            <PendingApproval />
+          </div>
+        ) : (
         <div className="grid gap-3 sm:gap-4">
           <Link href="/dashboard/requests">
             <Card className="hover:border-zinc-700 transition-colors cursor-pointer h-full">
@@ -65,6 +81,24 @@ export default function DashboardPage() {
             </Card>
           </Link>
 
+          {canManageMembers && (
+            <Link href="/dashboard/moradores">
+              <Card className="hover:border-zinc-700 transition-colors cursor-pointer h-full">
+                <CardHeader>
+                  <div className="flex items-center gap-3 mb-2">
+                    <div className="flex size-10 items-center justify-center rounded-xl bg-emerald-50 text-emerald-600 dark:bg-emerald-950/50 dark:text-emerald-400 shrink-0">
+                      <Users size={22} weight="duotone" />
+                    </div>
+                    <CardTitle className="text-base sm:text-lg">Moradores</CardTitle>
+                  </div>
+                  <CardDescription>
+                    Aprove, recuse ou revogue o acesso de moradores e candidatos
+                  </CardDescription>
+                </CardHeader>
+              </Card>
+            </Link>
+          )}
+
           <Link href="/dashboard/profile">
             <Card className="hover:border-zinc-700 transition-colors cursor-pointer h-full">
               <CardHeader>
@@ -81,6 +115,7 @@ export default function DashboardPage() {
             </Card>
           </Link>
         </div>
+        )}
       </div>
     </div>
   );

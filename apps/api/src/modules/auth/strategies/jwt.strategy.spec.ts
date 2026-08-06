@@ -1,5 +1,7 @@
 import { JwtStrategy, extractAuthTokenFromCookie } from './jwt.strategy';
 import { ConfigService } from '@nestjs/config';
+import { PrismaService } from '../../prisma/prisma.service';
+import { UnauthorizedException } from '@nestjs/common';
 import type { Request } from 'express';
 
 describe('extractAuthTokenFromCookie', () => {
@@ -29,25 +31,116 @@ describe('JwtStrategy', () => {
       .mockReturnValue('a-very-secret-key-with-at-least-32-chars'),
   };
 
-  it('should be defined', () => {
-    const strategy = new JwtStrategy(mockConfig as unknown as ConfigService);
-    expect(strategy).toBeDefined();
+  const mockPrisma = {
+    user: {
+      findUnique: jest.fn(),
+    },
+    condominiumMembership: {
+      findUnique: jest.fn(),
+    },
+  };
+
+  const buildStrategy = () =>
+    new JwtStrategy(
+      mockConfig as unknown as ConfigService,
+      mockPrisma as unknown as PrismaService,
+    );
+
+  beforeEach(() => {
+    jest.clearAllMocks();
   });
 
-  it('maps the JWT payload to the authenticated user', () => {
-    const strategy = new JwtStrategy(mockConfig as unknown as ConfigService);
-    const result = strategy.validate({
+  it('should be defined', () => {
+    expect(buildStrategy()).toBeDefined();
+  });
+
+  it('maps the JWT payload to the authenticated user', async () => {
+    mockPrisma.user.findUnique.mockResolvedValue({
+      id: 'user-1',
+      email: 'test@example.com',
+      role: 'RESIDENT',
+      condominiumId: 'condo-1',
+    });
+    mockPrisma.condominiumMembership.findUnique.mockResolvedValue({
+      status: 'APPROVED',
+    });
+
+    const result = await buildStrategy().validate({
       sub: 'user-1',
       email: 'test@example.com',
       role: 'RESIDENT',
       condominiumId: 'condo-1',
     });
 
+    expect(mockPrisma.user.findUnique).toHaveBeenCalledWith({
+      where: { id: 'user-1' },
+    });
+    expect(mockPrisma.condominiumMembership.findUnique).toHaveBeenCalledWith({
+      where: {
+        userId_condominiumId: {
+          userId: 'user-1',
+          condominiumId: 'condo-1',
+        },
+      },
+    });
     expect(result).toEqual({
       id: 'user-1',
       email: 'test@example.com',
       role: 'RESIDENT',
       condominiumId: 'condo-1',
     });
+  });
+
+  it('does not check membership when user has no condominium', async () => {
+    mockPrisma.user.findUnique.mockResolvedValue({
+      id: 'user-2',
+      email: 'pending@example.com',
+      role: 'RESIDENT',
+      condominiumId: null,
+    });
+
+    const result = await buildStrategy().validate({
+      sub: 'user-2',
+      email: 'pending@example.com',
+      role: 'RESIDENT',
+      condominiumId: null,
+    });
+
+    expect(mockPrisma.condominiumMembership.findUnique).not.toHaveBeenCalled();
+    expect(result.condominiumId).toBeNull();
+  });
+
+  it('throws UnauthorizedException when user does not exist', async () => {
+    mockPrisma.user.findUnique.mockResolvedValue(null);
+
+    await expect(
+      buildStrategy().validate({
+        sub: 'user-1',
+        email: 'test@example.com',
+        role: 'RESIDENT',
+        condominiumId: 'condo-1',
+      }),
+    ).rejects.toThrow(UnauthorizedException);
+  });
+
+  it('throws UnauthorizedException when membership is not APPROVED', async () => {
+    mockPrisma.user.findUnique.mockResolvedValue({
+      id: 'user-1',
+      email: 'test@example.com',
+      role: 'RESIDENT',
+      condominiumId: 'condo-1',
+    });
+    mockPrisma.condominiumMembership.findUnique.mockResolvedValue({
+      status: 'REJECTED',
+    });
+
+    await expect(
+      buildStrategy().validate({
+        sub: 'user-1',
+        email: 'test@example.com',
+        role: 'RESIDENT',
+        condominiumId: 'condo-1',
+      }),
+    ).rejects.toThrow(UnauthorizedException);
   });
 });
