@@ -9,14 +9,22 @@ import { join } from 'path';
 import { JwtService } from '@nestjs/jwt';
 import type { Request, Response, NextFunction } from 'express';
 import { AllExceptionsFilter } from './common/filters/all-exceptions.filter';
+import { PrismaService } from './modules/prisma/prisma.service';
 
 declare const module: {
   hot?: { accept(): void; dispose(cb: () => void): void };
 };
 
-function createUploadAuthMiddleware(jwtService: JwtService) {
+function createUploadAuthMiddleware(
+  jwtService: JwtService,
+  prisma: PrismaService,
+) {
   const logger = new Logger('UploadAuth');
-  return (req: Request, res: Response, next: NextFunction): void => {
+  return async (
+    req: Request,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> => {
     const cookies = req.cookies as Record<string, string> | undefined;
     const token =
       cookies?.['auth-token'] ??
@@ -33,6 +41,17 @@ function createUploadAuthMiddleware(jwtService: JwtService) {
         res.status(401).json({ message: 'Token inválido' });
         return;
       }
+
+      const user = await prisma.user.findUnique({
+        where: { id: verified.sub },
+        select: { isActive: true },
+      });
+
+      if (!user || !user.isActive) {
+        res.status(401).json({ message: 'Usuário inativo ou não encontrado' });
+        return;
+      }
+
       next();
     } catch {
       logger.warn('Tentativa de acesso a upload com token inválido');
@@ -90,7 +109,8 @@ async function bootstrap() {
   app.use(cookieParser());
 
   const jwtService = app.get(JwtService);
-  app.use('/uploads', createUploadAuthMiddleware(jwtService));
+  const prismaService = app.get(PrismaService);
+  app.use('/uploads', createUploadAuthMiddleware(jwtService, prismaService));
   app.use('/uploads', express.static(join(process.cwd(), 'uploads')));
 
   const corsOrigin = process.env.CORS_ORIGIN || 'http://localhost:3001';

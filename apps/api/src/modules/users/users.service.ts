@@ -242,6 +242,7 @@ export class UsersService {
     condominiumId: string | null;
     companyId: string | null;
     avatarUrl: string | null;
+    isActive: boolean;
     memberships?: Array<{ condominiumId: string; status: string }>;
   }): UserResponseDto {
     const membership = user.condominiumId
@@ -257,6 +258,7 @@ export class UsersService {
       membershipStatus: membership?.status as MembershipStatus | undefined,
       companyId: user.companyId ?? undefined,
       avatarUrl: user.avatarUrl ?? undefined,
+      isActive: user.isActive,
     };
   }
 }

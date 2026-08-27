@@ -54,12 +54,14 @@ describe('JwtStrategy', () => {
     expect(buildStrategy()).toBeDefined();
   });
 
-  it('maps the JWT payload to the authenticated user', async () => {
+  it('validates and returns user when user exists, is active, and membership is approved', async () => {
     mockPrisma.user.findUnique.mockResolvedValue({
       id: 'user-1',
       email: 'test@example.com',
       role: 'RESIDENT',
       condominiumId: 'condo-1',
+      companyId: null,
+      isActive: true,
     });
     mockPrisma.condominiumMembership.findUnique.mockResolvedValue({
       status: 'APPROVED',
@@ -74,6 +76,14 @@ describe('JwtStrategy', () => {
 
     expect(mockPrisma.user.findUnique).toHaveBeenCalledWith({
       where: { id: 'user-1' },
+      select: {
+        id: true,
+        email: true,
+        role: true,
+        condominiumId: true,
+        companyId: true,
+        isActive: true,
+      },
     });
     expect(mockPrisma.condominiumMembership.findUnique).toHaveBeenCalledWith({
       where: {
@@ -88,6 +98,8 @@ describe('JwtStrategy', () => {
       email: 'test@example.com',
       role: 'RESIDENT',
       condominiumId: 'condo-1',
+      companyId: undefined,
+      isActive: true,
     });
   });
 
@@ -97,6 +109,8 @@ describe('JwtStrategy', () => {
       email: 'pending@example.com',
       role: 'RESIDENT',
       condominiumId: null,
+      companyId: null,
+      isActive: true,
     });
 
     const result = await buildStrategy().validate({
@@ -123,12 +137,34 @@ describe('JwtStrategy', () => {
     ).rejects.toThrow(UnauthorizedException);
   });
 
+  it('throws UnauthorizedException when user is inactive', async () => {
+    mockPrisma.user.findUnique.mockResolvedValue({
+      id: 'user-1',
+      email: 'test@example.com',
+      role: 'RESIDENT',
+      condominiumId: 'condo-1',
+      companyId: null,
+      isActive: false,
+    });
+
+    await expect(
+      buildStrategy().validate({
+        sub: 'user-1',
+        email: 'test@example.com',
+        role: 'RESIDENT',
+        condominiumId: 'condo-1',
+      }),
+    ).rejects.toThrow(UnauthorizedException);
+  });
+
   it('throws UnauthorizedException when membership is not APPROVED', async () => {
     mockPrisma.user.findUnique.mockResolvedValue({
       id: 'user-1',
       email: 'test@example.com',
       role: 'RESIDENT',
       condominiumId: 'condo-1',
+      companyId: null,
+      isActive: true,
     });
     mockPrisma.condominiumMembership.findUnique.mockResolvedValue({
       status: 'REJECTED',

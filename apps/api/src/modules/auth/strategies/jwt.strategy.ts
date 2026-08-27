@@ -11,6 +11,8 @@ export interface JwtPayload {
   email: string;
   role: string;
   condominiumId: string | null;
+  companyId?: string | null;
+  isActive?: boolean;
 }
 
 export function extractAuthTokenFromCookie(req: Request): string | null {
@@ -37,10 +39,22 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
   async validate(payload: JwtPayload) {
     const user = await this.prisma.user.findUnique({
       where: { id: payload.sub },
+      select: {
+        id: true,
+        email: true,
+        role: true,
+        condominiumId: true,
+        companyId: true,
+        isActive: true,
+      },
     });
 
     if (!user) {
       throw new UnauthorizedException('Sessão inválida');
+    }
+
+    if (!user.isActive) {
+      throw new UnauthorizedException('Usuário inativo ou não encontrado');
     }
 
     if (user.condominiumId) {
@@ -63,6 +77,8 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
       email: user.email,
       role: user.role,
       condominiumId: user.condominiumId,
+      companyId: user.companyId ?? undefined,
+      isActive: user.isActive,
     };
   }
 }

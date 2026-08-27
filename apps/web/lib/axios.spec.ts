@@ -40,7 +40,7 @@ function setWindow(pathname: string) {
 
 describe("lib/axios", () => {
   let createMock: jest.Mock;
-  let instance: { post: jest.Mock };
+  let instance: { post: jest.Mock; interceptors: { response: { use: jest.Mock } } };
   let rejectedHandler: (error: unknown) => Promise<never>;
 
   beforeEach(() => {

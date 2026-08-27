@@ -67,6 +67,7 @@ model User {
   email         String               @unique @db.VarChar(255)
   passwordHash  String
   role          UserRole             @default(RESIDENT)
+  isActive      Boolean              @default(true)
   condominiumId String?
   condominium   Condominium?         @relation(fields: [condominiumId], references: [id])
   memberships   CondominiumMembership[]

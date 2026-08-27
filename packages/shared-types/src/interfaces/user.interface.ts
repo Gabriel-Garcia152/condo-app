@@ -10,4 +10,5 @@ export interface IUser {
   membershipStatus?: MembershipStatus
   companyId?: string
   avatarUrl?: string | null
+  isActive?: boolean
 }
