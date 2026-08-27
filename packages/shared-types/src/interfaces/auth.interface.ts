@@ -6,6 +6,8 @@ export interface IJwtPayload {
   email: string
   role: UserRole
   condominiumId: string
+  companyId?: string | null
+  isActive?: boolean
 }
 
 export interface ICurrentUser {
@@ -13,6 +15,8 @@ export interface ICurrentUser {
   email: string
   role: UserRole
   condominiumId: string
+  companyId?: string | null
+  isActive: boolean
 }
 
 export interface IAuthResponse {

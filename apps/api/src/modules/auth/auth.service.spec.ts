@@ -30,6 +30,7 @@ const mockUser = {
   role: UserRole.RESIDENT,
   condominiumId: 'condo1',
   companyId: null,
+  isActive: true,
 };
 
 describe('AuthService', () => {
@@ -95,6 +96,8 @@ describe('AuthService', () => {
         email: mockUser.email,
         role: mockUser.role,
         condominiumId: mockUser.condominiumId,
+        companyId: null,
+        isActive: true,
       });
 
       expect(result).toEqual({
@@ -106,6 +109,7 @@ describe('AuthService', () => {
           role: mockUser.role,
           condominiumId: mockUser.condominiumId,
           companyId: undefined,
+          isActive: true,
         },
       });
     });
@@ -149,6 +153,8 @@ describe('AuthService', () => {
         email: mockUser.email,
         role: mockUser.role,
         condominiumId: mockUser.condominiumId,
+        companyId: null,
+        isActive: true,
       });
 
       expect(result).toEqual({
@@ -160,6 +166,7 @@ describe('AuthService', () => {
           role: mockUser.role,
           condominiumId: mockUser.condominiumId,
           companyId: undefined,
+          isActive: true,
         },
       });
     });
@@ -182,6 +189,20 @@ describe('AuthService', () => {
       const dto = {
         email: 'test@example.com',
         password: 'wrong_password',
+      };
+
+      await expect(service.login(dto)).rejects.toThrow(UnauthorizedException);
+    });
+
+    it('should throw UnauthorizedException if user is inactive', async () => {
+      prisma.user.findUnique.mockResolvedValue({
+        ...mockUser,
+        isActive: false,
+      });
+
+      const dto = {
+        email: 'test@example.com',
+        password: 'password123',
       };
 
       await expect(service.login(dto)).rejects.toThrow(UnauthorizedException);

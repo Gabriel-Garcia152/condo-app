@@ -50,6 +50,7 @@ export class AuthService {
         role: user.role,
         condominiumId: user.condominiumId,
         companyId: user.companyId ?? undefined,
+        isActive: user.isActive,
       },
     };
   }
@@ -61,6 +62,10 @@ export class AuthService {
 
     if (!user) {
       throw new UnauthorizedException('Credenciais inválidas');
+    }
+
+    if (!user.isActive) {
+      throw new UnauthorizedException('Conta desativada');
     }
 
     const passwordMatch = await this.passwordService.compare(
@@ -83,6 +88,7 @@ export class AuthService {
         role: user.role,
         condominiumId: user.condominiumId,
         companyId: user.companyId ?? undefined,
+        isActive: user.isActive,
       },
     };
   }
@@ -92,12 +98,16 @@ export class AuthService {
     email: string;
     role: string;
     condominiumId: string;
+    companyId?: string | null;
+    isActive?: boolean;
   }): string {
     const payload = {
       sub: user.id,
       email: user.email,
       role: user.role,
       condominiumId: user.condominiumId,
+      companyId: user.companyId ?? null,
+      isActive: user.isActive ?? true,
     };
     return this.jwtService.sign(payload);
   }

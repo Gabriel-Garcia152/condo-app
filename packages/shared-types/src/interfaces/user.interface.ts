@@ -8,4 +8,5 @@ export interface IUser {
   condominiumId: string
   companyId?: string
   avatarUrl?: string | null
+  isActive?: boolean
 }

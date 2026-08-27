@@ -145,6 +145,7 @@ export class UsersService {
     condominiumId: string;
     companyId: string | null;
     avatarUrl: string | null;
+    isActive: boolean;
   }): UserResponseDto {
     return {
       id: user.id,
@@ -154,6 +155,7 @@ export class UsersService {
       condominiumId: user.condominiumId,
       companyId: user.companyId ?? undefined,
       avatarUrl: user.avatarUrl ?? undefined,
+      isActive: user.isActive,
     };
   }
 }
