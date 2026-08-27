@@ -3,13 +3,14 @@ import { PassportStrategy } from '@nestjs/passport';
 import { ExtractJwt, Strategy } from 'passport-jwt';
 import { ConfigService } from '@nestjs/config';
 import type { Request } from 'express';
+import { MembershipStatus } from '@condo-app/shared-types';
 import { PrismaService } from '../../prisma/prisma.service';
 
 export interface JwtPayload {
   sub: string;
   email: string;
   role: string;
-  condominiumId: string;
+  condominiumId: string | null;
   companyId?: string | null;
   isActive?: boolean;
 }
@@ -48,8 +49,27 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
       },
     });
 
-    if (!user || !user.isActive) {
+    if (!user) {
+      throw new UnauthorizedException('Sessão inválida');
+    }
+
+    if (!user.isActive) {
       throw new UnauthorizedException('Usuário inativo ou não encontrado');
+    }
+
+    if (user.condominiumId) {
+      const membership = await this.prisma.condominiumMembership.findUnique({
+        where: {
+          userId_condominiumId: {
+            userId: user.id,
+            condominiumId: user.condominiumId,
+          },
+        },
+      });
+
+      if (!membership || membership.status !== MembershipStatus.APPROVED) {
+        throw new UnauthorizedException('Acesso ao condomínio revogado');
+      }
     }
 
     return {

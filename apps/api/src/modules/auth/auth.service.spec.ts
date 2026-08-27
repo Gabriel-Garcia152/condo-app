@@ -11,6 +11,11 @@ const mockPrismaService = {
     create: jest.fn(),
     findUnique: jest.fn(),
   },
+  condominiumMembership: {
+    create: jest.fn(),
+    findUnique: jest.fn(),
+  },
+  $transaction: jest.fn(),
 };
 
 const mockJwtService = {
@@ -62,10 +67,17 @@ describe('AuthService', () => {
   });
 
   describe('register', () => {
-    it('should register a new user and return a token', async () => {
+    it('should register a new user, create a PENDING membership and return a token', async () => {
       prisma.user.findUnique.mockResolvedValue(null);
       passwordService.hash.mockResolvedValue('hashed_password');
+      prisma.$transaction.mockImplementation(
+        (cb: (tx: typeof mockPrismaService) => unknown) =>
+          cb(mockPrismaService),
+      );
       prisma.user.create.mockResolvedValue(mockUser);
+      prisma.condominiumMembership.create.mockResolvedValue({
+        id: 'membership1',
+      });
 
       const dto = {
         name: 'Test User',
@@ -91,6 +103,13 @@ describe('AuthService', () => {
           companyId: null,
         },
       });
+      expect(prisma.condominiumMembership.create).toHaveBeenCalledWith({
+        data: {
+          userId: mockUser.id,
+          condominiumId: dto.condominiumId,
+          status: 'PENDING',
+        },
+      });
       expect(jwt.sign).toHaveBeenCalledWith({
         sub: mockUser.id,
         email: mockUser.email,
@@ -108,10 +127,47 @@ describe('AuthService', () => {
           email: mockUser.email,
           role: mockUser.role,
           condominiumId: mockUser.condominiumId,
+          membershipStatus: 'PENDING',
           companyId: undefined,
           isActive: true,
         },
       });
+    });
+
+    it('should register a user without condominium when none is provided', async () => {
+      prisma.user.findUnique.mockResolvedValue(null);
+      passwordService.hash.mockResolvedValue('hashed_password');
+      prisma.$transaction.mockImplementation(
+        (cb: (tx: typeof mockPrismaService) => unknown) =>
+          cb(mockPrismaService),
+      );
+      prisma.user.create.mockResolvedValue({
+        ...mockUser,
+        condominiumId: null,
+      });
+
+      const dto = {
+        name: 'Test User',
+        email: 'test@example.com',
+        password: 'password123',
+        role: UserRole.RESIDENT,
+      };
+
+      const result = await service.register(dto);
+
+      expect(prisma.condominiumMembership.create).not.toHaveBeenCalled();
+      expect(prisma.user.create).toHaveBeenCalledWith({
+        data: {
+          name: dto.name,
+          email: dto.email,
+          passwordHash: 'hashed_password',
+          role: dto.role,
+          condominiumId: null,
+          companyId: null,
+        },
+      });
+      expect(result.user.condominiumId).toBeNull();
+      expect(result.user.membershipStatus).toBeUndefined();
     });
 
     it('should throw ConflictException if email is already registered', async () => {
@@ -130,9 +186,12 @@ describe('AuthService', () => {
   });
 
   describe('login', () => {
-    it('should authenticate user and return a token', async () => {
+    it('should authenticate user, load membership and return a token', async () => {
       prisma.user.findUnique.mockResolvedValue(mockUser);
       passwordService.compare.mockResolvedValue(true);
+      prisma.condominiumMembership.findUnique.mockResolvedValue({
+        status: 'APPROVED',
+      });
 
       const dto = {
         email: 'test@example.com',
@@ -148,6 +207,14 @@ describe('AuthService', () => {
         dto.password,
         mockUser.passwordHash,
       );
+      expect(prisma.condominiumMembership.findUnique).toHaveBeenCalledWith({
+        where: {
+          userId_condominiumId: {
+            userId: mockUser.id,
+            condominiumId: mockUser.condominiumId,
+          },
+        },
+      });
       expect(jwt.sign).toHaveBeenCalledWith({
         sub: mockUser.id,
         email: mockUser.email,
@@ -165,6 +232,7 @@ describe('AuthService', () => {
           email: mockUser.email,
           role: mockUser.role,
           condominiumId: mockUser.condominiumId,
+          membershipStatus: 'APPROVED',
           companyId: undefined,
           isActive: true,
         },

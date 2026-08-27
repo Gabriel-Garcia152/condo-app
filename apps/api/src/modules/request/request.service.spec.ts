@@ -147,6 +147,23 @@ describe('RequestService', () => {
       );
     });
 
+    it('should throw ForbiddenException if RESIDENT has no approved condominium', async () => {
+      const dto = {
+        title: 'Vazamento',
+        description: 'Teste',
+        area: 'HYDRAULIC' as const,
+        condominiumId: 'condo1',
+      };
+
+      await expect(
+        service.create(dto, {
+          id: 'user1',
+          role: UserRole.RESIDENT,
+          condominiumId: null,
+        }),
+      ).rejects.toThrow(ForbiddenException);
+    });
+
     it('should throw ForbiddenException if SYNDIC tries to create for another condominium', async () => {
       const dto = {
         title: 'Vazamento',

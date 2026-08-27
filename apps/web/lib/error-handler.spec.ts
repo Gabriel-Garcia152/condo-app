@@ -2,6 +2,8 @@ import {
   getCreateRequestErrorMessage,
   getRegisterErrorMessage,
   getUpdateRequestErrorMessage,
+  getJoinCondominiumErrorMessage,
+  getUpdateAccessErrorMessage,
 } from "./error-handler";
 
 describe("getCreateRequestErrorMessage", () => {
@@ -82,5 +84,51 @@ describe("getUpdateRequestErrorMessage", () => {
       response: { status: 422, data: { message: "Unprocessable entity" } },
     };
     expect(getUpdateRequestErrorMessage(err)).toBe("Unprocessable entity");
+  });
+});
+
+describe("getJoinCondominiumErrorMessage", () => {
+  it("retorna mensagem de permissão para 403", () => {
+    const err = { response: { status: 403, data: {} } };
+    expect(getJoinCondominiumErrorMessage(err)).toBe(
+      "Você já pertence a um condomínio ou não pode solicitar entrada.",
+    );
+  });
+
+  it("retorna mensagem de condomínio não encontrado para 404", () => {
+    const err = { response: { status: 404, data: {} } };
+    expect(getJoinCondominiumErrorMessage(err)).toBe(
+      "Condomínio não encontrado. Tente novamente.",
+    );
+  });
+
+  it("retorna mensagem de limite de tentativas para 429", () => {
+    const err = { response: { status: 429, data: {} } };
+    expect(getJoinCondominiumErrorMessage(err)).toBe(
+      "Muitas tentativas. Aguarde alguns segundos e tente novamente.",
+    );
+  });
+});
+
+describe("getUpdateAccessErrorMessage", () => {
+  it("retorna mensagem de permissão para 403", () => {
+    const err = { response: { status: 403, data: {} } };
+    expect(getUpdateAccessErrorMessage(err)).toBe(
+      "Você não tem permissão para gerenciar este morador.",
+    );
+  });
+
+  it("retorna mensagem de morador não encontrado para 404", () => {
+    const err = { response: { status: 404, data: {} } };
+    expect(getUpdateAccessErrorMessage(err)).toBe(
+      "Morador ou vínculo com o condomínio não encontrado.",
+    );
+  });
+
+  it("retorna mensagem padrão para 400 sem detalhes", () => {
+    const err = { response: { status: 400, data: {} } };
+    expect(getUpdateAccessErrorMessage(err)).toBe(
+      "Dados inválidos. Verifique as informações e tente novamente.",
+    );
   });
 });

@@ -1,4 +1,4 @@
-import { getMe, updateMe } from "./users";
+import { getMe, updateMe, listMembers, updateUserAccess } from "./users";
 import { api } from "@/lib/axios";
 
 jest.mock("@/lib/axios", () => ({
@@ -42,5 +42,80 @@ describe("updateMe", () => {
       name: "Novo Nome",
     });
     expect(result.name).toBe("Novo Nome");
+  });
+});
+
+describe("listMembers", () => {
+  beforeEach(() => jest.clearAllMocks());
+
+  it("lista membros sem filtro de status", async () => {
+    const mockMembers = [
+      {
+        id: "member-1",
+        name: "Ana",
+        email: "ana@condo.app",
+        role: "RESIDENT",
+        status: "PENDING",
+        createdAt: "2026-08-01T00:00:00.000Z",
+        approvedAt: null,
+      },
+    ];
+    mockedApi.get.mockResolvedValueOnce({ data: mockMembers });
+
+    const result = await listMembers("condo-1");
+
+    expect(mockedApi.get).toHaveBeenCalledWith("/condominium/condo-1/members", {
+      params: {},
+    });
+    expect(result).toEqual(mockMembers);
+  });
+
+  it("lista membros filtrando por status", async () => {
+    mockedApi.get.mockResolvedValueOnce({ data: [] });
+
+    const result = await listMembers("condo-1", "PENDING");
+
+    expect(mockedApi.get).toHaveBeenCalledWith("/condominium/condo-1/members", {
+      params: { status: "PENDING" },
+    });
+    expect(result).toEqual([]);
+  });
+});
+
+describe("updateUserAccess", () => {
+  beforeEach(() => jest.clearAllMocks());
+
+  it("aprova um candidato", async () => {
+    mockedApi.patch.mockResolvedValueOnce({
+      data: { ...mockUser, id: "member-1" },
+    });
+
+    const result = await updateUserAccess("member-1", {
+      status: "APPROVED",
+      condominiumId: "condo-1",
+    });
+
+    expect(mockedApi.patch).toHaveBeenCalledWith("/users/member-1/access", {
+      status: "APPROVED",
+      condominiumId: "condo-1",
+    });
+    expect(result.id).toBe("member-1");
+  });
+
+  it("revoga o acesso de um morador", async () => {
+    mockedApi.patch.mockResolvedValueOnce({
+      data: { ...mockUser, id: "member-1" },
+    });
+
+    const result = await updateUserAccess("member-1", {
+      status: "REJECTED",
+      condominiumId: "condo-1",
+    });
+
+    expect(mockedApi.patch).toHaveBeenCalledWith("/users/member-1/access", {
+      status: "REJECTED",
+      condominiumId: "condo-1",
+    });
+    expect(result.id).toBe("member-1");
   });
 });

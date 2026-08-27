@@ -3,7 +3,11 @@ import { UsersService } from './users.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { PasswordService } from '../password/password.service';
 import { StorageServiceFacade } from '../storage/storage.service';
-import { ConflictException, NotFoundException } from '@nestjs/common';
+import {
+  ConflictException,
+  NotFoundException,
+  ForbiddenException,
+} from '@nestjs/common';
 import { UserRole } from '@condo-app/shared-types';
 
 const mockPrismaService = {
@@ -14,6 +18,12 @@ const mockPrismaService = {
     update: jest.fn(),
     delete: jest.fn(),
   },
+  condominiumMembership: {
+    create: jest.fn(),
+    update: jest.fn(),
+    findUnique: jest.fn(),
+  },
+  $transaction: jest.fn(),
 };
 
 const mockPasswordService = {
@@ -67,10 +77,17 @@ describe('UsersService', () => {
   });
 
   describe('create', () => {
-    it('should successfully create a user', async () => {
+    it('should successfully create a user with an APPROVED membership', async () => {
       prisma.user.findUnique.mockResolvedValue(null);
       passwordService.hash.mockResolvedValue('hashed_password');
+      prisma.$transaction.mockImplementation(
+        (cb: (tx: typeof mockPrismaService) => unknown) =>
+          cb(mockPrismaService),
+      );
       prisma.user.create.mockResolvedValue(mockUser);
+      prisma.condominiumMembership.create.mockResolvedValue({
+        id: 'membership1',
+      });
 
       const dto = {
         name: 'Test User',
@@ -96,6 +113,13 @@ describe('UsersService', () => {
           companyId: null,
         },
       });
+      expect(prisma.condominiumMembership.create).toHaveBeenCalledWith({
+        data: {
+          userId: mockUser.id,
+          condominiumId: dto.condominiumId,
+          status: 'APPROVED',
+        },
+      });
       expect(result).toEqual({
         id: mockUser.id,
         name: mockUser.name,
@@ -104,6 +128,40 @@ describe('UsersService', () => {
         condominiumId: mockUser.condominiumId,
         companyId: undefined,
         avatarUrl: undefined,
+      });
+    });
+
+    it('should create a user without condominium when none is provided', async () => {
+      prisma.user.findUnique.mockResolvedValue(null);
+      passwordService.hash.mockResolvedValue('hashed_password');
+      prisma.$transaction.mockImplementation(
+        (cb: (tx: typeof mockPrismaService) => unknown) =>
+          cb(mockPrismaService),
+      );
+      prisma.user.create.mockResolvedValue({
+        ...mockUser,
+        condominiumId: null,
+      });
+
+      const dto = {
+        name: 'Test User',
+        email: 'test@example.com',
+        password: 'password123',
+        role: UserRole.RESIDENT,
+      };
+
+      await service.create(dto);
+
+      expect(prisma.condominiumMembership.create).not.toHaveBeenCalled();
+      expect(prisma.user.create).toHaveBeenCalledWith({
+        data: {
+          name: dto.name,
+          email: dto.email,
+          passwordHash: 'hashed_password',
+          role: dto.role,
+          condominiumId: null,
+          companyId: null,
+        },
       });
     });
 
@@ -159,6 +217,7 @@ describe('UsersService', () => {
 
       expect(prisma.user.findUnique).toHaveBeenCalledWith({
         where: { id: '1' },
+        include: { memberships: { orderBy: { createdAt: 'desc' } } },
       });
       expect(result.id).toEqual(mockUser.id);
     });
@@ -202,6 +261,98 @@ describe('UsersService', () => {
         where: { id: '1' },
         data: { passwordHash: 'new_hashed_password' },
       });
+    });
+  });
+
+  describe('updateAccess', () => {
+    const actor = {
+      id: 'syndic1',
+      role: UserRole.SYNDIC,
+      condominiumId: 'condo1',
+    };
+
+    it('should approve a pending member and link the condominium', async () => {
+      prisma.user.findUnique
+        .mockResolvedValueOnce({ ...mockUser, condominiumId: null })
+        .mockResolvedValueOnce({ ...mockUser, condominiumId: 'condo1' });
+      prisma.condominiumMembership.findUnique.mockResolvedValue({
+        id: 'membership1',
+        status: 'PENDING',
+      });
+      prisma.$transaction.mockResolvedValue([]);
+
+      const result = await service.updateAccess(
+        '1',
+        { status: 'APPROVED' },
+        actor,
+      );
+
+      expect(prisma.condominiumMembership.findUnique).toHaveBeenCalledWith({
+        where: {
+          userId_condominiumId: { userId: '1', condominiumId: 'condo1' },
+        },
+      });
+      expect(prisma.$transaction).toHaveBeenCalled();
+      expect(result.condominiumId).toEqual('condo1');
+    });
+
+    it('should reject a pending member', async () => {
+      prisma.user.findUnique.mockResolvedValue({
+        ...mockUser,
+        condominiumId: null,
+      });
+      prisma.condominiumMembership.findUnique.mockResolvedValue({
+        id: 'membership1',
+        status: 'PENDING',
+      });
+      prisma.$transaction.mockResolvedValue([]);
+
+      await service.updateAccess('1', { status: 'REJECTED' }, actor);
+
+      const updateMock = prisma.condominiumMembership.update;
+      expect(updateMock).toHaveBeenCalledWith(
+        expect.objectContaining({ where: { id: 'membership1' } }),
+      );
+      const updateCalls = updateMock.mock.calls as unknown as Array<
+        Array<{ data: { status: string; approvedById: string } }>
+      >;
+      expect(updateCalls[0][0].data.status).toEqual('REJECTED');
+      expect(updateCalls[0][0].data.approvedById).toEqual('syndic1');
+    });
+
+    it('should throw NotFoundException when membership does not exist', async () => {
+      prisma.user.findUnique.mockResolvedValue({
+        ...mockUser,
+        condominiumId: null,
+      });
+      prisma.condominiumMembership.findUnique.mockResolvedValue(null);
+
+      await expect(
+        service.updateAccess('1', { status: 'APPROVED' }, actor),
+      ).rejects.toThrow(NotFoundException);
+    });
+
+    it('should throw NotFoundException when user does not exist', async () => {
+      prisma.user.findUnique.mockResolvedValue(null);
+
+      await expect(
+        service.updateAccess('99', { status: 'APPROVED' }, actor),
+      ).rejects.toThrow(NotFoundException);
+    });
+
+    it('should throw ForbiddenException for a SYNDIC without a condominium', async () => {
+      prisma.user.findUnique.mockResolvedValue({
+        ...mockUser,
+        condominiumId: null,
+      });
+
+      await expect(
+        service.updateAccess(
+          '1',
+          { status: 'APPROVED' },
+          { id: 'syndic1', role: UserRole.SYNDIC, condominiumId: null },
+        ),
+      ).rejects.toThrow(ForbiddenException);
     });
   });
 

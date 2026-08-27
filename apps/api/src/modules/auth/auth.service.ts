@@ -4,6 +4,7 @@ import {
   UnauthorizedException,
 } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
+import { MembershipStatus } from '@condo-app/shared-types';
 import { PrismaService } from '../prisma/prisma.service';
 import { PasswordService } from '../password/password.service';
 import { CreateUserDto } from '../users/dto/create-user.dto';
@@ -28,15 +29,29 @@ export class AuthService {
 
     const passwordHash = await this.passwordService.hash(dto.password);
 
-    const user = await this.prisma.user.create({
-      data: {
-        name: dto.name,
-        email: dto.email,
-        passwordHash,
-        role: dto.role,
-        condominiumId: dto.condominiumId,
-        companyId: dto.companyId ?? null,
-      },
+    const user = await this.prisma.$transaction(async (tx) => {
+      const created = await tx.user.create({
+        data: {
+          name: dto.name,
+          email: dto.email,
+          passwordHash,
+          role: dto.role,
+          condominiumId: dto.condominiumId ?? null,
+          companyId: dto.companyId ?? null,
+        },
+      });
+
+      if (dto.condominiumId) {
+        await tx.condominiumMembership.create({
+          data: {
+            userId: created.id,
+            condominiumId: dto.condominiumId,
+            status: MembershipStatus.PENDING,
+          },
+        });
+      }
+
+      return created;
     });
 
     const token = this.generateToken(user);
@@ -49,6 +64,9 @@ export class AuthService {
         email: user.email,
         role: user.role,
         condominiumId: user.condominiumId,
+        membershipStatus: dto.condominiumId
+          ? MembershipStatus.PENDING
+          : undefined,
         companyId: user.companyId ?? undefined,
         isActive: user.isActive,
       },
@@ -77,6 +95,17 @@ export class AuthService {
       throw new UnauthorizedException('Credenciais inválidas');
     }
 
+    const membership = user.condominiumId
+      ? await this.prisma.condominiumMembership.findUnique({
+          where: {
+            userId_condominiumId: {
+              userId: user.id,
+              condominiumId: user.condominiumId,
+            },
+          },
+        })
+      : null;
+
     const token = this.generateToken(user);
 
     return {
@@ -87,6 +116,7 @@ export class AuthService {
         email: user.email,
         role: user.role,
         condominiumId: user.condominiumId,
+        membershipStatus: membership?.status,
         companyId: user.companyId ?? undefined,
         isActive: user.isActive,
       },
@@ -97,7 +127,7 @@ export class AuthService {
     id: string;
     email: string;
     role: string;
-    condominiumId: string;
+    condominiumId: string | null;
     companyId?: string | null;
     isActive?: boolean;
   }): string {
