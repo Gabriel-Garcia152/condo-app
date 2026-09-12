@@ -5,6 +5,10 @@ import {
   ForbiddenException,
 } from '@nestjs/common';
 import { UserRole, MembershipStatus } from '@condo-app/shared-types';
+import {
+  assertApprovedMembership,
+  type AccessUser,
+} from '../../common/access/request-access.policy';
 import { PrismaService } from '../prisma/prisma.service';
 import { CreateCondominiumDto } from './dto/create-condominium.dto';
 import { UpdateCondominiumDto } from './dto/update-condominium.dto';
@@ -115,10 +119,14 @@ export class CondominiumService {
       throw new ForbiddenException('Acesso negado');
     }
 
-    if (user.role === UserRole.SYNDIC && user.condominiumId !== condominiumId) {
-      throw new ForbiddenException(
-        'Você só pode gerenciar membros do seu condomínio',
-      );
+    if (user.role === UserRole.SYNDIC) {
+      assertApprovedMembership(user);
+
+      if (user.condominiumId !== condominiumId) {
+        throw new ForbiddenException(
+          'Você só pode gerenciar membros do seu condomínio',
+        );
+      }
     }
 
     const members = await this.prisma.condominiumMembership.findMany({
@@ -146,7 +154,16 @@ export class CondominiumService {
   async update(
     id: string,
     dto: UpdateCondominiumDto,
+    user: AccessUser,
   ): Promise<CondominiumResponseDto> {
+    if (user.role === UserRole.SYNDIC) {
+      assertApprovedMembership(user);
+
+      if (user.condominiumId !== id) {
+        throw new ForbiddenException('Você só pode editar o seu condomínio');
+      }
+    }
+
     await this.findOne(id);
     const condo = await this.prisma.condominium.update({
       where: { id },

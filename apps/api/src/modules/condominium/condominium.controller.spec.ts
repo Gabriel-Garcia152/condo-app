@@ -106,10 +106,16 @@ describe('CondominiumController', () => {
   });
 
   describe('update', () => {
-    it('should call CondominiumService.update and return the result', async () => {
+    it('should call CondominiumService.update with the user and return the result', async () => {
       const dto = { name: 'Novo Nome' };
-      const result = await controller.update('condo1', dto);
-      expect(service.update).toHaveBeenCalledWith('condo1', dto);
+      const user = {
+        id: 'admin1',
+        role: 'ADMIN',
+        condominiumId: null,
+        membershipStatus: undefined,
+      };
+      const result = await controller.update('condo1', dto, user as never);
+      expect(service.update).toHaveBeenCalledWith('condo1', dto, user);
       expect(result).toEqual(mockCondominiumResponse);
     });
   });

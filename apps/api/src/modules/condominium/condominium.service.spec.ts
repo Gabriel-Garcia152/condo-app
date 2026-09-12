@@ -6,7 +6,7 @@ import {
   NotFoundException,
   ForbiddenException,
 } from '@nestjs/common';
-import { UserRole } from '@condo-app/shared-types';
+import { UserRole, MembershipStatus } from '@condo-app/shared-types';
 
 const mockPrismaService = {
   condominium: {
@@ -192,6 +192,7 @@ describe('CondominiumService', () => {
       id: 'syndic1',
       role: UserRole.SYNDIC,
       condominiumId: 'condo1',
+      membershipStatus: MembershipStatus.APPROVED,
     };
 
     const membershipRow = {
@@ -243,6 +244,19 @@ describe('CondominiumService', () => {
       ).rejects.toThrow(ForbiddenException);
     });
 
+    it('should throw ForbiddenException for a SYNDIC with pending membership', async () => {
+      const pendingSyndic = {
+        id: 'syndic1',
+        role: UserRole.SYNDIC,
+        condominiumId: 'condo1',
+        membershipStatus: MembershipStatus.PENDING,
+      };
+
+      await expect(
+        service.findMembers('condo1', undefined, pendingSyndic),
+      ).rejects.toThrow(ForbiddenException);
+    });
+
     it('should throw ForbiddenException for residents', async () => {
       await expect(
         service.findMembers('condo1', undefined, {
@@ -276,6 +290,12 @@ describe('CondominiumService', () => {
   });
 
   describe('update', () => {
+    const admin = {
+      id: 'admin1',
+      role: UserRole.ADMIN,
+      condominiumId: null,
+    };
+
     it('should update a condominium', async () => {
       prisma.condominium.findUnique.mockResolvedValue(mockCondominium);
       prisma.condominium.update.mockResolvedValue({
@@ -283,9 +303,11 @@ describe('CondominiumService', () => {
         name: 'Nome Atualizado',
       });
 
-      const result = await service.update('condo1', {
-        name: 'Nome Atualizado',
-      });
+      const result = await service.update(
+        'condo1',
+        { name: 'Nome Atualizado' },
+        admin,
+      );
 
       expect(prisma.condominium.update).toHaveBeenCalledWith({
         where: { id: 'condo1' },
@@ -298,8 +320,61 @@ describe('CondominiumService', () => {
       prisma.condominium.findUnique.mockResolvedValue(null);
 
       await expect(
-        service.update('nonexistent', { name: 'Novo Nome' }),
+        service.update('nonexistent', { name: 'Novo Nome' }, admin),
       ).rejects.toThrow(NotFoundException);
+    });
+
+    it('should allow a SYNDIC to update its own condominium', async () => {
+      prisma.condominium.findUnique.mockResolvedValue(mockCondominium);
+      prisma.condominium.update.mockResolvedValue({
+        ...mockCondominium,
+        name: 'Nome Atualizado',
+      });
+
+      const syndic = {
+        id: 'syndic1',
+        role: UserRole.SYNDIC,
+        condominiumId: 'condo1',
+        membershipStatus: MembershipStatus.APPROVED,
+      };
+
+      const result = await service.update(
+        'condo1',
+        { name: 'Nome Atualizado' },
+        syndic,
+      );
+
+      expect(prisma.condominium.update).toHaveBeenCalledWith({
+        where: { id: 'condo1' },
+        data: { name: 'Nome Atualizado' },
+      });
+      expect(result.name).toEqual('Nome Atualizado');
+    });
+
+    it('should throw ForbiddenException when a SYNDIC updates another condominium', async () => {
+      const syndic = {
+        id: 'syndic1',
+        role: UserRole.SYNDIC,
+        condominiumId: 'condo1',
+        membershipStatus: MembershipStatus.APPROVED,
+      };
+
+      await expect(
+        service.update('condo2', { name: 'Invasão' }, syndic),
+      ).rejects.toThrow(ForbiddenException);
+    });
+
+    it('should throw ForbiddenException for a SYNDIC with pending membership', async () => {
+      const pendingSyndic = {
+        id: 'syndic1',
+        role: UserRole.SYNDIC,
+        condominiumId: 'condo1',
+        membershipStatus: MembershipStatus.PENDING,
+      };
+
+      await expect(
+        service.update('condo1', { name: 'Invasão' }, pendingSyndic),
+      ).rejects.toThrow(ForbiddenException);
     });
   });
 

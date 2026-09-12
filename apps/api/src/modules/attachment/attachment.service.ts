@@ -15,6 +15,7 @@ import { StorageServiceFacade } from '../storage/storage.service';
 import { CreateAttachmentDto } from './dto/create-attachment.dto';
 import { isAllowedImage } from '../../common/utils/file-type.util';
 import {
+  assertApprovedMembership,
   assertCanAccessRequest,
   type AccessUser,
 } from '../../common/access/request-access.policy';
@@ -29,8 +30,10 @@ export class AttachmentService {
   async create(
     dto: CreateAttachmentDto,
     file: Express.Multer.File,
-    user: { id: string; role: UserRole; condominiumId: string | null },
+    user: AccessUser,
   ): Promise<IAttachment> {
+    assertApprovedMembership(user);
+
     const request = await this.prisma.request.findUnique({
       where: { id: dto.requestId },
     });
@@ -100,10 +103,9 @@ export class AttachmentService {
     return attachments.map((a) => this.toResponse(a));
   }
 
-  async remove(
-    id: string,
-    user: { id: string; role: UserRole; condominiumId: string | null },
-  ): Promise<void> {
+  async remove(id: string, user: AccessUser): Promise<void> {
+    assertApprovedMembership(user);
+
     const attachment = await this.prisma.attachment.findUnique({
       where: { id },
       include: { request: true },
@@ -126,7 +128,7 @@ export class AttachmentService {
       condominiumId: string;
       status: RequestStatus;
     },
-    user: { id: string; role: UserRole; condominiumId: string | null },
+    user: AccessUser,
   ): void {
     if (user.role === UserRole.ADMIN) return;
 
