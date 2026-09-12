@@ -121,6 +121,20 @@ Frontend Next.js com formulários de login/cadastro, dashboard com avatar do usu
 | **WORKER** | APPROVED→IN_PROGRESS, IN_PROGRESS→VALIDATING |
 | **RESIDENT** | Abertura de solicitações (sem transições de status) |
 
+### Leitura de solicitações por perfil
+
+A política de acesso é centralizada em `apps/api/src/common/access/request-access.policy.ts`:
+
+- `ADMIN` — vê solicitações de todos os condomínios.
+- `SYNDIC` / `RESIDENT` — vêem apenas solicitações do **próprio condomínio** e exigem cadastro de membro **aprovado**.
+- `WORKER` — vê solicitações de todos os condomínios, **exceto** as de status `OPEN` (listagem, detalhe e anexos).
+- Membros com cadastro pendente/recusado podem se autenticar (para o próprio `/users/me`), mas recebem `403 Forbidden` em recursos que exigem aprovação.
+
+### Gestão de usuários por perfil
+
+- `GET /users` e `GET /users/:id` — `SYNDIC` enxerga apenas usuários do **próprio condomínio** (inclusive via membership); `ADMIN` enxerga todos.
+- `PATCH /users/:id/access` — `SYNDIC` só aprova/revoga membros do **próprio condomínio**, exige cadastro aprovado, e não pode alterar o próprio acesso nem o acesso de `ADMIN`s.
+
 ---
 
 ## Armazenamento de arquivos

@@ -127,6 +127,23 @@ stateDiagram-v2
 
 ---
 
+## Controle de acesso por perfil
+
+Política centralizada em `apps/api/src/common/access/request-access.policy.ts`.
+
+| Perfil | Pode ver solicitações de | Restrições |
+|---|---|---|
+| `ADMIN` | Todos os condomínios | Filtra por condomínio quando informado na listagem |
+| `SYNDIC` | Apenas o próprio condomínio | Exige membro **aprovado** |
+| `RESIDENT` | Apenas o próprio condomínio | Exige membro **aprovado** |
+| `WORKER` | Todos os condomínios | **Nunca** vê solicitações `OPEN` (nem na listagem, nem no detalhe/anexos) |
+
+- A política é aplicada em `RequestService` (listagem, detalhe, edição, transição e remoção) e em `AttachmentService` (criação, listagem e remoção).
+- Membros com cadastro `PENDING`/`REJECTED` podem autenticar (para consultar o próprio `/users/me`), mas recebem `403 Forbidden` ao acessar recursos que exigem aprovação.
+- `GET /users/me` e o fluxo de "entrada em aprovação" não são bloqueados por `JwtStrategy`; a validação de membership acontece na camada de recursos.
+
+---
+
 ## Legenda
 
 | Estado | Significado |
