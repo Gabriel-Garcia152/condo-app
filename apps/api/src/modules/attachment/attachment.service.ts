@@ -14,6 +14,10 @@ import { PrismaService } from '../prisma/prisma.service';
 import { StorageServiceFacade } from '../storage/storage.service';
 import { CreateAttachmentDto } from './dto/create-attachment.dto';
 import { isAllowedImage } from '../../common/utils/file-type.util';
+import {
+  assertCanAccessRequest,
+  type AccessUser,
+} from '../../common/access/request-access.policy';
 
 @Injectable()
 export class AttachmentService {
@@ -74,7 +78,20 @@ export class AttachmentService {
     return this.toResponse(attachment);
   }
 
-  async findByRequest(requestId: string): Promise<IAttachment[]> {
+  async findByRequest(
+    requestId: string,
+    user: AccessUser,
+  ): Promise<IAttachment[]> {
+    const request = await this.prisma.request.findUnique({
+      where: { id: requestId },
+    });
+
+    if (!request) {
+      throw new NotFoundException('Solicitação não encontrada');
+    }
+
+    assertCanAccessRequest(user, request);
+
     const attachments = await this.prisma.attachment.findMany({
       where: { requestId },
       orderBy: { uploadedAt: 'desc' },

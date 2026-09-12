@@ -69,8 +69,10 @@ export class AttachmentController {
   @ApiResponse({ status: 200, type: [AttachmentResponseDto] })
   findByRequest(
     @Param('requestId') requestId: string,
+    @CurrentUser()
+    user: { id: string; role: UserRole; condominiumId: string | null },
   ): Promise<AttachmentResponseDto[]> {
-    return this.attachmentService.findByRequest(requestId);
+    return this.attachmentService.findByRequest(requestId, user);
   }
 
   @Delete(':id')

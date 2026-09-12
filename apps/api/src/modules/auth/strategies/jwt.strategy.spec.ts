@@ -54,7 +54,7 @@ describe('JwtStrategy', () => {
     expect(buildStrategy()).toBeDefined();
   });
 
-  it('validates and returns user when user exists, is active, and membership is approved', async () => {
+  it('validates and returns user when user exists and is active', async () => {
     mockPrisma.user.findUnique.mockResolvedValue({
       id: 'user-1',
       email: 'test@example.com',
@@ -92,6 +92,7 @@ describe('JwtStrategy', () => {
           condominiumId: 'condo-1',
         },
       },
+      select: { status: true },
     });
     expect(result).toEqual({
       id: 'user-1',
@@ -100,6 +101,7 @@ describe('JwtStrategy', () => {
       condominiumId: 'condo-1',
       companyId: undefined,
       isActive: true,
+      membershipStatus: 'APPROVED',
     });
   });
 
@@ -157,7 +159,7 @@ describe('JwtStrategy', () => {
     ).rejects.toThrow(UnauthorizedException);
   });
 
-  it('throws UnauthorizedException when membership is not APPROVED', async () => {
+  it('does not block a user whose membership is not APPROVED', async () => {
     mockPrisma.user.findUnique.mockResolvedValue({
       id: 'user-1',
       email: 'test@example.com',
@@ -170,13 +172,13 @@ describe('JwtStrategy', () => {
       status: 'REJECTED',
     });
 
-    await expect(
-      buildStrategy().validate({
-        sub: 'user-1',
-        email: 'test@example.com',
-        role: 'RESIDENT',
-        condominiumId: 'condo-1',
-      }),
-    ).rejects.toThrow(UnauthorizedException);
+    const result = await buildStrategy().validate({
+      sub: 'user-1',
+      email: 'test@example.com',
+      role: 'RESIDENT',
+      condominiumId: 'condo-1',
+    });
+
+    expect(result.membershipStatus).toBe('REJECTED');
   });
 });

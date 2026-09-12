@@ -57,6 +57,7 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
       throw new UnauthorizedException('Usuário inativo ou não encontrado');
     }
 
+    let membershipStatus: MembershipStatus | undefined;
     if (user.condominiumId) {
       const membership = await this.prisma.condominiumMembership.findUnique({
         where: {
@@ -65,11 +66,9 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
             condominiumId: user.condominiumId,
           },
         },
+        select: { status: true },
       });
-
-      if (!membership || membership.status !== MembershipStatus.APPROVED) {
-        throw new UnauthorizedException('Acesso ao condomínio revogado');
-      }
+      membershipStatus = membership?.status;
     }
 
     return {
@@ -79,6 +78,7 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
       condominiumId: user.condominiumId,
       companyId: user.companyId ?? undefined,
       isActive: user.isActive,
+      membershipStatus,
     };
   }
 }
