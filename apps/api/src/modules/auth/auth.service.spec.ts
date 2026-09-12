@@ -98,7 +98,7 @@ describe('AuthService', () => {
           name: dto.name,
           email: dto.email,
           passwordHash: 'hashed_password',
-          role: dto.role,
+          role: UserRole.RESIDENT,
           condominiumId: dto.condominiumId,
           companyId: null,
         },
@@ -161,13 +161,46 @@ describe('AuthService', () => {
           name: dto.name,
           email: dto.email,
           passwordHash: 'hashed_password',
-          role: dto.role,
+          role: UserRole.RESIDENT,
           condominiumId: null,
           companyId: null,
         },
       });
       expect(result.user.condominiumId).toBeNull();
       expect(result.user.membershipStatus).toBeUndefined();
+    });
+
+    it('should always create the user as RESIDENT regardless of the requested role', async () => {
+      prisma.user.findUnique.mockResolvedValue(null);
+      passwordService.hash.mockResolvedValue('hashed_password');
+      prisma.$transaction.mockImplementation(
+        (cb: (tx: typeof mockPrismaService) => unknown) =>
+          cb(mockPrismaService),
+      );
+      prisma.user.create.mockResolvedValue(mockUser);
+
+      const dto = {
+        name: 'Escalation Attempt',
+        email: 'escalation@example.com',
+        password: 'password123',
+        role: UserRole.ADMIN,
+        condominiumId: 'condo1',
+        companyId: 'company-x',
+      };
+
+      const result = await service.register(dto);
+
+      expect(prisma.user.create).toHaveBeenCalledWith({
+        data: {
+          name: dto.name,
+          email: dto.email,
+          passwordHash: 'hashed_password',
+          role: UserRole.RESIDENT,
+          condominiumId: dto.condominiumId,
+          companyId: null,
+        },
+      });
+      expect(result.user.role).toEqual(UserRole.RESIDENT);
     });
 
     it('should throw ConflictException if email is already registered', async () => {
