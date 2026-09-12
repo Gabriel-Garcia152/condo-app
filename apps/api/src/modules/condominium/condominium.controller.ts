@@ -30,7 +30,7 @@ import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
 import { Roles } from '../auth/decorators/roles.decorator';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
-import { UserRole } from '@condo-app/shared-types';
+import { UserRole, MembershipStatus } from '@condo-app/shared-types';
 
 @ApiTags('condominium')
 @Controller('condominium')
@@ -116,8 +116,15 @@ export class CondominiumController {
   update(
     @Param('id') id: string,
     @Body() updateCondominiumDto: UpdateCondominiumDto,
+    @CurrentUser()
+    user: {
+      id: string;
+      role: UserRole;
+      condominiumId: string | null;
+      membershipStatus?: MembershipStatus;
+    },
   ): Promise<CondominiumResponseDto> {
-    return this.condominiumService.update(id, updateCondominiumDto);
+    return this.condominiumService.update(id, updateCondominiumDto, user);
   }
 
   @Delete(':id')

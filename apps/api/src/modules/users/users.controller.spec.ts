@@ -66,10 +66,15 @@ describe('UsersController', () => {
   });
 
   describe('findAll', () => {
-    it('should call UsersService.findAll and return the result', async () => {
+    it('should call UsersService.findAll with filter and current user', async () => {
       const filterDto = { role: UserRole.RESIDENT };
-      const result = await controller.findAll(filterDto);
-      expect(service.findAll).toHaveBeenCalledWith(filterDto);
+      const user = {
+        id: 'admin1',
+        role: UserRole.ADMIN,
+        condominiumId: null,
+      };
+      const result = await controller.findAll(filterDto, user);
+      expect(service.findAll).toHaveBeenCalledWith(filterDto, user);
       expect(result).toEqual([mockUserResponse]);
     });
   });
@@ -83,9 +88,14 @@ describe('UsersController', () => {
   });
 
   describe('findOne', () => {
-    it('should call UsersService.findOne and return the result', async () => {
-      const result = await controller.findOne('1');
-      expect(service.findOne).toHaveBeenCalledWith('1');
+    it('should call UsersService.findOne with id and current user', async () => {
+      const user = {
+        id: 'admin1',
+        role: UserRole.ADMIN,
+        condominiumId: null,
+      };
+      const result = await controller.findOne('1', user);
+      expect(service.findOne).toHaveBeenCalledWith('1', user);
       expect(result).toEqual(mockUserResponse);
     });
   });

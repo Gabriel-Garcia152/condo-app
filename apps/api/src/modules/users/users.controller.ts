@@ -55,8 +55,12 @@ export class UsersController {
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Lista usuários com filtros' })
   @ApiResponse({ status: 200, type: [UserResponseDto] })
-  findAll(@Query() filterDto: FilterUsersDto): Promise<UserResponseDto[]> {
-    return this.usersService.findAll(filterDto);
+  findAll(
+    @Query() filterDto: FilterUsersDto,
+    @CurrentUser()
+    user: { id: string; role: UserRole; condominiumId: string | null },
+  ): Promise<UserResponseDto[]> {
+    return this.usersService.findAll(filterDto, user);
   }
 
   @Get('me')
@@ -113,8 +117,12 @@ export class UsersController {
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Busca um usuário pelo ID' })
   @ApiResponse({ status: 200, type: UserResponseDto })
-  findOne(@Param('id') id: string): Promise<UserResponseDto> {
-    return this.usersService.findOne(id);
+  findOne(
+    @Param('id') id: string,
+    @CurrentUser()
+    user: { id: string; role: UserRole; condominiumId: string | null },
+  ): Promise<UserResponseDto> {
+    return this.usersService.findOne(id, user);
   }
 
   @Patch(':id/access')

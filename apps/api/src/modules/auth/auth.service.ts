@@ -4,7 +4,7 @@ import {
   UnauthorizedException,
 } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
-import { MembershipStatus } from '@condo-app/shared-types';
+import { MembershipStatus, UserRole } from '@condo-app/shared-types';
 import { PrismaService } from '../prisma/prisma.service';
 import { PasswordService } from '../password/password.service';
 import { CreateUserDto } from '../users/dto/create-user.dto';
@@ -35,9 +35,9 @@ export class AuthService {
           name: dto.name,
           email: dto.email,
           passwordHash,
-          role: dto.role,
+          role: UserRole.RESIDENT,
           condominiumId: dto.condominiumId ?? null,
-          companyId: dto.companyId ?? null,
+          companyId: null,
         },
       });
 

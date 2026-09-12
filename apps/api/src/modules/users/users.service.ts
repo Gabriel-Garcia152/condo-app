@@ -63,21 +63,32 @@ export class UsersService {
     return this.toResponse(user);
   }
 
-  async findAll(filterDto: FilterUsersDto): Promise<UserResponseDto[]> {
+  async findAll(
+    filterDto: FilterUsersDto,
+    actor?: { role: UserRole; condominiumId: string | null },
+  ): Promise<UserResponseDto[]> {
+    const where: Record<string, unknown> = {
+      ...(filterDto.role ? { role: filterDto.role } : {}),
+    };
+
+    if (actor?.role === UserRole.SYNDIC) {
+      where.condominiumId = actor.condominiumId;
+    } else if (filterDto.condominiumId) {
+      where.condominiumId = filterDto.condominiumId;
+    }
+
     const users = await this.prisma.user.findMany({
-      where: {
-        ...(filterDto.role ? { role: filterDto.role } : {}),
-        ...(filterDto.condominiumId
-          ? { condominiumId: filterDto.condominiumId }
-          : {}),
-      },
+      where,
       orderBy: { name: 'asc' },
     });
 
     return users.map((u) => this.toResponse(u));
   }
 
-  async findOne(id: string): Promise<UserResponseDto> {
+  async findOne(
+    id: string,
+    actor?: { role: UserRole; condominiumId: string | null },
+  ): Promise<UserResponseDto> {
     const user = await this.prisma.user.findUnique({
       where: { id },
       include: { memberships: { orderBy: { createdAt: 'desc' } } },
@@ -85,6 +96,18 @@ export class UsersService {
     if (!user) {
       throw new NotFoundException(`Usuário ${id} não encontrado`);
     }
+
+    if (actor?.role === UserRole.SYNDIC) {
+      const belongs =
+        user.condominiumId === actor.condominiumId ||
+        user.memberships?.some((m) => m.condominiumId === actor.condominiumId);
+      if (!belongs) {
+        throw new ForbiddenException(
+          'Você só pode acessar usuários do seu condomínio',
+        );
+      }
+    }
+
     return this.toResponse(user);
   }
 
@@ -120,6 +143,34 @@ export class UsersService {
         throw new ForbiddenException('Síndico sem condomínio vinculado');
       }
       condominiumId = actor.condominiumId;
+
+      if (target.id === actor.id) {
+        throw new ForbiddenException(
+          'Síndico não pode alterar o próprio acesso',
+        );
+      }
+
+      if (target.role === UserRole.ADMIN) {
+        throw new ForbiddenException(
+          'Síndico não pode alterar o acesso de administradores',
+        );
+      }
+
+      const actorMembership =
+        await this.prisma.condominiumMembership.findUnique({
+          where: {
+            userId_condominiumId: {
+              userId: actor.id,
+              condominiumId,
+            },
+          },
+          select: { status: true },
+        });
+      if (actorMembership?.status !== MembershipStatus.APPROVED) {
+        throw new ForbiddenException(
+          'Síndico precisa de cadastro aprovado no condomínio',
+        );
+      }
     }
     if (!condominiumId) {
       throw new BadRequestException('condominiumId é obrigatório');
@@ -177,7 +228,7 @@ export class UsersService {
       );
     }
 
-    return this.findOne(targetUserId);
+    return this.findOne(targetUserId, actor);
   }
 
   async updateMe(id: string, dto: UpdateMeDto): Promise<UserResponseDto> {
