@@ -108,13 +108,19 @@ npm install
 # 2. Build dos tipos compartilhados
 npm run -w packages/shared-types build
 
-# 3. Subir banco e MinIO, rodar migrations (ver apps/api)
+# 3. Subir Supabase + banco + MinIO, rodar migrations (ver apps/api)
+supabase start          # GoTrue + Postgres locais (54321/54322; email em http://localhost:54324)
+docker compose up -d minio api web
 
 # 4. Iniciar frontend
 npm run dev -w web
 ```
 
-O servidor estará disponível em `http://localhost:3001`.
+O servidor estará disponível em `http://localhost:3001`. O fluxo de auth depende da API e,
+portanto, de `supabase start` + `npm run -w @condo-app/api start:dev` (veja `apps/api/README.md`).
+
+> Emails de confirmação/recuperação em dev são capturados pelo Inbucket local
+> (`http://localhost:54324`); sem isso o registro fica com "verifique seu e-mail" sem e-mail recebido.
 
 ---
 

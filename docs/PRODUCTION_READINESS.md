@@ -4,11 +4,14 @@ Audit report for the Condo App — items identified, fixes applied, and remainin
 
 **Audit date:** 2026-07-27
 **Status:** 6 critical + 6 high + 7 medium + 5 low items fixed — **production-ready for MVP**
-**Last updated:** 2026-07-27
+**Last updated:** 2026-09-13 (Supabase Auth migration)
 
 ---
 
 ## Completed Fixes
+
+> Nota 2026-09-13: a autenticação foi migrada de JWT próprio (bcrypt + `@nestjs/jwt`) para
+> **Supabase Auth (GoTrue)**. Itens marcados com "⟳" foram revalidados/adaptados nessa migração.
 
 ### 1. Helmet Security Headers
 
@@ -27,16 +30,18 @@ Audit report for the Condo App — items identified, fixes applied, and remainin
 - `X-DNS-Prefetch-Control: off`
 - `Referrer-Policy: strict-origin-when-cross-origin`
 
-### 2. JWT_SECRET Mandatory
+### 2. JWT_SECRET Mandatory ⟳
 
 | | |
 |---|---|
 | **Severity** | CRITICAL |
-| **Files** | `apps/api/.env.example`, `apps/api/src/modules/auth/auth.module.ts` |
+| **Files** | `apps/api/.env.example`, `apps/api/src/modules/auth/supabase/jwt-verifier.service.ts` |
 
-- `auth.module.ts` uses `configService.getOrThrow<string>('JWT_SECRET')` — app crashes on startup if undefined
-- `.env.example` updated with generation command: `node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"`
-- Added `PORT`, `CORS_ORIGIN`, `SWAGGER_ENABLED` to example
+- **Antes:** `auth.module.ts` exigia `JWT_SECRET` local (efêmero, emitido pelo app).
+- **Depois (Supabase):** `SUPABASE_JWT_SECRET` é lido com `getOrThrow` em `JwtVerifierService`
+  como **fallback HS256** da validação por JWKS (`/auth/v1/.well-known/jwks.json`). O app não
+  sobe sem `SUPABASE_URL` + `SUPABASE_JWT_SECRET`.
+- `.env.example` documenta como obter as 4 vars do `supabase status -o env`.
 
 ### 3. Global Rate Limiting
 
@@ -93,48 +98,62 @@ Swagger UI only enabled when `SWAGGER_ENABLED=true`. Default is `false`. Added `
 | **File** | `docker-compose.yaml` |
 
 Services `api` and `web` added with:
-- `JWT_SECRET: ${JWT_SECRET:?Defina JWT_SECRET no .env}` — fails if unset
-- API depends on postgres + minio (healthchecks)
+- `SUPABASE_URL: ${SUPABASE_URL:?Defina SUPABASE_URL}` e demais `SUPABASE_*` — falha se ausentes (prod)
+- API depends on minio (healthcheck) e alcança o Supabase do host via `host.docker.internal:54322`
 - Web depends on api
 - Dedicated `uploads_data` volume
 - All secrets via environment variables (not hardcoded)
 - `minio-init` creates bucket `condo-app` automatically
 - PostgreSQL healthcheck via `pg_isready`
 
-### 7. JWT_EXPIRES_IN from env
+### 7. JWT_EXPIRES_IN from env ⟳
 
 | | |
 |---|---|
 | **Severity** | HIGH |
-| **File** | `apps/api/src/modules/auth/auth.module.ts` |
+| **File** | `apps/api/src/modules/auth/supabase/jwt-verifier.service.ts` |
 
-`JWT_EXPIRES_IN` read via `configService.getOrThrow('JWT_EXPIRES_IN')` instead of hardcoded `'7d'`. App crashes on startup if undefined — must be set in `.env`.
+- **Antes:** `JWT_EXPIRES_IN` via `configService.getOrThrow` no backend.
+- **Depois (Supabase):** expiração do token é controlada pelo GoTrue em `config.toml`
+  (`auth.jwt_expiry = 3600`). O backend valida o `exp` do JWT via JWKS/HS256; não há
+  `JWT_EXPIRES_IN` no código. Dois cookies de sessão: `auth-token` (1h) + `auth-refresh-token`
+  (30 dias).
 
-### 8. Cookie HttpOnly + SameSite for JWT
+### 8. Cookie HttpOnly + SameSite for JWT ⟳
 
 | | |
 |---|---|
 | **Severity** | HIGH |
 | **Files** | `apps/api/src/modules/auth/auth.controller.ts`, `apps/api/src/modules/auth/strategies/jwt.strategy.ts`, `apps/web/lib/axios.ts`, `apps/web/providers/auth-context.tsx` |
 
-**Backend:**
-- `auth.controller.ts` sets `auth-token` cookie on login/register: `res.cookie('auth-token', token, { httpOnly: true, secure: true, sameSite: 'none', path: '/' })`
-- `POST /auth/logout` endpoint clears cookie via `res.clearCookie('auth-token', ...)`
-- `jwt.strategy.ts` reads token from cookie first, falls back to `Authorization: Bearer` header (Swagger compatibility)
+**Backend (Supabase Auth):**
+- `auth.controller.ts` define **dois cookies** via `setAuthCookies`: `auth-token` (access token
+  Supabase, 1h) e `auth-refresh-token` (refresh token, 30d) — ambos `httpOnly`,
+  `secure`, `sameSite`, `path: '/'`
+- `POST /auth/logout` limpa os dois cookies via `clearAuthCookies`
+- `jwt.strategy.ts` lê `auth-token` do cookie primeiro, com fallback para `Authorization: Bearer`
+  (compatibilidade Swagger/API); valida o token via JWKS + fallback HS256 (`aud='authenticated'`,
+  `iss` do projeto, leeway de `exp`)
+- `POST /auth/refresh` rotação de refresh token — re-setando os dois cookies
 
 **Frontend:**
-- `lib/axios.ts` sends `withCredentials: true` — no longer injects `Authorization` header manually
-- `auth-context.tsx` calls `GET /users/me` on mount (cookie-based); no `localStorage` token storage
-- `services/auth.ts` calls `POST /auth/logout` to clear server-side cookie
+- `lib/axios.ts` envia `withCredentials: true`; interceptor de 401 tenta `POST /auth/refresh`
+  antes do logout, com **fila (promise lock)** para requests concorrentes
+- `auth-context.tsx` chama `GET /users/me` no mount (cookie); sem `localStorage` com tokens
+- `services/auth.ts` chama `POST /auth/logout` para limpar os cookies no servidor
 
-### 9. /uploads Auth
+### 9. /uploads Auth ⟳
 
 | | |
 |---|---|
 | **Severity** | HIGH |
 | **File** | `apps/api/src/main.ts` |
 
-JWT validation middleware runs **before** `express.static('/uploads')`. Verifies `auth-token` cookie or `Authorization` header. Returns 401 if missing/invalid. Authenticated users access files normally; unauthenticated requests are rejected.
+JWT validation middleware runs **before** `express.static('/uploads')`. Verifies `auth-token` cookie or `Authorization` header.
+
+**Depois (Supabase):** a validação agora é assinatura matemática do **access token do Supabase**
+via JWKS (`/auth/v1/.well-known/jwks.json`) com fallback HS256 (`SUPABASE_JWT_SECRET`), checando
+`aud`/`iss` — **sem round-trip ao banco** e sem consulta a `public.users`. Retorna 401 se ausente/inválido.
 
 ### 10. Global Exception Filter
 
@@ -168,25 +187,29 @@ JWT validation middleware runs **before** `express.static('/uploads')`. Verifies
 
 `history: true` removed from `findAll` and `create` queries — no longer loads all `StatusHistory` rows per request in list view. `findOne` and `updateStatus` keep the include for detail page.
 
-### 13. JWT Secret Validation
+### 13. JWT Secret Validation ⟳
 
 | | |
 |---|---|
 | **Severity** | MEDIUM |
 | **File** | `apps/api/src/main.ts` |
 
-`validateJwtSecret()` called in `bootstrap()` before `app.listen()`. Rejects secrets shorter than 32 characters or matching common defaults (`change_me`, `supersecret`, etc.). Logs `logger.fatal(...)` and calls `process.exit(1)` on failure.
+`validateJwtSecret()` → renomeada para validação Supabase: `SUPABASE_URL` exigindo HTTPS em
+produção (`normalizeUrl` em `supabase.providers.ts`) e `SUPABASE_JWT_SECRET` mínimo de 32 chars
+(fail-fast no boot). A validação do token em si passa por JWKS; o segredo é apenas o fallback HS256.
 
-### 14. Password Strength Validation
+### 14. Password Strength Validation ⟳
 
 | | |
 |---|---|
 | **Severity** | MEDIUM |
 | **File** | `apps/api/src/modules/users/dto/create-user.dto.ts` |
 
-`@MinLength(6)` replaced with `@Matches(/^(?=.*[a-z])(?=.*[A-Z])(?=.*\d).{8,}$/)` — requires minimum 8 characters with at least one uppercase letter, one lowercase letter, and one digit.
+`@Matches(/^(?=.*[a-z])(?=.*[A-Z])(?=.*\d).{8,}$/)` mantido nos DTOs (defesa em camada NestJS).
+A validação efetiva agora também é feita pelo **GoTrue** no `signup` (`minimum_password_length`
+em `config.toml`), já que o hash de senha vive apenas em `auth.users`.
 
-### 15. Generic Error Messages
+### 15. Generic Error Messages ⟳
 
 | | |
 |---|---|
@@ -194,10 +217,30 @@ JWT validation middleware runs **before** `express.static('/uploads')`. Verifies
 | **Files** | `apps/api/src/modules/auth/auth.service.ts`, `apps/api/src/modules/users/users.service.ts` |
 
 User enumeration removed:
-- Duplicate email: "E-mail já cadastrado" → "Dados inválidos ou já utilizados"
-- Invalid credentials: already consistent ("Credenciais inválidas")
+- Duplicate email no registro: "Dados inválidos ou já utilizados" (mapeia o erro "already registered" do GoTrue)
+- Invalid credentials: "Credenciais inválidas"
+- O GoTrue nunca é exposto cru nas respostas — os erros passam pelo mapeamento do `AuthService`.
 
-### 16. File Type Validation (Magic Bytes)
+### 16. Supabase Auth — Identity Provider (novo, 2026-09-13)
+
+| | |
+|---|---|
+| **Severity** | CRITICAL |
+| **Files** | `apps/api/src/modules/auth/supabase/*`, `apps/api/src/modules/auth/`, `apps/web/services/auth.ts`, `apps/web/src/app/auth/*` |
+
+Registro, login, refresh, verificação de e-mail, reenvio e reset/recovery delegados ao **GoTrue**:
+- **Dois clients**: anon (register/login/refresh/verify/resend) e service role (ops admin: seed,
+  `auth.admin.updateUserById`, `createUser`)
+- **Confirm email ligado** (`enable_confirmations`): `signUp` não abre sessão; resposta tem estado
+  "verifique seu e-mail"; rotas `/auth/callback`, `/forgot-password`, `/reset-password`
+- **Triggers** (`public.handle_new_user`/`handle_auth_user_update`) sincronizam
+  `auth.users → public.users` (cria `User` + `CondominiumMembership(PENDING)` atômicos;
+  reflete `email_confirmed_at → emailVerified`)
+- **Sincronização pós-signup**: `User` é criado pelo trigger com papel default; roles
+  SYNDIC/ADMIN/WORKER, `companyId` e memberships APPROVED via seed/`updateAccess`
+- Reenvio de confirmação: `POST /auth/resend-confirmation` (com rate limit do GoTrue)
+
+### 17. File Type Validation (Magic Bytes)
 
 | | |
 |---|---|
@@ -206,7 +249,7 @@ User enumeration removed:
 
 Shared utility `isAllowedImage(buffer)` validates actual file content via magic bytes, not just MIME type. Supported formats: JPEG, PNG, GIF, WebP, BMP, TIFF, HEIC/HEIF. Used in `attachment.service.create()` and `users.service.updateAvatar()`. Old inline `isValidImageBuffer` removed.
 
-### 17. Status Transition Rate Limit
+### 18. Status Transition Rate Limit
 
 | | |
 |---|---|
@@ -215,7 +258,7 @@ Shared utility `isAllowedImage(buffer)` validates actual file content via magic 
 
 `@Throttle({ default: { limit: 5, ttl: 60000 } })` on `PATCH /requests/:id/status` — max 5 status changes per minute per IP, beyond global throttle.
 
-### 18. Optimistic Locking
+### 19. Optimistic Locking
 
 | | |
 |---|---|
@@ -224,7 +267,7 @@ Shared utility `isAllowedImage(buffer)` validates actual file content via magic 
 
 `updateStatus` uses `updateMany` with `where: { id, updatedAt: previousUpdatedAt }`. If `count === 0`, throws `ConflictException('Concorrent: status foi modificado por outro usuário. Recarregue a página.')`. Uses `$transaction` for atomicity: `[updateMany, statusHistory.create, findUnique]`.
 
-### 19. Structured Audit Log
+### 20. Structured Audit Log
 
 | | |
 |---|---|
@@ -235,7 +278,7 @@ Shared utility `isAllowedImage(buffer)` validates actual file content via magic 
 - `REQUEST_CREATED` — `{ requestId, userId, condominiumId, timestamp }`
 - `STATUS_CHANGE` — `{ requestId, userId, userRole, condominiumId, from, to, timestamp }`
 
-### 20. Healthcheck Endpoint
+### 21. Healthcheck Endpoint
 
 | | |
 |---|---|
@@ -248,7 +291,7 @@ Shared utility `isAllowedImage(buffer)` validates actual file content via magic 
 
 Swagger docs with `@ApiResponse` for 200 and 503. Auto-registered as container healthcheck in `docker-compose.yaml`.
 
-### 21. Graceful Shutdown
+### 22. Graceful Shutdown
 
 | | |
 |---|---|
@@ -257,7 +300,7 @@ Swagger docs with `@ApiResponse` for 200 and 503. Auto-registered as container h
 
 `app.enableShutdownHooks()` — NestJS captures SIGTERM/SIGINT, executes `app.close()` (disconnects Prisma, flushes logs). Essential for Docker containers where PID 1 receives shutdown signals.
 
-### 22. Structured Logging
+### 23. Structured Logging
 
 | | |
 |---|---|
@@ -270,7 +313,7 @@ Log levels configured via `NODE_ENV`:
 
 NestJS uses JSON format in production by default.
 
-### 23. CORS Whitelist
+### 24. CORS Whitelist
 
 | | |
 |---|---|
@@ -283,7 +326,7 @@ CORS_ORIGIN="http://localhost:3001,https://app.condo.com"
 ```
 Single origin continues to work (passed as string instead of array).
 
-### 24. Stale Request Cleanup
+### 25. Stale Request Cleanup
 
 | | |
 |---|---|
@@ -303,8 +346,10 @@ Single origin continues to work (passed as string instead of array).
 
 | # | Item | Description |
 |---|------|-------------|
-| L6 | **Email verification** | No email confirmation on register — any email can be used. |
 | L7 | **2FA** | No two-factor authentication for sensitive operations. |
+
+> ~~L6 Email verification~~ — **resolvido em 2026-09-13**: confirm email ligado no GoTrue
+> (`enable_confirmations`), com verificação por link/OTP nas rotas `/auth/callback`.
 
 ---
 
@@ -322,16 +367,26 @@ Global `APP_GUARD` applies to all routes (short: 3 req/s, long: 20 req/min).
 Status transitions: per-handler limit of 5 req/min on `PATCH /requests/:id/status`.
 Auth endpoints: per-handler overrides (5 req/60s, block 300s).
 
-### Auth Flow (Cookie-based)
+### Auth Flow (Supabase / GoTrue)
 
-1. `POST /auth/login` or `POST /auth/register` → sets `auth-token` HttpOnly cookie
-2. Frontend uses `withCredentials: true` on all Axios requests
-3. `JwtStrategy` reads from cookie, falls back to `Authorization` header
-4. `POST /auth/logout` → clears cookie
+1. `POST /auth/register` → `auth.signUp` (client anon) → cria usuário em `auth.users`; trigger
+   `on_auth_user_created` insere `public.users` + `CondominiumMembership(PENDING)`;
+   GoTrue envia e-mail de confirmação → estado "verifique seu e-mail" na UI
+2. Confirmação: link no e-mail → `/auth/callback` (troca token/OTP) → `emailVerified` sincronizado
+   pelo trigger `on_auth_user_updated`
+3. `POST /auth/login` → `signInWithPassword` → cookies `auth-token` (1h) + `auth-refresh-token` (30d)
+4. `POST /auth/refresh` → rotaciona refresh token e re-seta os dois cookies
+5. `JwtStrategy` valida o access token por **JWKS com fallback HS256**; carrega usuário do Prisma
+   por `sub`; checa `isActive` + membership
+6. `POST /auth/logout` → limpa os dois cookies
+7. Senha: "Esqueceu a senha?" no login → `/forgot-password` → e-mail com link →
+   `/reset-password` (valida OTP `recovery` antes de `auth.admin.updateUserById({ password })`)
 
 ### Upload Security
 
-JWT validation middleware runs before `express.static`. Cookie or Bearer token required for `/uploads/*` paths.
+JWT validation middleware runs before `express.static`. Cookie or Bearer token required for
+`/uploads/*` paths. Valida a assinatura do access token do Supabase via JWKS (fallback HS256)
+sem round-trip ao banco.
 
 ### Optimistic Locking
 
@@ -345,22 +400,30 @@ Status transitions compare `updatedAt` timestamp atomically via `updateMany`. On
 
 ### Database
 
-- **Production:** Supabase PostgreSQL (managed, port 5432 direct / port 6543 pooler)
-- **Development:** Local PostgreSQL via Docker Compose
-- Prisma schema and migrations are identical in both environments
-- See `docs/adr/0001-supabase-database-storage-strategy.md` for the decision record
+- **Produção:** Supabase PostgreSQL (managed). **Desenvolvimento:** Supabase stack local
+  (`supabase start`), porta 54322. Prisma migrações idênticas nos dois ambientes.
+- **Auth:** `auth.users` (GoTrue) é a fonte de identidade; `public.users` é sincronizado por
+  triggers (`handle_new_user`/`handle_auth_user_update`) versionados como migração Prisma (SQL cru).
+- `User.passwordHash` **não existe** — hash de senha só em `auth.users`.
+- Veja `docs/SUPABASE_AUTH_MIGRATION_PLAN.md` (Anexo A — SQL dos triggers) e
+  `docs/adr/0003-supabase-auth-migration.md`.
 
 ### Docker
 
 ```bash
-# Dev (infrastructure only — local PostgreSQL + MinIO)
-docker compose up -d postgres minio minio-init
+# Dev (infra + app) — Supabase separado
+supabase start                     # GoTrue + Postgres locais (54321/54322, email no 54324)
+docker compose up -d minio api web
 
-# Production (Supabase PostgreSQL + MinIO)
+# Produção (Supabase cloud + MinIO)
 docker compose -f docker-compose.yaml -f docker-compose.prod.yaml up -d --build
 
-# Run migrations on Supabase
+# Migrations no Supabase (local ou cloud)
 DATABASE_URL="<supabase-connection-string>" npx prisma migrate deploy
+
+# Seed de dev (cria usuários em auth.users via service role)
+DATABASE_URL=... SUPABASE_URL=... SUPABASE_SERVICE_ROLE_KEY=... \
+  npm run -w @condo-app/api prisma:seed
 ```
 
 ### Environment Variables
@@ -368,22 +431,28 @@ DATABASE_URL="<supabase-connection-string>" npx prisma migrate deploy
 | Variable | Required | Default | Description |
 |----------|----------|---------|-------------|
 | `DATABASE_URL` | Yes | — | PostgreSQL connection string ([Supabase format](https://supabase.com/docs/guides/database/connecting-to-postgres)) |
-| `JWT_SECRET` | Yes | — | JWT signing key (min 32 chars) |
-| `JWT_EXPIRES_IN` | Yes | — | JWT expiration (e.g. `7d`) |
+| `SUPABASE_URL` | Yes | — | Supabase project URL (ex.: `http://127.0.0.1:54321` local) |
+| `SUPABASE_ANON_KEY` | Yes | — | Anon key (register/login/refresh/verify/resend) |
+| `SUPABASE_SERVICE_ROLE_KEY` | Yes | — | Service role key (ops admin: seed, updateUserById) |
+| `SUPABASE_JWT_SECRET` | Yes | — | JWT secret do projeto (fallback HS256 p/ validação por JWKS; mínimo 32 chars) |
+| `WEB_APP_URL` | No | `http://localhost:3001` | URL pública do web (link de confirmação/recuperação no e-mail) |
 | `STORAGE_DRIVER` | No | `s3` | `s3` or `local` |
 | `CORS_ORIGIN` | Yes | — | Comma-separated origins |
 | `SWAGGER_ENABLED` | No | `false` | Enable Swagger UI |
 | `STALE_REQUEST_DAYS` | No | `30` | Days before auto-cancel |
 
+> `JWT_SECRET`/`JWT_EXPIRES_IN` (legados) foram **removidos** no cutover — não existem mais.
+
 ---
 
 ## Test Coverage
 
-- **12 suites / 92 tests** — all passing
-- Covers: auth, users, condominium, request, attachment, storage
+- **22 suites / 236 tests** (API) + **8 suites / 72 tests** (Web) — all passing
+- Covers: auth (Supabase/GoTrue mocks), users, condominium, request, attachment, storage
 - StorageService facade mocked in user/avatar tests
 - Attachment tests cover CRUD + access validation + file type rejection
 - Request tests cover optimistic locking (ConflictException) + audit logging
+- CI roda a suíte completa contra stack Supabase local limpo (`supabase start` → migrate → tests)
 
 ---
 
@@ -396,3 +465,4 @@ DATABASE_URL="<supabase-connection-string>" npx prisma migrate deploy
 | 2026-07-27 | M1-M7: Password validation, error messages, file magic bytes, status rate limit, optimistic locking, audit log |
 | 2026-07-27 | L1-L5: Healthcheck, graceful shutdown, structured logging, CORS whitelist, stale request cleanup |
 | 2026-07-27 | ADR-0001: Supabase PostgreSQL + MinIO Storage — database swap for production (zero code changes) |
+| 2026-09-13 | Migração de identidade para Supabase Auth: JWT próprio/bcrypt → GoTrue (JWKS+HS256, dois cookies httpOnly, confirm email, refresh thread, recovery/reset, resend-confirmation, triggers auth→public, seed via service role). Legados `JWT_SECRET*`/`bcrypt`/`@nestjs/jwt` removidos. L6 (email verification) resolvido. |

@@ -120,6 +120,9 @@ sem migração nem transição de credenciais.
 ### 9. Fechamento
 - Atualizar docs: `PRODUCTION_READINESS.md` (seção de autenticação) e `apps/web/README.md`
   (onboarding). ADR-0003 já está **Accepted**.
+- **Concluído:** `PRODUCTION_READINESS.md` atualizado (itens auth marcados ⟳, novas entradas
+  GoTrue/JWKS/triggers, L6 resolvido, env/DB/Docker/Test Coverage/changelog); `apps/web/README.md`
+  com onboarding Supabase (start + Inbucket). Migração fechada.
 
 ---
 
