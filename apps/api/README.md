@@ -241,4 +241,4 @@ npm run test:cov
 - [ ] Testes de integração
 - [ ] 2FA para operações sensíveis
 
-Produção: todos os itens do audit concluídos. Ver `docs/PRODUCTION_READINESS.md`.
+Produção: todos os itens do audit concluídos. Ver `docs/operations/PRODUCTION_READINESS.md`.

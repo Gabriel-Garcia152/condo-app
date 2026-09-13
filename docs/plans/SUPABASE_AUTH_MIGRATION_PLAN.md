@@ -2,7 +2,7 @@
 
 **Status:** Aprovado — pronto para implementação
 **Revisão:** 2026-09-12 — alpha: drop + reseed; clientes anon + service role; confirm email ligado; validação JWKS + fallback HS256
-**Relacionado:** [ADR-0003](adr/0003-supabase-auth-migration.md)
+**Relacionado:** [ADR-0003](../adr/0003-supabase-auth-migration.md)
 **Estratégia de dev:** Supabase CLI local (`supabase start`) — paridade com prod
 **Dono do schema do trigger:** migração Prisma (SQL cru)
 

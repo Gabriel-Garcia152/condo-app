@@ -405,8 +405,8 @@ Status transitions compare `updatedAt` timestamp atomically via `updateMany`. On
 - **Auth:** `auth.users` (GoTrue) é a fonte de identidade; `public.users` é sincronizado por
   triggers (`handle_new_user`/`handle_auth_user_update`) versionados como migração Prisma (SQL cru).
 - `User.passwordHash` **não existe** — hash de senha só em `auth.users`.
-- Veja `docs/SUPABASE_AUTH_MIGRATION_PLAN.md` (Anexo A — SQL dos triggers) e
-  `docs/adr/0003-supabase-auth-migration.md`.
+- Veja `../plans/SUPABASE_AUTH_MIGRATION_PLAN.md` (Anexo A — SQL dos triggers) e
+  `../adr/0003-supabase-auth-migration.md`.
 
 ### Docker
 

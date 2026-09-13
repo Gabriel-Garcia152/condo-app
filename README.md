@@ -13,7 +13,7 @@ condo-app/
 │   └── web/          # Frontend (Next.js + React + Tailwind)
 ├── packages/
 │   └── shared-types/ # Contratos compartilhados (enums, interfaces, inputs)
-├── docs/             # Documentação técnica
+├── docs/             # Documentação técnica (veja docs/README.md)
 ├── docker-compose.yaml
 └── package.json
 ```
@@ -194,4 +194,4 @@ Anexos de solicitações e avatares de usuário são salvos via `POST /attachmen
 - [ ] Aplicativo mobile
 - [ ] Integrações externas (nota fiscal, pagamentos)
 
-Veja `docs/PRODUCTION_READINESS.md` para detalhes.
+Veja `docs/operations/PRODUCTION_READINESS.md` para detalhes.
