@@ -128,9 +128,9 @@ portanto, de `supabase start` + `npm run -w @condo-app/api start:dev` (veja `app
 
 | Variável | Descrição | Padrão |
 |----------|-----------|--------|
-| `NEXT_PUBLIC_API_URL` | URL base da API | `http://localhost:3000` |
+| `API_URL` | URL base da API — usada nos rewrites `/api/*` (avaliada em build time) | `http://localhost:3000` |
 
-Crie `apps/web/.env.local` para sobrescrever.
+Crie `apps/web/.env.local` para sobrescrever (ex.: `API_URL=http://localhost:3000`).
 
 ---
 

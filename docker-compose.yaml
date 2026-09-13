@@ -58,6 +58,8 @@ services:
       MAX_FILE_SIZE: '5242880'
       AVATAR_MAX_FILE_SIZE: '2097152'
     depends_on:
+      migrate:
+        condition: service_completed_successfully
       minio:
         condition: service_healthy
     extra_hosts:
@@ -65,15 +67,28 @@ services:
     volumes:
       - uploads_data:/app/apps/api/uploads
 
+  migrate:
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+      target: migrate
+    container_name: nest_api_migrate
+    environment:
+      DATABASE_URL: postgresql://postgres:postgres@host.docker.internal:54322/postgres
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+
   web:
     build:
       context: .
       dockerfile: apps/web/Dockerfile
+      args:
+        API_URL: ${API_URL:-http://localhost:3000}
     container_name: nest_web
     ports:
       - '3001:3001'
     environment:
-      NEXT_PUBLIC_API_URL: http://localhost:3000
+      API_URL: ${API_URL:-http://localhost:3000}
     depends_on:
       - api
 

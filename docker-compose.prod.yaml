@@ -11,6 +11,7 @@
 #   SUPABASE_SERVICE_ROLE_KEY — Supabase service role key
 #   SUPABASE_JWT_SECRET — Supabase JWT secret (fallback HS256)
 #   CORS_ORIGIN         — Frontend origin (e.g. https://app.condo.com)
+#   API_URL             — Public API URL (e.g. https://api.condo.com) — build arg do web
 # =============================================================================
 
 services:
@@ -48,9 +49,18 @@ services:
       MAX_FILE_SIZE: ${MAX_FILE_SIZE:-5242880}
       AVATAR_MAX_FILE_SIZE: ${AVATAR_MAX_FILE_SIZE:-2097152}
     depends_on:
+      migrate:
+        condition: service_completed_successfully
       minio:
         condition: service_healthy
 
-  web:
+  migrate:
     environment:
-      NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:3000}
+      DATABASE_URL: ${DATABASE_URL:?Defina DATABASE_URL do Supabase}
+
+  web:
+    build:
+      args:
+        API_URL: ${API_URL:?Defina API_URL (URL pública da API, ex. https://api.condo.com)}
+    environment:
+      API_URL: ${API_URL:?Defina API_URL}
