@@ -1,6 +1,9 @@
 import {
   loginService,
   registerService,
+  verifyEmailService,
+  forgotPasswordService,
+  resetPasswordService,
   getMeService,
   logoutService,
 } from "./auth";
@@ -28,6 +31,11 @@ const mockAuthResponse = {
     role: "RESIDENT" as const,
     condominiumId: "4b0be639-7384-4ca8-90be-2cf1fcdb2612",
   },
+};
+
+const mockRegisterResult = {
+  email: "test@condo.app",
+  message: "Verifique seu e-mail para ativar sua conta.",
 };
 
 const mockUser = {
@@ -89,8 +97,8 @@ describe("registerService", () => {
     jest.clearAllMocks();
   });
 
-  it("retorna IAuthResponse no registro bem-sucedido", async () => {
-    mockedApi.post.mockResolvedValueOnce({ data: mockAuthResponse });
+  it("retorna IRegisterResult no registro bem-sucedido", async () => {
+    mockedApi.post.mockResolvedValueOnce({ data: mockRegisterResult });
 
     const input = {
       name: "Test User",
@@ -103,7 +111,8 @@ describe("registerService", () => {
     const result = await registerService(input);
 
     expect(mockedApi.post).toHaveBeenCalledWith("/auth/register", input);
-    expect(result).toEqual(mockAuthResponse);
+    expect(result).toEqual(mockRegisterResult);
+    expect(result.email).toBe("test@condo.app");
   });
 
   it("propaga erro 409 (email duplicado)", async () => {
@@ -146,6 +155,104 @@ describe("registerService", () => {
         password: "123456",
         role: "RESIDENT",
         condominiumId: "invalid",
+      })
+    ).rejects.toMatchObject(error);
+  });
+});
+
+describe("verifyEmailService", () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+  });
+
+  it("envia token/email e retorna a sessao", async () => {
+    mockedApi.post.mockResolvedValueOnce({ data: mockAuthResponse });
+
+    const result = await verifyEmailService({
+      email: "test@condo.app",
+      token: "123456",
+    });
+
+    expect(mockedApi.post).toHaveBeenCalledWith("/auth/verify-email", {
+      email: "test@condo.app",
+      token: "123456",
+    });
+    expect(result).toEqual(mockAuthResponse);
+    expect(result.access_token).toBeTruthy();
+  });
+
+  it("propaga erro 401 (token invalido/expirado)", async () => {
+    const error = {
+      response: {
+        status: 401,
+        data: { message: "Invalid or expired token", statusCode: 401 },
+      },
+    };
+    mockedApi.post.mockRejectedValueOnce(error);
+
+    await expect(
+      verifyEmailService({ email: "test@condo.app", token: "000000" })
+    ).rejects.toMatchObject(error);
+  });
+});
+
+describe("forgotPasswordService", () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+  });
+
+  it("solicita link de recuperacao", async () => {
+    mockedApi.post.mockResolvedValueOnce({
+      data: { message: "Link de recuperacao enviado" },
+    });
+
+    const result = await forgotPasswordService({
+      email: "test@condo.app",
+    });
+
+    expect(mockedApi.post).toHaveBeenCalledWith("/auth/forgot-password", {
+      email: "test@condo.app",
+    });
+    expect(result.message).toBe("Link de recuperacao enviado");
+  });
+});
+
+describe("resetPasswordService", () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+  });
+
+  it("redefine a senha com token/email", async () => {
+    mockedApi.post.mockResolvedValueOnce({
+      data: { message: "Senha atualizada" },
+    });
+
+    const input = {
+      email: "test@condo.app",
+      token: "123456",
+      password: "NovaSenha123",
+    };
+
+    const result = await resetPasswordService(input);
+
+    expect(mockedApi.post).toHaveBeenCalledWith("/auth/reset-password", input);
+    expect(result.message).toBe("Senha atualizada");
+  });
+
+  it("propaga erro 401 (token invalido/expirado)", async () => {
+    const error = {
+      response: {
+        status: 401,
+        data: { message: "Invalid or expired token", statusCode: 401 },
+      },
+    };
+    mockedApi.post.mockRejectedValueOnce(error);
+
+    await expect(
+      resetPasswordService({
+        email: "test@condo.app",
+        token: "000000",
+        password: "NovaSenha123",
       })
     ).rejects.toMatchObject(error);
   });

@@ -113,6 +113,7 @@ describe('AuthService', () => {
             condominiumId: dto.condominiumId,
             companyId: dto.companyId,
           },
+          emailRedirectTo: 'http://localhost:3001/auth/callback',
         },
       });
       expect(result).toEqual({
@@ -134,7 +135,10 @@ describe('AuthService', () => {
       expect(anon.signUp).toHaveBeenCalledWith({
         email: 'test@example.com',
         password: 'Password123',
-        options: { data: { name: 'Test User' } },
+        options: {
+          data: { name: 'Test User' },
+          emailRedirectTo: 'http://localhost:3001/auth/callback',
+        },
       });
     });
 

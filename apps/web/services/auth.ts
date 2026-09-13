@@ -2,12 +2,16 @@ import {
   ILoginInput,
   ICreateUserInput,
   IAuthResponse,
+  IRegisterResult,
+  IForgotPasswordInput,
+  IResetPasswordInput,
+  IVerifyEmailInput,
   IUser,
 } from "@condo-app/shared-types";
 import { api } from "../lib/axios";
 
 /**
- * Realiza o login do usuário retornando os dados da sessão e o token JWT.
+ * Realiza o login do usuário retornando os dados da sessão e os tokens.
  */
 export async function loginService(data: ILoginInput): Promise<IAuthResponse> {
   const response = await api.post<IAuthResponse>("/auth/login", data);
@@ -15,12 +19,48 @@ export async function loginService(data: ILoginInput): Promise<IAuthResponse> {
 }
 
 /**
- * Registra um novo usuário no sistema.
+ * Registra um novo usuário. A conta fica pendente até a confirmação do e-mail.
  */
 export async function registerService(
   data: ICreateUserInput
+): Promise<IRegisterResult> {
+  const response = await api.post<IRegisterResult>("/auth/register", data);
+  return response.data;
+}
+
+/**
+ * Confirma o e-mail usando o OTP recebido por e-mail e retorna a sessão.
+ */
+export async function verifyEmailService(
+  data: IVerifyEmailInput
 ): Promise<IAuthResponse> {
-  const response = await api.post<IAuthResponse>("/auth/register", data);
+  const response = await api.post<IAuthResponse>("/auth/verify-email", data);
+  return response.data;
+}
+
+/**
+ * Solicita o envio do link de recuperação de senha.
+ */
+export async function forgotPasswordService(
+  data: IForgotPasswordInput
+): Promise<{ message: string }> {
+  const response = await api.post<{ message: string }>(
+    "/auth/forgot-password",
+    data
+  );
+  return response.data;
+}
+
+/**
+ * Redefine a senha usando o OTP de recuperação.
+ */
+export async function resetPasswordService(
+  data: IResetPasswordInput
+): Promise<{ message: string }> {
+  const response = await api.post<{ message: string }>(
+    "/auth/reset-password",
+    data
+  );
   return response.data;
 }
 

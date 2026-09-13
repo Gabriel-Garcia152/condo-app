@@ -33,10 +33,15 @@ export class AuthService {
     if (dto.condominiumId) userMetadata.condominiumId = dto.condominiumId;
     if (dto.companyId) userMetadata.companyId = dto.companyId;
 
+    const redirectTo = `${this.configService.get<string>(
+      'WEB_APP_URL',
+      'http://localhost:3001',
+    )}/auth/callback`;
+
     const { error } = await this.anon.auth.signUp({
       email: dto.email,
       password: dto.password,
-      options: { data: userMetadata },
+      options: { data: userMetadata, emailRedirectTo: redirectTo },
     });
 
     if (error) {
