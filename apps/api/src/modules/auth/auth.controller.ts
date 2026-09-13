@@ -1,20 +1,28 @@
 import {
-  Controller,
-  Post,
   Body,
+  Controller,
   HttpCode,
   HttpStatus,
+  Post,
+  Req,
   Res,
 } from '@nestjs/common';
 import { ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger';
-import type { Response } from 'express';
+import type { Request, Response } from 'express';
 import { ConfigService } from '@nestjs/config';
 import { AuthService } from './auth.service';
 import { CreateUserDto } from '../users/dto/create-user.dto';
 import { LoginDto } from '../users/dto/login.dto';
+import { ForgotPasswordDto } from './dto/forgot-password.dto';
+import { ResetPasswordDto } from './dto/reset-password.dto';
+import { VerifyEmailDto } from './dto/verify-email.dto';
 import { AuthResponseDto } from './dto/auth-response.dto';
+import { RegisterResultDto } from './dto/register-result.dto';
 
-const COOKIE_NAME = 'auth-token';
+const ACCESS_COOKIE = 'auth-token';
+const REFRESH_COOKIE = 'auth-refresh-token';
+const ACCESS_MAX_AGE = 60 * 60 * 1000;
+const REFRESH_MAX_AGE = 30 * 24 * 60 * 60 * 1000;
 
 @ApiTags('auth')
 @Controller('auth')
@@ -25,21 +33,18 @@ export class AuthController {
   ) {}
 
   @Post('register')
-  @ApiOperation({ summary: 'Registra um novo usuário e retorna JWT' })
-  @ApiResponse({ status: 201, type: AuthResponseDto })
+  @ApiOperation({
+    summary: 'Registra um novo usuário (e-mail de confirmação é enviado)',
+  })
+  @ApiResponse({ status: 201, type: RegisterResultDto })
   @ApiResponse({ status: 409, description: 'Dados inválidos ou já utilizados' })
-  async register(
-    @Body() dto: CreateUserDto,
-    @Res({ passthrough: true }) res: Response,
-  ): Promise<AuthResponseDto> {
-    const result = await this.authService.register(dto);
-    this.setAuthCookie(res, result.access_token);
-    return result;
+  async register(@Body() dto: CreateUserDto): Promise<RegisterResultDto> {
+    return this.authService.register(dto);
   }
 
   @Post('login')
   @HttpCode(HttpStatus.OK)
-  @ApiOperation({ summary: 'Autentica usuário e retorna JWT' })
+  @ApiOperation({ summary: 'Autentica usuário e seta cookies de sessão' })
   @ApiResponse({ status: 200, type: AuthResponseDto })
   @ApiResponse({ status: 401, description: 'Credenciais inválidas' })
   async login(
@@ -47,25 +52,103 @@ export class AuthController {
     @Res({ passthrough: true }) res: Response,
   ): Promise<AuthResponseDto> {
     const result = await this.authService.login(dto);
-    this.setAuthCookie(res, result.access_token);
+    this.setAuthCookies(res, result.access_token, result.refresh_token);
+    return result;
+  }
+
+  @Post('refresh')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: 'Renova sessão usando o cookie auth-refresh-token',
+  })
+  @ApiResponse({ status: 200, type: AuthResponseDto })
+  @ApiResponse({ status: 401, description: 'Sessão expirada' })
+  async refresh(
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
+  ): Promise<AuthResponseDto> {
+    const refreshToken =
+      (req.cookies as Record<string, string> | undefined)?.[REFRESH_COOKIE] ??
+      null;
+    const result = await this.authService.refresh(refreshToken ?? '');
+    this.setAuthCookies(res, result.access_token, result.refresh_token);
     return result;
   }
 
   @Post('logout')
   @HttpCode(HttpStatus.OK)
-  @ApiOperation({ summary: 'Encerra sessão e remove cookie de autenticação' })
+  @ApiOperation({ summary: 'Encerra sessão e limpa os cookies' })
   logout(@Res({ passthrough: true }) res: Response): { message: string } {
-    res.clearCookie(COOKIE_NAME, this.getCookieOptions());
+    this.clearAuthCookies(res);
     return { message: 'Sessão encerrada' };
   }
 
-  private setAuthCookie(res: Response, token: string): void {
-    const expiresIn = this.configService.get<string>('JWT_EXPIRES_IN', '7d');
-    const maxAge = this.parseDuration(expiresIn);
-    res.cookie(COOKIE_NAME, token, {
+  @Post('forgot-password')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Envia link de recuperação de senha' })
+  @ApiResponse({ status: 200 })
+  async forgotPassword(
+    @Body() dto: ForgotPasswordDto,
+  ): Promise<{ message: string }> {
+    return this.authService.forgotPassword(dto.email);
+  }
+
+  @Post('reset-password')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Redefine a senha usando o OTP de recuperação' })
+  @ApiResponse({ status: 200 })
+  @ApiResponse({ status: 401, description: 'Código inválido ou expirado' })
+  async resetPassword(
+    @Body() dto: ResetPasswordDto,
+  ): Promise<{ message: string }> {
+    return this.authService.resetPassword(dto);
+  }
+
+  @Post('verify-email')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Confirma o e-mail usando o OTP recebido' })
+  @ApiResponse({ status: 200, type: AuthResponseDto })
+  @ApiResponse({ status: 401, description: 'Código inválido ou expirado' })
+  async verifyEmail(
+    @Body() dto: VerifyEmailDto,
+    @Res({ passthrough: true }) res: Response,
+  ): Promise<AuthResponseDto> {
+    const result = await this.authService.verifyEmail(dto);
+    this.setAuthCookies(res, result.access_token, result.refresh_token);
+    return result;
+  }
+
+  @Post('resend-confirmation')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Reenvia o e-mail de confirmação da conta' })
+  @ApiResponse({ status: 200 })
+  async resendConfirmation(
+    @Body() dto: ForgotPasswordDto,
+  ): Promise<{ message: string }> {
+    return this.authService.resendConfirmation(dto.email);
+  }
+
+  private setAuthCookies(
+    res: Response,
+    accessToken: string,
+    refreshToken?: string,
+  ): void {
+    res.cookie(ACCESS_COOKIE, accessToken, {
       ...this.getCookieOptions(),
-      maxAge,
+      maxAge: ACCESS_MAX_AGE,
     });
+    if (refreshToken) {
+      res.cookie(REFRESH_COOKIE, refreshToken, {
+        ...this.getCookieOptions(),
+        maxAge: REFRESH_MAX_AGE,
+      });
+    }
+  }
+
+  private clearAuthCookies(res: Response): void {
+    const options = this.getCookieOptions();
+    res.clearCookie(ACCESS_COOKIE, options);
+    res.clearCookie(REFRESH_COOKIE, options);
   }
 
   private getCookieOptions() {
@@ -76,19 +159,5 @@ export class AuthController {
       sameSite: 'lax' as const,
       path: '/',
     };
-  }
-
-  private parseDuration(duration: string): number {
-    const match = duration.match(/^(\d+)([smhd])$/);
-    if (!match) return 7 * 24 * 60 * 60 * 1000;
-    const value = parseInt(match[1], 10);
-    const unit = match[2];
-    const multipliers: Record<string, number> = {
-      s: 1000,
-      m: 60 * 1000,
-      h: 60 * 60 * 1000,
-      d: 24 * 60 * 60 * 1000,
-    };
-    return value * (multipliers[unit] ?? 7 * 24 * 60 * 60 * 1000);
   }
 }

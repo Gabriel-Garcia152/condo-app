@@ -1,144 +1,219 @@
 import {
-  Injectable,
+  BadRequestException,
   ConflictException,
+  Inject,
+  Injectable,
   UnauthorizedException,
 } from '@nestjs/common';
-import { JwtService } from '@nestjs/jwt';
-import { MembershipStatus, UserRole } from '@condo-app/shared-types';
+import { ConfigService } from '@nestjs/config';
+import type { SupabaseClient } from '@supabase/supabase-js';
 import { PrismaService } from '../prisma/prisma.service';
-import { PasswordService } from '../password/password.service';
+import {
+  SUPABASE_ADMIN_CLIENT,
+  SUPABASE_ANON_CLIENT,
+} from './supabase/supabase.constants';
 import { CreateUserDto } from '../users/dto/create-user.dto';
 import { LoginDto } from '../users/dto/login.dto';
+import { ResetPasswordDto } from './dto/reset-password.dto';
+import { VerifyEmailDto } from './dto/verify-email.dto';
 import { AuthResponseDto } from './dto/auth-response.dto';
+import { RegisterResultDto } from './dto/register-result.dto';
 
 @Injectable()
 export class AuthService {
   constructor(
+    @Inject(SUPABASE_ANON_CLIENT) private readonly anon: SupabaseClient,
+    @Inject(SUPABASE_ADMIN_CLIENT) private readonly admin: SupabaseClient,
     private readonly prisma: PrismaService,
-    private readonly jwtService: JwtService,
-    private readonly passwordService: PasswordService,
+    private readonly configService: ConfigService,
   ) {}
 
-  async register(dto: CreateUserDto): Promise<AuthResponseDto> {
-    const existing = await this.prisma.user.findUnique({
-      where: { email: dto.email },
+  async register(dto: CreateUserDto): Promise<RegisterResultDto> {
+    const userMetadata: Record<string, string> = { name: dto.name };
+    if (dto.condominiumId) userMetadata.condominiumId = dto.condominiumId;
+    if (dto.companyId) userMetadata.companyId = dto.companyId;
+
+    const redirectTo = `${this.configService.get<string>(
+      'WEB_APP_URL',
+      'http://localhost:3001',
+    )}/auth/callback`;
+
+    const { error } = await this.anon.auth.signUp({
+      email: dto.email,
+      password: dto.password,
+      options: { data: userMetadata, emailRedirectTo: redirectTo },
     });
-    if (existing) {
-      throw new ConflictException('Dados inválidos ou já utilizados');
+
+    if (error) {
+      if (error.message?.toLowerCase().includes('already registered')) {
+        throw new ConflictException('Dados inválidos ou já utilizados');
+      }
+      throw new ConflictException('Não foi possível criar a conta');
     }
 
-    const passwordHash = await this.passwordService.hash(dto.password);
+    return {
+      email: dto.email,
+      message: 'Verifique sua caixa de entrada para confirmar o e-mail',
+    };
+  }
 
-    const user = await this.prisma.$transaction(async (tx) => {
-      const created = await tx.user.create({
-        data: {
-          name: dto.name,
-          email: dto.email,
-          passwordHash,
-          role: UserRole.RESIDENT,
-          condominiumId: dto.condominiumId ?? null,
-          companyId: null,
-        },
-      });
+  async resendConfirmation(email: string): Promise<{ message: string }> {
+    const redirectTo = `${this.configService.get<string>(
+      'WEB_APP_URL',
+      'http://localhost:3001',
+    )}/auth/callback`;
 
-      if (dto.condominiumId) {
-        await tx.condominiumMembership.create({
-          data: {
-            userId: created.id,
-            condominiumId: dto.condominiumId,
-            status: MembershipStatus.PENDING,
-          },
-        });
-      }
-
-      return created;
+    const { error } = await this.anon.auth.resend({
+      type: 'signup',
+      email,
+      options: { emailRedirectTo: redirectTo },
     });
 
-    const token = this.generateToken(user);
+    if (error) {
+      throw new BadRequestException(
+        'Não foi possível reenviar a confirmação de e-mail',
+      );
+    }
 
     return {
-      access_token: token,
-      user: {
-        id: user.id,
-        name: user.name,
-        email: user.email,
-        role: user.role,
-        condominiumId: user.condominiumId,
-        membershipStatus: dto.condominiumId
-          ? MembershipStatus.PENDING
-          : undefined,
-        companyId: user.companyId ?? undefined,
-        isActive: user.isActive,
-      },
+      message: 'Enviamos um novo link de confirmação para o seu e-mail',
     };
   }
 
   async login(dto: LoginDto): Promise<AuthResponseDto> {
-    const user = await this.prisma.user.findUnique({
-      where: { email: dto.email },
+    const { data, error } = await this.anon.auth.signInWithPassword({
+      email: dto.email,
+      password: dto.password,
     });
 
-    if (!user) {
-      throw new UnauthorizedException('Credenciais inválidas');
+    if (error || !data.session) {
+      throw new UnauthorizedException(
+        'Credenciais inválidas ou e-mail não confirmado',
+      );
     }
 
-    if (!user.isActive) {
-      throw new UnauthorizedException('Conta desativada');
-    }
-
-    const passwordMatch = await this.passwordService.compare(
-      dto.password,
-      user.passwordHash,
-    );
-
-    if (!passwordMatch) {
-      throw new UnauthorizedException('Credenciais inválidas');
-    }
-
-    const membership = user.condominiumId
-      ? await this.prisma.condominiumMembership.findUnique({
-          where: {
-            userId_condominiumId: {
-              userId: user.id,
-              condominiumId: user.condominiumId,
-            },
-          },
-        })
-      : null;
-
-    const token = this.generateToken(user);
-
+    const user = await this.buildAuthUser(data.user.id);
     return {
-      access_token: token,
-      user: {
-        id: user.id,
-        name: user.name,
-        email: user.email,
-        role: user.role,
-        condominiumId: user.condominiumId,
-        membershipStatus: membership?.status,
-        companyId: user.companyId ?? undefined,
-        isActive: user.isActive,
-      },
+      access_token: data.session.access_token,
+      refresh_token: data.session.refresh_token,
+      user,
     };
   }
 
-  private generateToken(user: {
-    id: string;
-    email: string;
-    role: string;
-    condominiumId: string | null;
-    companyId?: string | null;
-    isActive?: boolean;
-  }): string {
-    const payload = {
-      sub: user.id,
-      email: user.email,
-      role: user.role,
-      condominiumId: user.condominiumId,
-      companyId: user.companyId ?? null,
-      isActive: user.isActive ?? true,
+  async refresh(refreshToken: string): Promise<AuthResponseDto> {
+    if (!refreshToken) {
+      throw new UnauthorizedException('Sessão expirada — faça login novamente');
+    }
+
+    const { data, error } = await this.anon.auth.refreshSession({
+      refresh_token: refreshToken,
+    });
+
+    if (error || !data.session || !data.user) {
+      throw new UnauthorizedException('Sessão expirada — faça login novamente');
+    }
+
+    const user = await this.buildAuthUser(data.user.id);
+    return {
+      access_token: data.session.access_token,
+      refresh_token: data.session.refresh_token,
+      user,
     };
-    return this.jwtService.sign(payload);
+  }
+
+  async forgotPassword(email: string): Promise<{ message: string }> {
+    const redirectTo = this.configService.get<string>(
+      'WEB_APP_URL',
+      'http://localhost:3001',
+    );
+    const { error } = await this.anon.auth.resetPasswordForEmail(email, {
+      redirectTo: `${redirectTo}/reset-password`,
+    });
+
+    if (error) {
+      throw new BadRequestException(
+        'Não foi possível enviar o link de recuperação',
+      );
+    }
+
+    return { message: 'Enviamos um link de recuperação para o seu e-mail' };
+  }
+
+  async resetPassword(dto: ResetPasswordDto): Promise<{ message: string }> {
+    // verifyOtp com type 'recovery': uso único, vinculado ao e-mail — evita
+    // reset de senha arbitrário (risco #3).
+    const { data, error } = await this.anon.auth.verifyOtp({
+      email: dto.email,
+      token: dto.token,
+      type: 'recovery',
+    });
+
+    if (error || !data.user) {
+      throw new UnauthorizedException('Código inválido ou expirado');
+    }
+
+    const { error: updateError } = await this.admin.auth.admin.updateUserById(
+      data.user.id,
+      {
+        password: dto.password,
+      },
+    );
+
+    if (updateError) {
+      throw new BadRequestException('Não foi possível atualizar a senha');
+    }
+
+    return { message: 'Senha atualizada com sucesso' };
+  }
+
+  async verifyEmail(dto: VerifyEmailDto): Promise<AuthResponseDto> {
+    const { data, error } = await this.anon.auth.verifyOtp({
+      email: dto.email,
+      token: dto.token,
+      type: 'email',
+    });
+
+    if (error || !data.session || !data.user) {
+      throw new UnauthorizedException('Código inválido ou expirado');
+    }
+
+    const user = await this.buildAuthUser(data.user.id);
+    return {
+      access_token: data.session.access_token,
+      refresh_token: data.session.refresh_token,
+      user,
+    };
+  }
+
+  private async buildAuthUser(
+    userId: string,
+  ): Promise<AuthResponseDto['user']> {
+    const dbUser = await this.prisma.user.findUnique({
+      where: { id: userId },
+      include: { memberships: true },
+    });
+
+    if (!dbUser) {
+      throw new UnauthorizedException('Conta não encontrada');
+    }
+    if (!dbUser.isActive) {
+      throw new UnauthorizedException('Conta desativada');
+    }
+
+    const membership = dbUser.condominiumId
+      ? dbUser.memberships.find((m) => m.condominiumId === dbUser.condominiumId)
+      : undefined;
+
+    return {
+      id: dbUser.id,
+      name: dbUser.name,
+      email: dbUser.email,
+      role: dbUser.role,
+      condominiumId: dbUser.condominiumId,
+      membershipStatus: membership?.status,
+      companyId: dbUser.companyId ?? undefined,
+      avatarUrl: dbUser.avatarUrl ?? undefined,
+      isActive: dbUser.isActive,
+    };
   }
 }

@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+  </head>
+  <body style="margin:0;padding:0;background-color:#f4f4f5;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;">
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background-color:#f4f4f5;padding:32px 16px;">
+      <tr>
+        <td align="center">
+          <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:480px;background-color:#ffffff;border-radius:12px;overflow:hidden;box-shadow:0 4px 12px rgba(0,0,0,0.06);">
+            <tr>
+              <td style="background-color:#2563eb;padding:24px 32px;">
+                <span style="color:#ffffff;font-size:20px;font-weight:700;">Condo<span style="color:#bfdbfe;">App</span></span>
+              </td>
+            </tr>
+            <tr>
+              <td style="padding:32px;">
+                <h1 style="margin:0 0 12px;color:#18181b;font-size:20px;line-height:1.3;">Confirme seu e-mail</h1>
+                <p style="margin:0 0 24px;color:#52525b;font-size:14px;line-height:1.6;">
+                  Olá! Para ativar sua conta, confirme seu endereço de e-mail clicando no botão abaixo.
+                </p>
+                <table role="presentation" cellpadding="0" cellspacing="0" style="margin:0 0 24px;">
+                  <tr>
+                    <td style="border-radius:8px;background-color:#2563eb;">
+                      <a href="{{ .RedirectTo }}?token={{ .Token }}&type=signup&email={{ .Email }}" style="display:inline-block;padding:12px 24px;color:#ffffff;font-size:14px;font-weight:600;text-decoration:none;">
+                        Confirmar e-mail
+                      </a>
+                    </td>
+                  </tr>
+                </table>
+                <p style="margin:0 0 8px;color:#71717a;font-size:13px;line-height:1.6;">
+                  Se o botão não funcionar, copie e cole este link no navegador:
+                </p>
+                <p style="margin:0 0 24px;word-break:break-all;color:#2563eb;font-size:13px;">
+                  {{ .RedirectTo }}?token={{ .Token }}&type=signup&email={{ .Email }}
+                </p>
+                <p style="margin:0;color:#a1a1aa;font-size:12px;line-height:1.6;">
+                  Se você não criou uma conta, ignore este e-mail.
+                </p>
+              </td>
+            </tr>
+          </table>
+        </td>
+      </tr>
+    </table>
+  </body>
+</html>

@@ -62,7 +62,7 @@ function extractApiMessage(err: AxiosErrorLike): string | null {
   return formatValidationMessage(msg);
 }
 
-function getErrorMessage(
+export function getErrorMessage(
   err: unknown,
   messages: Record<number, string>
 ): string {

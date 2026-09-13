@@ -1,21 +1,4 @@
 services:
-  postgres:
-    image: postgres:15
-    container_name: nest_db
-    ports:
-      - '5432:5432'
-    environment:
-      POSTGRES_USER: user
-      POSTGRES_PASSWORD: password
-      POSTGRES_DB: nest_app
-    volumes:
-      - postgres_data:/var/lib/postgresql/data
-    healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U user -d nest_app"]
-      interval: 5s
-      timeout: 5s
-      retries: 5
-
   minio:
     image: minio/minio
     container_name: nest_minio
@@ -55,9 +38,11 @@ services:
     ports:
       - '3000:3000'
     environment:
-      DATABASE_URL: postgresql://user:password@postgres:5432/nest_app?schema=public
-      JWT_SECRET: ${JWT_SECRET:?Defina JWT_SECRET no .env}
-      JWT_EXPIRES_IN: '1h'
+      DATABASE_URL: postgresql://postgres:postgres@host.docker.internal:54322/postgres
+      SUPABASE_URL: ${SUPABASE_URL:-http://host.docker.internal:54321}
+      SUPABASE_ANON_KEY: ${SUPABASE_ANON_KEY:-eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZS1kZW1vIiwicm9sZSI6ImFub24iLCJleHAiOjE5ODM4MTI5OTZ9.CRXP1A7WOeoJeXxjNni43kdQwgnWNReilDMblYTn_I0}
+      SUPABASE_SERVICE_ROLE_KEY: ${SUPABASE_SERVICE_ROLE_KEY:-eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZS1kZW1vIiwicm9sZSI6InNlcnZpY2Vfcm9sZSIsImV4cCI6MTk4MzgxMjk5Nn0.EGIM96RAZx35lJzdJsyH-qQwv8Hdp7fsn3W0YpN81IU}
+      SUPABASE_JWT_SECRET: ${SUPABASE_JWT_SECRET:-super-secret-jwt-token-with-at-least-32-characters-long}
       PORT: 3000
       CORS_ORIGIN: 'http://localhost:3001'
       SWAGGER_ENABLED: 'false'
@@ -73,28 +58,41 @@ services:
       MAX_FILE_SIZE: '5242880'
       AVATAR_MAX_FILE_SIZE: '2097152'
     depends_on:
-      postgres:
-        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
       minio:
         condition: service_healthy
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     volumes:
       - uploads_data:/app/apps/api/uploads
+
+  migrate:
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+      target: migrate
+    container_name: nest_api_migrate
+    environment:
+      DATABASE_URL: postgresql://postgres:postgres@host.docker.internal:54322/postgres
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
 
   web:
     build:
       context: .
       dockerfile: apps/web/Dockerfile
+      args:
+        API_URL: ${API_URL:-http://localhost:3000}
     container_name: nest_web
     ports:
       - '3001:3001'
     environment:
-      NEXT_PUBLIC_API_URL: http://localhost:3000
+      API_URL: ${API_URL:-http://localhost:3000}
     depends_on:
       - api
 
 volumes:
-  postgres_data:
-    driver: local
   minio_data:
     driver: local
   uploads_data:

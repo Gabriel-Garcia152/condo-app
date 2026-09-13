@@ -84,7 +84,7 @@
 
 ---
 
-## 🔒 Produção (audit — ver `PRODUCTION_READINESS.md`)
+## 🔒 Produção (audit — ver `../operations/PRODUCTION_READINESS.md`)
 
 - [x] Helmet (security headers)
 - [x] Rate limiting global (APP_GUARD)

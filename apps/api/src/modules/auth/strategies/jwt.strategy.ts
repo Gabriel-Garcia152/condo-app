@@ -1,19 +1,13 @@
 import { Injectable, UnauthorizedException } from '@nestjs/common';
 import { PassportStrategy } from '@nestjs/passport';
 import { ExtractJwt, Strategy } from 'passport-jwt';
-import { ConfigService } from '@nestjs/config';
 import type { Request } from 'express';
 import { MembershipStatus } from '@condo-app/shared-types';
 import { PrismaService } from '../../prisma/prisma.service';
-
-export interface JwtPayload {
-  sub: string;
-  email: string;
-  role: string;
-  condominiumId: string | null;
-  companyId?: string | null;
-  isActive?: boolean;
-}
+import {
+  JwtVerifierService,
+  type AuthTokenPayload,
+} from '../supabase/jwt-verifier.service';
 
 export function extractAuthTokenFromCookie(req: Request): string | null {
   const cookies = req?.cookies as Record<string, string> | undefined;
@@ -23,8 +17,8 @@ export function extractAuthTokenFromCookie(req: Request): string | null {
 @Injectable()
 export class JwtStrategy extends PassportStrategy(Strategy) {
   constructor(
-    configService: ConfigService,
     private readonly prisma: PrismaService,
+    private readonly verifier: JwtVerifierService,
   ) {
     super({
       jwtFromRequest: ExtractJwt.fromExtractors([
@@ -32,11 +26,26 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
         ExtractJwt.fromAuthHeaderAsBearerToken(),
       ]),
       ignoreExpiration: false,
-      secretOrKey: configService.getOrThrow<string>('JWT_SECRET'),
+      secretOrKeyProvider: (
+        _request: Request,
+        rawJwtToken: string,
+        done: (err: Error | null, secret?: string | Buffer) => void,
+      ) => {
+        this.verifier.getSigningKey(rawJwtToken).then(
+          (key) => done(null, key),
+          (err) => done(err instanceof Error ? err : new Error(String(err))),
+        );
+      },
+      jsonWebTokenOptions: {
+        audience: verifier.getAudience(),
+        issuer: verifier.getIssuer(),
+        algorithms: ['HS256', 'RS256', 'RS384', 'RS512'],
+        clockTolerance: 30,
+      },
     });
   }
 
-  async validate(payload: JwtPayload) {
+  async validate(payload: AuthTokenPayload) {
     const user = await this.prisma.user.findUnique({
       where: { id: payload.sub },
       select: {

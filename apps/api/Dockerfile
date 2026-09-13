@@ -21,6 +21,11 @@ RUN npm exec -w apps/api -- prisma generate --schema=/app/apps/api/prisma/schema
 COPY apps/api/src ./apps/api/src
 RUN npm run -w apps/api build
 
+# --- Migrate stage (one-shot `prisma migrate deploy`) ---
+FROM builder AS migrate
+
+CMD ["npx", "prisma", "migrate", "deploy", "--schema=/app/apps/api/prisma/schema.prisma"]
+
 # --- Production stage ---
 FROM node:22-alpine AS production
 WORKDIR /app

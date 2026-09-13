@@ -8,10 +8,17 @@ import {
   useCallback,
 } from "react";
 import type { ReactNode } from "react";
-import type { IUser, ILoginInput, ICreateUserInput } from "@condo-app/shared-types";
+import type {
+  IUser,
+  ILoginInput,
+  ICreateUserInput,
+  IRegisterResult,
+  IVerifyEmailInput,
+} from "@condo-app/shared-types";
 import {
   loginService,
   registerService,
+  verifyEmailService,
   logoutService,
   getMeService,
 } from "@/services/auth";
@@ -21,7 +28,8 @@ interface AuthContextType {
   isAuthenticated: boolean;
   isLoading: boolean;
   login: (data: ILoginInput) => Promise<void>;
-  register: (data: ICreateUserInput) => Promise<void>;
+  register: (data: ICreateUserInput) => Promise<IRegisterResult>;
+  verifyEmail: (data: IVerifyEmailInput) => Promise<void>;
   logout: () => void;
   updateUser: (data: Partial<IUser>) => void;
 }
@@ -45,7 +53,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const register = useCallback(async (data: ICreateUserInput) => {
-    const response = await registerService(data);
+    // Confirmação de e-mail habilitada: o register não abre sessão.
+    return registerService(data);
+  }, []);
+
+  const verifyEmail = useCallback(async (data: IVerifyEmailInput) => {
+    const response = await verifyEmailService(data);
     setUser(response.user);
   }, []);
 
@@ -66,6 +79,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         isLoading,
         login,
         register,
+        verifyEmail,
         logout,
         updateUser,
       }}
