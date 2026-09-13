@@ -65,6 +65,19 @@ export async function resetPasswordService(
 }
 
 /**
+ * Reenvia o e-mail de confirmação da conta.
+ */
+export async function resendConfirmationService(
+  data: IForgotPasswordInput
+): Promise<{ message: string }> {
+  const response = await api.post<{ message: string }>(
+    "/auth/resend-confirmation",
+    data
+  );
+  return response.data;
+}
+
+/**
  * Retorna os dados do usuário autenticado a partir do cookie da sessão.
  */
 export async function getMeService(): Promise<IUser> {

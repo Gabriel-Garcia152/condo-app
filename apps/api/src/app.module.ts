@@ -10,7 +10,6 @@ import { CondominiumModule } from './modules/condominium/condominium.module';
 import { RequestModule } from './modules/request/request.module';
 import { AuthModule } from './modules/auth/auth.module';
 import { PrismaModule } from './modules/prisma/prisma.module';
-import { PasswordModule } from './modules/password/password.module';
 import { StorageModule } from './modules/storage/storage.module';
 import { AttachmentModule } from './modules/attachment/attachment.module';
 
@@ -33,7 +32,6 @@ import { AttachmentModule } from './modules/attachment/attachment.module';
       },
     ]),
     PrismaModule,
-    PasswordModule,
     StorageModule,
     AuthModule,
     UsersModule,

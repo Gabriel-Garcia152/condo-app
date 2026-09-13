@@ -33,7 +33,7 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
       ) => {
         this.verifier.getSigningKey(rawJwtToken).then(
           (key) => done(null, key),
-          (err) => done(err),
+          (err) => done(err instanceof Error ? err : new Error(String(err))),
         );
       },
       jsonWebTokenOptions: {

@@ -59,8 +59,9 @@ export class JwtVerifierService {
       let header: { alg?: string; kid?: string } | null = null;
       try {
         const decoded = jwt.decode(rawToken, { complete: true });
-        header = (decoded as { header?: { alg?: string; kid?: string } } | null)
-          ?.header ?? null;
+        header =
+          (decoded as { header?: { alg?: string; kid?: string } } | null)
+            ?.header ?? null;
       } catch {
         reject(new Error('Token malformado'));
         return;

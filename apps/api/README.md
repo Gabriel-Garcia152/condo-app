@@ -3,7 +3,7 @@
 ## Sobre
 
 API responsável por gerenciar:
-- usuários e autenticação (JWT)
+- usuários e autenticação (Supabase Auth / GoTrue)
 - condomínios
 - solicitações de manutenção com máquina de status por papel
 - upload de anexos (imagens de evidência, orçamento, etc.)
@@ -23,14 +23,13 @@ Estrutura modular no NestJS:
 ```
 src/
   modules/
-    auth/          # Autenticação (login, register, JWT, guards)
+    auth/          # Autenticação Supabase (login, register, refresh, guards)
     users/         # CRUD de usuários, avatar, perfil (/me)
     condominium/   # CRUD de condomínios
     request/       # Solicitações com máquina de status e escopo por condomínio
     attachment/    # Upload e gerenciamento de anexos vinculados a solicitações
     storage/       # Armazenamento de arquivos (Strategy: S3/Local)
     prisma/        # PrismaService (conexão com PostgreSQL)
-    password/      # PasswordService (hash/compare centralizados)
 ```
 
 ### Storage Service (Strategy Pattern)
@@ -51,7 +50,7 @@ Utiliza Prisma ORM v7 com PostgreSQL e adapter `@prisma/adapter-pg` (connection 
 
 ### Modelos
 
-- **User** — id, name, email, passwordHash, role, condominiumId, companyId?, avatarUrl?
+- **User** — id, name, email, emailVerified, isActive, role, condominiumId, companyId?, avatarUrl? (senha vive em `auth.users` do Supabase)
 - **Condominium** — id, name, address
 - **Request** — id, title, description, area, status, requesterId, condominiumId
 - **StatusHistory** — registro de cada transição de status
@@ -84,9 +83,16 @@ npm run -w @condo-app/shared-types build
 Copie `.env.example` para `.env` e ajuste os valores:
 
 ```env
-DATABASE_URL="postgresql://user:password@localhost:5432/nest_app?schema=public"
-JWT_SECRET="change_me_in_production"
-JWT_EXPIRES_IN="1h"
+DATABASE_URL="postgresql://postgres:postgres@localhost:54322/postgres?schema=public"
+
+# Supabase Auth (obtidas com `npx supabase start` → status -o env)
+SUPABASE_URL="http://127.0.0.1:54321"
+SUPABASE_ANON_KEY="<ANON_KEY>"
+SUPABASE_SERVICE_ROLE_KEY="<SERVICE_ROLE_KEY>"
+SUPABASE_JWT_SECRET="<JWT_SECRET (fallback HS256)>"
+
+# URL pública da aplicação web (usada nos links de confirmação/recuperação)
+WEB_APP_URL="http://localhost:3001"
 
 # Storage
 STORAGE_DRIVER=s3
@@ -141,8 +147,14 @@ npm run start:dev
 ## Endpoints principais
 
 ### Autenticação
-- `POST /auth/login` — login (público)
-- `POST /auth/register` — cadastro (público)
+- `POST /auth/register` — cadastro via Supabase `signUp` (envia e-mail de confirmação) (público)
+- `POST /auth/verify-email` — valida token de confirmação de e-mail (público)
+- `POST /auth/resend-confirmation` — reenvia o e-mail de confirmação (público)
+- `POST /auth/login` — login (retorna access token + refresh token em cookies httpOnly) (público)
+- `POST /auth/refresh` — renova o access token usando o refresh token (público)
+- `POST /auth/logout` — encerra sessão e limpa os cookies (autenticado)
+- `POST /auth/forgot-password` — envia link de recuperação de senha (público)
+- `POST /auth/reset-password` — redefine a senha validando o OTP de recuperação (público)
 
 ### Usuários
 - `GET /users/me` — dados do usuário autenticado
@@ -191,7 +203,7 @@ O projeto utiliza **Jest** para testes unitários. Todos os módulos possuem cob
 - `attachment`
 - `storage`
 
-**Total:** 12 suites / 92 testes
+**Total:** 22 suites / 236 testes
 
 ### Como rodar
 
@@ -227,7 +239,6 @@ npm run test:cov
 - [ ] Módulo de orçamentos (Budget) — endpoints e UI
 - [ ] Notificações em tempo real
 - [ ] Testes de integração
-- [ ] Email verification no registro
 - [ ] 2FA para operações sensíveis
 
 Produção: todos os itens do audit concluídos. Ver `docs/PRODUCTION_READINESS.md`.

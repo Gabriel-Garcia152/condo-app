@@ -1,0 +1,211 @@
+/**
+ * Seed de desenvolvimento via Supabase Auth (service role).
+ *
+ * Fluxo: cria condomínios/empresa no Prisma e usuários com
+ * `auth.admin.createUser` (gera linha real em `auth.users`; o trigger
+ * `handle_new_user()` popula `public.users` + membership PENDING). Depois a
+ * syncinga ajusta role/companyId e aprova as memberships.
+ *
+ * Execução:
+ *   DATABASE_URL=... SUPABASE_URL=... SUPABASE_SERVICE_ROLE_KEY=... npm run -w @condo-app/api prisma:seed
+ *
+ * Requer `supabase start` (local) e `prisma migrate deploy` aplicados.
+ */
+import { PrismaClient } from '@prisma/client';
+import { Pool } from 'pg';
+import { PrismaPg } from '@prisma/adapter-pg';
+import { createClient, type SupabaseClient } from '@supabase/supabase-js';
+import {
+  MembershipStatus,
+  UserRole,
+  type Condominium,
+  type Company,
+} from '@prisma/client';
+
+const DEMO_PASSWORD = 'SenhaSegura123';
+
+function getEnv(name: string): string {
+  const value = process.env[name];
+  if (!value) {
+    throw new Error(`Faltando env ${name} para o seed.`);
+  }
+  return value;
+}
+
+async function createCondominium(
+  prisma: PrismaClient,
+  data: { name: string; cnpj: string; address: string },
+): Promise<Condominium> {
+  return prisma.condominium.upsert({
+    where: { cnpj: data.cnpj },
+    update: {},
+    create: data,
+  });
+}
+
+async function createCompany(
+  prisma: PrismaClient,
+  data: { name: string; cnpj: string },
+): Promise<Company> {
+  return prisma.company.upsert({
+    where: { cnpj: data.cnpj },
+    update: {},
+    create: data,
+  });
+}
+
+interface SeedUser {
+  email: string;
+  name: string;
+  role: UserRole;
+  condominium?: Condominium;
+  company?: Company;
+  /** Aprova a membership PENDING criada pelo trigger (RESIDENT pendente fica PENDING). */
+  approveMembership: boolean;
+}
+
+async function ensureUser(
+  prisma: PrismaClient,
+  admin: SupabaseClient,
+  user: SeedUser,
+): Promise<void> {
+  const { email, name, role, condominium, company, approveMembership } = user;
+
+  const existing = await prisma.user.findUnique({ where: { email } });
+  if (existing) {
+    console.log(`skip ${email} (já existe)`);
+    return;
+  }
+
+  // Remove órfãos de auth.users (sem linha em public.users) para o trigger refazer
+  // o sync do zero — idempotência garantida mesmo após limpar o banco Prisma.
+  const { data: listed } = await admin.auth.admin.listUsers({
+    page: 1,
+    perPage: 1000,
+  });
+  const orphan = (listed?.users ?? []).find((u) => u.email === email);
+  if (orphan) {
+    await admin.auth.admin.deleteUser(orphan.id);
+  }
+
+  const userMetadata: Record<string, string> = { name };
+  if (condominium) userMetadata.condominiumId = condominium.id;
+  if (company) userMetadata.companyId = company.id;
+
+  const { data, error } = await admin.auth.admin.createUser({
+    email,
+    password: DEMO_PASSWORD,
+    email_confirm: true,
+    user_metadata: userMetadata,
+  });
+
+  if (error) {
+    throw new Error(`createUser(${email}) falhou: ${error.message}`);
+  }
+
+  // O trigger criou User (role RESIDENT, emailVerified=true) + membership
+  // PENDING (se condominiumId no metadata). Aqui ajusta a semântica real.
+  await prisma.user.update({
+    where: { id: data.user.id },
+    data: { role, companyId: company?.id ?? null },
+  });
+
+  if (condominium && approveMembership) {
+    await prisma.condominiumMembership.update({
+      where: {
+        userId_condominiumId: {
+          userId: data.user.id,
+          condominiumId: condominium.id,
+        },
+      },
+      data: { status: MembershipStatus.APPROVED, approvedAt: new Date() },
+    });
+  }
+
+  console.log(`created ${email} (${role})`);
+}
+
+async function main(): Promise<void> {
+  const databaseUrl = getEnv('DATABASE_URL');
+  const supabaseUrl = getEnv('SUPABASE_URL');
+  const serviceRoleKey = getEnv('SUPABASE_SERVICE_ROLE_KEY');
+
+  const pool = new Pool({ connectionString: databaseUrl });
+  const prisma = new PrismaClient({
+    adapter: new PrismaPg(pool),
+  });
+  const admin = createClient(supabaseUrl, serviceRoleKey, {
+    auth: { persistSession: false, autoRefreshToken: false },
+  });
+
+  const villaVerde = await createCondominium(prisma, {
+    name: 'Residencial Villa Verde',
+    cnpj: '12345678000190',
+    address: 'Av. das Acácias, 100 — Jardins',
+  });
+  const horizonte = await createCondominium(prisma, {
+    name: 'Condomínio Horizonte',
+    cnpj: '98765432000110',
+    address: 'Rua do Sol, 250 — Centro',
+  });
+
+  const alfa = await createCompany(prisma, {
+    name: 'Manutenção Alfa Ltda',
+    cnpj: '55544433000111',
+  });
+
+  const users: SeedUser[] = [
+    {
+      email: 'sindico@condo.app',
+      name: 'Síndico Demo',
+      role: UserRole.SYNDIC,
+      condominium: villaVerde,
+      approveMembership: true,
+    },
+    {
+      email: 'admin@condo.app',
+      name: 'Administrador Demo',
+      role: UserRole.ADMIN,
+      condominium: villaVerde,
+      approveMembership: true,
+    },
+    {
+      email: 'morador@condo.app',
+      name: 'Morador Demo',
+      role: UserRole.RESIDENT,
+      condominium: villaVerde,
+      approveMembership: true,
+    },
+    {
+      email: 'pendente@condo.app',
+      name: 'Residente Pendente',
+      role: UserRole.RESIDENT,
+      condominium: villaVerde,
+      approveMembership: false,
+    },
+    {
+      email: 'prestador@condo.app',
+      name: 'Prestador Demo',
+      role: UserRole.WORKER,
+      company: alfa,
+      approveMembership: false,
+    },
+  ];
+
+  for (const user of users) {
+    await ensureUser(prisma, admin, user);
+  }
+
+  console.log(`\nSeed concluído. Senha de demonstração: ${DEMO_PASSWORD}`);
+  console.log(
+    'Condomínios: Villa Verde (villa verde), Horizonte. Empresa: Manutenção Alfa.',
+  );
+
+  await prisma.$disconnect();
+  await pool.end();
+}
+
+main().catch((err: unknown) => {
+  console.error(err instanceof Error ? err.message : err);
+  process.exit(1);
+});

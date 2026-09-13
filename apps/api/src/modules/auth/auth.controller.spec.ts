@@ -32,8 +32,13 @@ const mockAuthService = {
   login: jest.fn().mockResolvedValue(mockAuthResponse),
   refresh: jest.fn().mockResolvedValue(mockAuthResponse),
   forgotPassword: jest.fn().mockResolvedValue({ message: 'Link enviado' }),
-  resetPassword: jest.fn().mockResolvedValue({ message: 'Senha atualizada com sucesso' }),
+  resetPassword: jest
+    .fn()
+    .mockResolvedValue({ message: 'Senha atualizada com sucesso' }),
   verifyEmail: jest.fn().mockResolvedValue(mockAuthResponse),
+  resendConfirmation: jest
+    .fn()
+    .mockResolvedValue({ message: 'Link reenviado' }),
 };
 
 const mockConfigService = {
@@ -147,8 +152,8 @@ describe('AuthController', () => {
   });
 
   describe('logout', () => {
-    it('should clear both auth cookies and return a message', async () => {
-      const result = await controller.logout(mockResponse as never);
+    it('should clear both auth cookies and return a message', () => {
+      const result = controller.logout(mockResponse as never);
 
       expect(result).toEqual({ message: 'Sessão encerrada' });
       expect(mockResponse.clearCookie).toHaveBeenCalledTimes(2);
@@ -208,6 +213,19 @@ describe('AuthController', () => {
         'refresh_token',
         { ...cookieOptions, maxAge: 30 * 24 * 60 * 60 * 1000 },
       );
+    });
+  });
+
+  describe('resendConfirmation', () => {
+    it('should delegate to service.resendConfirmation with the email', async () => {
+      const dto = { email: 'test@example.com' };
+
+      const result = await controller.resendConfirmation(dto);
+
+      expect(service.resendConfirmation).toHaveBeenCalledWith(
+        'test@example.com',
+      );
+      expect(result).toEqual({ message: 'Link reenviado' });
     });
   });
 });

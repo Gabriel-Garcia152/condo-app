@@ -56,7 +56,7 @@ const mockUser = {
 };
 
 const mockRunTransaction = (tx: typeof mockPrismaService) =>
-  (mockPrismaService.$transaction as jest.Mock).mockImplementation(
+  mockPrismaService.$transaction.mockImplementation(
     (cb: (tx: typeof mockPrismaService) => unknown) => cb(tx),
   );
 
@@ -77,7 +77,8 @@ describe('UsersService', () => {
 
     service = module.get<UsersService>(UsersService);
     prisma = module.get(PrismaService);
-    admin = module.get(SUPABASE_ADMIN_CLIENT).auth.admin;
+    admin = module.get<typeof mockAdminClient>(SUPABASE_ADMIN_CLIENT).auth
+      .admin;
 
     jest.clearAllMocks();
     mockRunTransaction(mockPrismaService);
@@ -94,7 +95,9 @@ describe('UsersService', () => {
         error: null,
       });
       prisma.user.update.mockResolvedValue(mockUser);
-      prisma.condominiumMembership.update.mockResolvedValue({ id: 'membership1' });
+      prisma.condominiumMembership.update.mockResolvedValue({
+        id: 'membership1',
+      });
       prisma.user.findUnique.mockResolvedValue(mockUser);
 
       const dto = {
@@ -121,7 +124,7 @@ describe('UsersService', () => {
         where: {
           userId_condominiumId: { userId: '1', condominiumId: 'condo1' },
         },
-        data: { status: 'APPROVED', approvedAt: expect.any(Date) },
+        data: { status: 'APPROVED', approvedAt: expect.any(Date) as Date },
       });
       expect(result.id).toEqual('1');
     });
@@ -241,7 +244,10 @@ describe('UsersService', () => {
   describe('update', () => {
     it('should update a user without password change', async () => {
       prisma.user.findUnique.mockResolvedValue(mockUser);
-      prisma.user.update.mockResolvedValue({ ...mockUser, name: 'Updated Name' });
+      prisma.user.update.mockResolvedValue({
+        ...mockUser,
+        name: 'Updated Name',
+      });
 
       const result = await service.update('1', { name: 'Updated Name' });
 
@@ -255,8 +261,14 @@ describe('UsersService', () => {
 
     it('should change password via auth.admin when provided', async () => {
       prisma.user.findUnique.mockResolvedValue(mockUser);
-      admin.updateUserById.mockResolvedValue({ data: { user: mockUser }, error: null });
-      prisma.user.update.mockResolvedValue({ ...mockUser, name: 'Updated Name' });
+      admin.updateUserById.mockResolvedValue({
+        data: { user: mockUser },
+        error: null,
+      });
+      prisma.user.update.mockResolvedValue({
+        ...mockUser,
+        name: 'Updated Name',
+      });
 
       await service.update('1', { password: 'new_password' });
 
@@ -286,7 +298,11 @@ describe('UsersService', () => {
         .mockResolvedValueOnce({ id: 'membership1', status: 'PENDING' });
       prisma.$transaction.mockResolvedValue([]);
 
-      const result = await service.updateAccess('1', { status: 'APPROVED' }, actor);
+      const result = await service.updateAccess(
+        '1',
+        { status: 'APPROVED' },
+        actor,
+      );
 
       expect(prisma.$transaction).toHaveBeenCalled();
       expect(result.condominiumId).toEqual('condo1');
@@ -314,7 +330,10 @@ describe('UsersService', () => {
     });
 
     it('should throw NotFoundException when membership does not exist', async () => {
-      prisma.user.findUnique.mockResolvedValue({ ...mockUser, condominiumId: null });
+      prisma.user.findUnique.mockResolvedValue({
+        ...mockUser,
+        condominiumId: null,
+      });
       prisma.condominiumMembership.findUnique
         .mockResolvedValueOnce({ status: 'APPROVED' })
         .mockResolvedValue(null);
@@ -325,7 +344,10 @@ describe('UsersService', () => {
     });
 
     it('should throw ForbiddenException if SYNDIC is not an approved member', async () => {
-      prisma.user.findUnique.mockResolvedValue({ ...mockUser, condominiumId: null });
+      prisma.user.findUnique.mockResolvedValue({
+        ...mockUser,
+        condominiumId: null,
+      });
       prisma.condominiumMembership.findUnique.mockResolvedValue({
         status: 'PENDING',
       });
@@ -376,7 +398,10 @@ describe('UsersService', () => {
     it('should delete the prisma user and the auth user', async () => {
       prisma.user.findUnique.mockResolvedValue(mockUser);
       prisma.user.delete.mockResolvedValue(mockUser);
-      admin.deleteUser.mockResolvedValue({ data: { user: mockUser }, error: null });
+      admin.deleteUser.mockResolvedValue({
+        data: { user: mockUser },
+        error: null,
+      });
 
       await service.remove('1');
 

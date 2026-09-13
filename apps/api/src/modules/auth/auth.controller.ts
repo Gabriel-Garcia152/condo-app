@@ -78,9 +78,7 @@ export class AuthController {
   @Post('logout')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Encerra sessão e limpa os cookies' })
-  async logout(
-    @Res({ passthrough: true }) res: Response,
-  ): Promise<{ message: string }> {
+  logout(@Res({ passthrough: true }) res: Response): { message: string } {
     this.clearAuthCookies(res);
     return { message: 'Sessão encerrada' };
   }
@@ -118,6 +116,16 @@ export class AuthController {
     const result = await this.authService.verifyEmail(dto);
     this.setAuthCookies(res, result.access_token, result.refresh_token);
     return result;
+  }
+
+  @Post('resend-confirmation')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Reenvia o e-mail de confirmação da conta' })
+  @ApiResponse({ status: 200 })
+  async resendConfirmation(
+    @Body() dto: ForgotPasswordDto,
+  ): Promise<{ message: string }> {
+    return this.authService.resendConfirmation(dto.email);
   }
 
   private setAuthCookies(

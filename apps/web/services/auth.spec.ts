@@ -4,6 +4,7 @@ import {
   verifyEmailService,
   forgotPasswordService,
   resetPasswordService,
+  resendConfirmationService,
   getMeService,
   logoutService,
 } from "./auth";
@@ -255,6 +256,27 @@ describe("resetPasswordService", () => {
         password: "NovaSenha123",
       })
     ).rejects.toMatchObject(error);
+  });
+});
+
+describe("resendConfirmationService", () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+  });
+
+  it("reenvia o e-mail de confirmacao", async () => {
+    mockedApi.post.mockResolvedValueOnce({
+      data: { message: "Link reenviado" },
+    });
+
+    const result = await resendConfirmationService({
+      email: "test@condo.app",
+    });
+
+    expect(mockedApi.post).toHaveBeenCalledWith("/auth/resend-confirmation", {
+      email: "test@condo.app",
+    });
+    expect(result.message).toBe("Link reenviado");
   });
 });
 

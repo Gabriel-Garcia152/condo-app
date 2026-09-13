@@ -25,6 +25,7 @@ const mockAnonClient = {
     signInWithPassword: jest.fn(),
     refreshSession: jest.fn(),
     resetPasswordForEmail: jest.fn(),
+    resend: jest.fn(),
     verifyOtp: jest.fn(),
   },
 };
@@ -50,9 +51,7 @@ const mockUser = {
   companyId: null,
   avatarUrl: null,
   isActive: true,
-  memberships: [
-    { id: 'ms1', condominiumId: 'condo1', status: 'APPROVED' },
-  ],
+  memberships: [{ id: 'ms1', condominiumId: 'condo1', status: 'APPROVED' }],
 };
 
 const mockSession = {
@@ -79,8 +78,9 @@ describe('AuthService', () => {
 
     service = module.get<AuthService>(AuthService);
     prisma = module.get(PrismaService);
-    anon = module.get(SUPABASE_ANON_CLIENT).auth;
-    admin = module.get(SUPABASE_ADMIN_CLIENT).auth.admin;
+    anon = module.get<typeof mockAnonClient>(SUPABASE_ANON_CLIENT).auth;
+    admin = module.get<typeof mockAdminClient>(SUPABASE_ADMIN_CLIENT).auth
+      .admin;
 
     jest.clearAllMocks();
   });
@@ -91,7 +91,10 @@ describe('AuthService', () => {
 
   describe('register', () => {
     it('should call signUp with user metadata and return the confirm-email message', async () => {
-      anon.signUp.mockResolvedValue({ data: { user: { id: '1' } }, error: null });
+      anon.signUp.mockResolvedValue({
+        data: { user: { id: '1' } },
+        error: null,
+      });
 
       const dto = {
         name: 'Test User',
@@ -123,7 +126,10 @@ describe('AuthService', () => {
     });
 
     it('should omit condominiumId/companyId from metadata when not provided', async () => {
-      anon.signUp.mockResolvedValue({ data: { user: { id: '1' } }, error: null });
+      anon.signUp.mockResolvedValue({
+        data: { user: { id: '1' } },
+        error: null,
+      });
 
       await service.register({
         name: 'Test User',
@@ -161,7 +167,10 @@ describe('AuthService', () => {
     });
 
     it('should throw ConflictException on unexpected supabase error', async () => {
-      anon.signUp.mockResolvedValue({ data: { user: null }, error: { message: 'boom' } });
+      anon.signUp.mockResolvedValue({
+        data: { user: null },
+        error: { message: 'boom' },
+      });
 
       await expect(
         service.register({
@@ -239,7 +248,10 @@ describe('AuthService', () => {
         data: { session: mockSession, user: { id: '1' } },
         error: null,
       });
-      prisma.user.findUnique.mockResolvedValue({ ...mockUser, isActive: false });
+      prisma.user.findUnique.mockResolvedValue({
+        ...mockUser,
+        isActive: false,
+      });
 
       await expect(
         service.login({ email: 'test@example.com', password: 'Password123' }),
@@ -312,11 +324,38 @@ describe('AuthService', () => {
     });
 
     it('should throw BadRequestException when sending fails', async () => {
-      anon.resetPasswordForEmail.mockResolvedValue({ error: { message: 'boom' } });
+      anon.resetPasswordForEmail.mockResolvedValue({
+        error: { message: 'boom' },
+      });
 
       await expect(service.forgotPassword('test@example.com')).rejects.toThrow(
         BadRequestException,
       );
+    });
+  });
+
+  describe('resendConfirmation', () => {
+    it('should resend a signup confirmation email to WEB_APP_URL/auth/callback', async () => {
+      anon.resend.mockResolvedValue({ error: null });
+
+      const result = await service.resendConfirmation('test@example.com');
+
+      expect(anon.resend).toHaveBeenCalledWith({
+        type: 'signup',
+        email: 'test@example.com',
+        options: { emailRedirectTo: 'http://localhost:3001/auth/callback' },
+      });
+      expect(result).toEqual({
+        message: 'Enviamos um novo link de confirmação para o seu e-mail',
+      });
+    });
+
+    it('should throw BadRequestException when resend fails', async () => {
+      anon.resend.mockResolvedValue({ error: { message: 'boom' } });
+
+      await expect(
+        service.resendConfirmation('test@example.com'),
+      ).rejects.toThrow(BadRequestException);
     });
   });
 
@@ -326,9 +365,16 @@ describe('AuthService', () => {
         data: { user: { id: '1' } },
         error: null,
       });
-      admin.updateUserById.mockResolvedValue({ data: { user: mockUser }, error: null });
+      admin.updateUserById.mockResolvedValue({
+        data: { user: mockUser },
+        error: null,
+      });
 
-      const dto = { email: 'test@example.com', token: 'recovery-otp', password: 'NewPassword123' };
+      const dto = {
+        email: 'test@example.com',
+        token: 'recovery-otp',
+        password: 'NewPassword123',
+      };
 
       const result = await service.resetPassword(dto);
 

@@ -1,5 +1,5 @@
 import type { Provider } from '@nestjs/common';
-import { createClient, type SupabaseClient } from '@supabase/supabase-js';
+import { createClient } from '@supabase/supabase-js';
 import { ConfigService } from '@nestjs/config';
 import {
   SUPABASE_ANON_CLIENT,
@@ -16,7 +16,7 @@ function normalizeUrl(url: string): string {
 function createSupabaseClient(
   config: ConfigService,
   role: 'anon' | 'service-role',
-): SupabaseClient {
+) {
   const url = normalizeUrl(config.getOrThrow<string>('SUPABASE_URL'));
   const key =
     role === 'anon'
@@ -31,8 +31,7 @@ function createSupabaseClient(
 export const supabaseAnonProvider: Provider = {
   provide: SUPABASE_ANON_CLIENT,
   inject: [ConfigService],
-  useFactory: (config: ConfigService) =>
-    createSupabaseClient(config, 'anon'),
+  useFactory: (config: ConfigService) => createSupabaseClient(config, 'anon'),
 };
 
 export const supabaseAdminProvider: Provider = {

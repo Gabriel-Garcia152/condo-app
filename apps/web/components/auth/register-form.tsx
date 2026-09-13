@@ -13,6 +13,7 @@ import {
 import type { ICreateUserInput } from "@condo-app/shared-types";
 import { getRegisterErrorMessage } from "@/lib/error-handler";
 import { useAuth } from "@/providers/auth-context";
+import { resendConfirmationService } from "@/services/auth";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { CondominiumSearch } from "@/components/condominium/condominium-search";
@@ -48,6 +49,9 @@ export function RegisterForm() {
   const [registeredMessage, setRegisteredMessage] = useState<string | null>(
     null
   );
+  const [isResending, setIsResending] = useState(false);
+  const [resendSuccess, setResendSuccess] = useState(false);
+  const [resendError, setResendError] = useState<string | null>(null);
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const { name, value } = e.target;
@@ -86,6 +90,24 @@ export function RegisterForm() {
     }
   };
 
+  const handleResend = async () => {
+    if (!registeredEmail) return;
+    setResendError(null);
+    setResendSuccess(false);
+    setIsResending(true);
+
+    try {
+      await resendConfirmationService({ email: registeredEmail });
+      setResendSuccess(true);
+    } catch (err: unknown) {
+      setResendError(
+        getRegisterErrorMessage(err)
+      );
+    } finally {
+      setIsResending(false);
+    }
+  };
+
   if (registeredEmail) {
     return (
       <Card className="w-full max-w-md backdrop-blur-md bg-white/90 border border-zinc-200/50 shadow-2xl shadow-zinc-200/30 dark:bg-zinc-950/85 dark:border-zinc-800/50 dark:shadow-black/50">
@@ -100,10 +122,31 @@ export function RegisterForm() {
             {registeredMessage}
           </CardDescription>
         </CardHeader>
-        <CardContent className="text-center pb-2">
+        <CardContent className="space-y-3 text-center pb-2">
           <div className="rounded-xl bg-zinc-50 border border-zinc-200 px-4 py-3 text-sm font-semibold text-zinc-700 dark:bg-zinc-900/60 dark:border-zinc-800 dark:text-zinc-300">
             {registeredEmail}
           </div>
+
+          {resendError && (
+            <p className="text-sm text-red-600 dark:text-red-400">
+              Não foi possível reenviar o e-mail. Tente novamente.
+            </p>
+          )}
+          {resendSuccess && (
+            <p className="text-sm text-emerald-600 dark:text-emerald-400">
+              E-mail de confirmação reenviado. Confira sua caixa de entrada.
+            </p>
+          )}
+
+          <Button
+            type="button"
+            variant="outline"
+            className="w-full"
+            isLoading={isResending}
+            onClick={handleResend}
+          >
+            Reenviar e-mail de confirmação
+          </Button>
         </CardContent>
         <CardFooter className="flex justify-center border-t border-zinc-100 pt-5 pb-6 dark:border-zinc-900">
           <p className="text-xs text-zinc-500 dark:text-zinc-400">

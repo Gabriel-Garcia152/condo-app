@@ -57,6 +57,29 @@ export class AuthService {
     };
   }
 
+  async resendConfirmation(email: string): Promise<{ message: string }> {
+    const redirectTo = `${this.configService.get<string>(
+      'WEB_APP_URL',
+      'http://localhost:3001',
+    )}/auth/callback`;
+
+    const { error } = await this.anon.auth.resend({
+      type: 'signup',
+      email,
+      options: { emailRedirectTo: redirectTo },
+    });
+
+    if (error) {
+      throw new BadRequestException(
+        'Não foi possível reenviar a confirmação de e-mail',
+      );
+    }
+
+    return {
+      message: 'Enviamos um novo link de confirmação para o seu e-mail',
+    };
+  }
+
   async login(dto: LoginDto): Promise<AuthResponseDto> {
     const { data, error } = await this.anon.auth.signInWithPassword({
       email: dto.email,
@@ -129,10 +152,12 @@ export class AuthService {
       throw new UnauthorizedException('Código inválido ou expirado');
     }
 
-    const { error: updateError } =
-      await this.admin.auth.admin.updateUserById(data.user.id, {
+    const { error: updateError } = await this.admin.auth.admin.updateUserById(
+      data.user.id,
+      {
         password: dto.password,
-      });
+      },
+    );
 
     if (updateError) {
       throw new BadRequestException('Não foi possível atualizar a senha');
@@ -160,7 +185,9 @@ export class AuthService {
     };
   }
 
-  private async buildAuthUser(userId: string): Promise<AuthResponseDto['user']> {
+  private async buildAuthUser(
+    userId: string,
+  ): Promise<AuthResponseDto['user']> {
     const dbUser = await this.prisma.user.findUnique({
       where: { id: userId },
       include: { memberships: true },
@@ -174,9 +201,7 @@ export class AuthService {
     }
 
     const membership = dbUser.condominiumId
-      ? dbUser.memberships.find(
-          (m) => m.condominiumId === dbUser.condominiumId,
-        )
+      ? dbUser.memberships.find((m) => m.condominiumId === dbUser.condominiumId)
       : undefined;
 
     return {

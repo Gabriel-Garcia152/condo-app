@@ -164,7 +164,7 @@ sem migração nem transição de credenciais.
 | Migração de usuários | **Drop + reseed** do zero (alpha) — sem reset forçado, sem conversão de ids |
 | Confirmação de email | **Ligada** em dev e prod (fluxo completo com Inbucket; register mostra "verifique seu email") |
 | Cliente Supabase (API) | **Dois clients**: anon p/ register/login/refresh; service role só p/ ops admin |
-| Dependências legadas | `bcrypt`/`JwtModule` removidos **no commit do cutover** (swap das env vars) |
+| Dependências legadas | `bcrypt`/`JwtModule` removidos **no commit do cutover** — concluído (swap das env vars) |
 | Validação de token (API) | **JWKS com fallback HS256**; `/uploads` valida assinatura **sem round-trip ao banco** |
 | Refresh no Axios | Fila com **promise lock** para reqs concorrentes (Anexo B) |
 
@@ -220,12 +220,13 @@ sem migração nem transição de credenciais.
 9. **Fonte de verdade de "usuário desativado".** Existem agora `User.isActive` (local) e a
    suspensão do GoTrue (`auth.admin`). Definir qual orquestra o outro (ex.: `isActive` espelha a
    suspensão via trigger/job, ou o app consulta o Supabase na validação) para não duplicar estado.
-   **Pendente:** decidir antes do merge (decisão provável para alpha: `isActive` local continua
-   sendo a fonte, com suspensão acionada via `auth.admin`).
+   **Resolvido (D-9):** `User.isActive` local é a fonte; a suspensão é acionada via `auth.admin`
+   (o trigger `on_auth_user_updated` continua sincronizando `email_confirmed_at`).
 
 10. **Reenvio de confirmação de e-mail.** Com "Confirm email" habilitado, o registro exige clique no
-    link; falta descrever `POST /auth/resend-confirmation` (ou fluxo equivalente) e o UX de
-    "verificar caixa de entrada".
+    link. **Resolvido:** `POST /auth/resend-confirmation` implementado via `anon.auth.resend({ type: 'signup' })`
+    (usa `WEB_APP_URL/auth/callback` como `emailRedirectTo`); o `register-form` exibe estado
+    "verifique seu e-mail" com botão **Reenviar e-mail de confirmação** (feedback de sucesso/erro).
 
 ### Cutover — simplificado pelo alpha
 
@@ -233,6 +234,8 @@ sem migração nem transição de credenciais.
     (a) `prisma migrate deploy` (schema + trigger) nos dois bancos; (b) swap das env vars
     (`SUPABASE_*` entram, `JWT_SECRET*`/`bcrypt` saem) **no mesmo commit** da remoção de
     `JwtModule`/`bcrypt`/`PasswordService` — o app não sobe em estado intermediário; (c) reseed.
+    **Concluído:** `PasswordModule`/`bcrypt`/`@nestjs/jwt` removidos, env vars trocadas e seed de
+    dev (`auth.admin.createUser`) aplicado e validado.
     Rollback: reverter o commit (env antigas continuam válidas enquanto `auth.users` e
     `public.users` coexistem).
 
