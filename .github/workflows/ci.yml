@@ -12,7 +12,11 @@ on:
       - develop
 
 env:
-  DATABASE_URL: 'postgresql://user:password@localhost:5432/nest_app?schema=public'
+  DATABASE_URL: 'postgresql://postgres:postgres@localhost:54322/postgres'
+  SUPABASE_URL: 'http://localhost:54321'
+  SUPABASE_ANON_KEY: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZS1kZW1vIiwicm9sZSI6ImFub24iLCJleHAiOjE5ODM4MTI5OTZ9.CRXP1A7WOeoJeXxjNni43kdQwgnWNReilDMblYTn_I0'
+  SUPABASE_SERVICE_ROLE_KEY: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZS1kZW1vIiwicm9sZSI6InNlcnZpY2Vfcm9sZSIsImV4cCI6MTk4MzgxMjk5Nn0.EGIM96RAZx35lJzdJsyH-qQwv8Hdp7fsn3W0YpN81IU'
+  SUPABASE_JWT_SECRET: 'super-secret-jwt-token-with-at-least-32-characters-long'
 
 jobs:
   lint:
@@ -32,25 +36,19 @@ jobs:
   test:      
     runs-on: ubuntu-latest
 
-    services:
-      postgres:
-        image: postgres:15
-        env:
-          POSTGRES_USER: user
-          POSTGRES_PASSWORD: password
-          POSTGRES_DB: nest_app
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd="pg_isready -U user"
-          --health-interval=5s
-          --health-timeout=5s
-          --health-retries=5
-
     steps:
       - uses: actions/checkout@v4
 
       - uses: ./.github/actions/setup
+
+      - name: Install Supabase CLI
+        uses: supabase/setup-cli@v1
+        with:
+          version: 2.117.0
+
+      - name: Start Supabase local stack
+        shell: bash
+        run: supabase start -x edge-runtime,studio,imgproxy,storage-api,postgres-meta,logflare,vector,realtime
 
       - name: Prisma Generate
         run: npm run -w @condo-app/api prisma:generate
