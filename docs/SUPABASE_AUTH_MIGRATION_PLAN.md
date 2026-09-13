@@ -1,6 +1,7 @@
 # Plano de Desenvolvimento — Migração da Autenticação para Supabase Auth
 
-**Status:** Em planejamento
+**Status:** Aprovado — pronto para implementação
+**Revisão:** 2026-09-12 — alpha: drop + reseed; clientes anon + service role; confirm email ligado; validação JWKS + fallback HS256
 **Relacionado:** [ADR-0003](adr/0003-supabase-auth-migration.md)
 **Estratégia de dev:** Supabase CLI local (`supabase start`) — paridade com prod
 **Dono do schema do trigger:** migração Prisma (SQL cru)
@@ -11,13 +12,15 @@
 
 Migrar a identidade de JWT próprio (bcrypt + `@nestjs/jwt`) para Supabase Auth
 (GoTrue), preservando cookie `auth-token` httpOnly, guards/roles no NestJS e
-garantindo homogeneidade entre desenvolvimento e produção.
+garantindo homogeneidade entre desenvolvimento e produção. O app está em fase **alpha**
+e a perda de dados é aceitável: usuários existentes são **recriados do zero (drop + reseed)**,
+sem migração nem transição de credenciais.
 
 ## Princípios de homogeneidade
 
 1. A API lê apenas ENV VARS — dev aponta para o Supabase local, prod para o projeto cloud.
 2. `DATABASE_URL` de dev passa a ser o Postgres do Supabase local (porta 54322).
-3. Trigger `auth.users → public.users` versionado como migração Prisma → idêntico nos dois bancos.
+3. Trigger `auth.users → public.users` (usuário **e** membership PENDING) versionado como migração Prisma → idêntico nos dois bancos.
 4. Seeding de dev via `auth.admin.createUser` (cria linha em `auth.users` de verdade).
 5. CI roda `supabase start` para exercitar o mesmo caminho de código do prod.
 6. Storage continua MinIO nos dois ambientes (ADR-0001) — eixo não move nesta migração.
@@ -32,12 +35,16 @@ garantindo homogeneidade entre desenvolvimento e produção.
   nativamente pelo **Inbucket** do stack local (UI em `http://localhost:54324`) — emails
   transacionais (confirmação/reset) são capturados localmente, sem infraestrutura extra.
 - Remover/desabilitar serviço `postgres` do `docker-compose.yaml`; manter `minio`, `api`, `web`.
+- Container `api` alcança o Supabase do host via **`host.docker.internal:54322`** — no Linux,
+  adicionar `extra_hosts: ["host.docker.internal:host-gateway"]` ao serviço; `DATABASE_URL` de
+  dev vira `postgresql://postgres:postgres@host.docker.internal:54322/postgres`.
 - Workflow: `supabase start` + `docker compose up -d minio api web`.
 - Documentar onboarding em `apps/api/.env.example` e `apps/web/README.md`.
 
 ### 2. Variáveis de ambiente
-- Entram: `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `SUPABASE_JWT_SECRET`.
-- Sai: `JWT_SECRET`, `JWT_EXPIRES_IN`, `bcrypt` e dependências de criptografia legadas.
+- Entram: `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `SUPABASE_JWT_SECRET`
+  (o `JWT secret` é usado apenas como **fallback HS256** da validação por JWKS).
+- Saem: `JWT_SECRET`, `JWT_EXPIRES_IN`, `bcrypt` — **no commit do cutover** (o app não sobe sem eles até o swap das env vars).
 - Atualizar `.env.example`, `apps/api/.env.example`, `docker-compose.yaml`, `docker-compose.prod.yaml`.
 - Fail-fast no boot (`getOrThrow` das 4 vars); prod exige URL https + key forte.
 
@@ -46,26 +53,36 @@ garantindo homogeneidade entre desenvolvimento e produção.
 - `User.condominiumId String?` — preenchido no signup via `raw_user_meta_data` (o frontend envia
   `condominiumId` em `options.data.user_metadata` na chamada inicial de `signUp`).
 - Nova migração Prisma com SQL cru: função `handle_new_user()` extrai `condominiumId` do JSON
-  `raw_user_meta_data->>'condominiumId'` (uuid) e insere em `public.users`; trigger `on_auth_user_updated`
-  reflete `email_confirmed_at → emailVerified`.
+  `raw_user_meta_data->>'condominiumId'` (uuid), insere em `public.users` **e cria a
+  `CondominiumMembership` (PENDING)** no mesmo momento — criação atômica no banco, sem gap de
+  membership no fluxo novo (was risco #2); trigger `on_auth_user_updated` reflete
+  `email_confirmed_at → emailVerified`.
 - `prisma generate` + `prisma migrate deploy` contra os dois bancos (SQL completo no Anexo A).
 
 ### 4. Backend — módulo auth
-- `auth.module.ts`: provider `createClient` (`SUPABASE_URL` + service role); remover `JwtModule`
-  e `bcrypt` (e dependências de criptografia legadas) imediatamente.
-- `jwt.strategy.ts`: validação **HS256 com `SUPABASE_JWT_SECRET`** (passport-jwt, sem JWKS).
-  Carrega usuário do Prisma por `sub`; mantém checks `isActive` + membership; retorna
-  `{ id, email, role, condominiumId, companyId, isActive }`.
+- `auth.module.ts`: provider com **dois clients** Supabase:
+  - **anon** (`SUPABASE_URL` + `SUPABASE_ANON_KEY`) para register/login/refresh — preserva o fluxo
+    de confirmação de email (service role **confirmaria usuários automaticamente**);
+  - **service role** (`SUPABASE_SERVICE_ROLE_KEY`) apenas para ops admin (seed,
+    `auth.admin.updateUserById`, `createUser`).
+  `JwtModule` e `bcrypt` (e dependências de criptografia legadas) saem **no commit do cutover**.
+- `jwt.strategy.ts`: validação do access token **por JWKS** (`/auth/v1/.well-known/jwks.json`)
+  **com fallback HS256** (`SUPABASE_JWT_SECRET`) — cobre projetos que emitem RS256 ou HMAC.
+  Checa `aud='authenticated'`/`iss`/leeway de `exp`; carrega usuário do Prisma por `sub`; mantém
+  checks `isActive` + membership; retorna `{ id, email, role, condominiumId, companyId, isActive }`.
 - Middleware `/uploads` (`main.ts`): valida **apenas a assinatura matemática** do access token
-  (HS256 com `SUPABASE_JWT_SECRET`) — **sem round-trip ao banco** e sem consulta a `public.users`.
-- `auth.service.ts`: `register` → `signUp`/`auth.admin.createUser` + perfil;
+  (JWKS → fallback HS256 + `aud`/`iss`) — **sem round-trip ao banco** e sem consulta a `public.users`.
+- `auth.service.ts`: `register` → `signUp` (client anon) + membership criada pelo trigger;
   `login` → `signInWithPassword`; novo `refresh` (grant_type=refresh_token).
-- `auth.controller.ts`: cookie `auth-refresh-token` httpOnly; `POST /auth/refresh`.
+- `auth.controller.ts`: cookie `auth-refresh-token` httpOnly; `POST /auth/refresh` **re-setando os
+  dois cookies** (`auth-token` + `auth-refresh-token`); logout **limpa os dois** cookies.
 - `users.service.ts`: troca de senha via `auth.admin.updateUserById`.
 
 ### 5. Backend — reset/verificação de email
 - `POST /auth/forgot-password` → `resetPasswordForEmail(email, { redirectTo })`.
-- `POST /auth/reset-password` → `auth.admin.updateUserById({ password })`.
+- `POST /auth/reset-password` → `verifyOtp({ type: 'recovery' }, token_hash)` (uso único,
+  vinculado ao e-mail) **antes** de `auth.admin.updateUserById({ password })` — sem isso o endpoint
+  vira reset de senha arbitrário (risco #3).
 - `POST /auth/verify-email` → `verifyOtp`/`exchangeCodeForSession`.
 - Rate limiting existente mantido (endpoints de forgot/reset/verify).
 
@@ -77,28 +94,37 @@ garantindo homogeneidade entre desenvolvimento e produção.
 - `login-form.tsx`: ativar "Esqueceu a senha?" → `POST /auth/forgot-password`.
 - `register-form.tsx` / chamadas de `signUp`: enviar `condominiumId` em
   `options.data.user_metadata` para o trigger injetar em `public.users`.
+- **Confirm email ligado:** `signUp` **não retorna sessão/access token** — `auth-context` e o
+  `register-form` ganham estado "verifique a caixa de entrada" (sem redirect imediato para
+  `/dashboard`); o contrato atual do `IAuthResponse` na UI muda.
 - `error-handler.ts`: mensagens "Email not confirmed" e expiração de OTP.
 
 ### 7. Dados e migração de usuários
-- **Estratégia oficial:** forçar `resetPasswordForEmail` para **todos** os usuários ativos;
-  sem transição híbrida, sem fallback bcrypt.
-- Remover `bcrypt` e dependências de criptografia legadas do `package.json` **imediatamente**
-  (campo `passwordHash` não é mantido).
-- Seeding de dev via `auth.admin.createUser` (cria linha em `auth.users` de verdade).
+- **Estratégia (alpha, perda de dados aceitável): drop + reseed.** Nenhum dado de usuário é
+  preservado — **não há** conversão `public.users → auth.users`, reset forçado de senha, nem
+  preservação de `User.id`/FKs. Isso elimina os riscos #1, #5, #8 e #11 do plano original.
+- Remover `bcrypt` e dependências de criptografia legadas do `package.json` **no commit do
+  cutover** (campo `passwordHash` não é mantido).
+- Seeding de dev e prod (alpha) via `auth.admin.createUser` (cria linha em `auth.users` de verdade)
+  + `auth.admin.updateUserById` para roles SYNDIC/ADMIN/WORKER, `companyId` e memberships
+  APPROVED — o trigger cria o padrão RESIDENT.
 
 ### 8. CI
 - Job de testes executa `supabase start` (i.e. `supabase/action`), aplica migrações
-  + trigger, roda suíte de auth.
+  + trigger, roda suíte de auth. `DATABASE_URL` de CI passa a apontar para a porta **54322**
+  (Supabase local), substituindo o serviço `postgres` atual (porta 5432).
 
 ### 9. Fechamento
-- Atualizar docs: ADR-0003 (Proposed → Accepted), `PRODUCTION_READINESS.md`, `apps/web/README.md`.
+- Atualizar docs: `PRODUCTION_READINESS.md` (seção de autenticação) e `apps/web/README.md`
+  (onboarding). ADR-0003 já está **Accepted**.
 
 ---
 
 ## Configuração externa necessária (Supabase Dashboard — produção)
 
 - [ ] Criar projeto Supabase e anotar `Project URL`, `anon key`, `service_role key`
-      (Settings → API) e `JWT secret` (Settings → API → JWT Settings).
+      (Settings → API) e `JWT secret` (Settings → API → JWT Settings) — usado como fallback
+      da validação por JWKS.
 - [ ] Authentication → Sign In / Up: habilitar **Confirm email**.
 - [ ] Authentication → URL Configuration:
   - **Site URL**: `https://condo-app-web-delta.vercel.app`
@@ -118,6 +144,8 @@ garantindo homogeneidade entre desenvolvimento e produção.
 - [ ] Email/OTP: **Inbucket nativo** do `supabase start` (UI em `http://localhost:54324`) —
       captura emails transacionais; nenhuma infra adicional.
 - [ ] Anotar env vars impressas pelo `supabase start` para `apps/api/.env`.
+- [ ] Container `api` do compose: `extra_hosts: ["host.docker.internal:host-gateway"]` (Linux)
+      e `DATABASE_URL=postgresql://postgres:postgres@host.docker.internal:54322/postgres`.
 
 ## Configuração externa — plataformas
 
@@ -133,10 +161,80 @@ garantindo homogeneidade entre desenvolvimento e produção.
 |------|---------|
 | Email em dev | **Inbucket** nativo do `supabase start` (porta 54324); sem Mailpit, sem infra extra |
 | `condominiumId` no signup | Frontend envia em `user_metadata`; trigger extrai de `raw_user_meta_data` |
-| Migração de usuários | **Reset de senha forçado** para todos os ativos; sem híbrida com bcrypt |
-| Dependências legadas | `bcrypt` e criptografia legada removidos **imediatamente** |
-| Validação de token (API) | **HS256** com `SUPABASE_JWT_SECRET`; `/uploads` valida assinatura **sem round-trip ao banco** |
+| Migração de usuários | **Drop + reseed** do zero (alpha) — sem reset forçado, sem conversão de ids |
+| Confirmação de email | **Ligada** em dev e prod (fluxo completo com Inbucket; register mostra "verifique seu email") |
+| Cliente Supabase (API) | **Dois clients**: anon p/ register/login/refresh; service role só p/ ops admin |
+| Dependências legadas | `bcrypt`/`JwtModule` removidos **no commit do cutover** (swap das env vars) |
+| Validação de token (API) | **JWKS com fallback HS256**; `/uploads` valida assinatura **sem round-trip ao banco** |
 | Refresh no Axios | Fila com **promise lock** para reqs concorrentes (Anexo B) |
+
+## Riscos, lacunas e decisões pendentes
+
+> Revisão 2026-09-12 — após as decisões de **drop + reseed** (alpha, perda de dados aceitável),
+> clientes **anon + service role**, **confirm email ligado** e validação **JWKS + fallback HS256**.
+> Itens do plano original marcados **Resolvido** foram eliminados pelas novas decisões.
+
+### Críticos — resolvidos pelas novas decisões
+
+1. **Preservar `User.id` na migração de usuários.** `Request.requesterId`, `Budget.workerId` e
+   `CondominiumMembership.userId` referenciam `public.users.id`. ~~Reset forçado não garante o mesmo
+   uid~~ → **Resolvido:** alpha adota **drop + reseed**; nenhum usuário é convertido, `auth.admin
+   .createUser` gera ids novos e as FKs são re-apontadas pelo reseed (sem script de cutover).
+
+2. **Criar a `CondominiumMembership` (PENDING) no fluxo novo.** Hoje o `register` grava `User` +
+   vínculo PENDING em transação (`auth.service.ts`). ~~API faz upsert pós-signUp~~ → **Resolvido:**
+   o trigger `handle_new_user()` (Anexo A) cria o `User` **e** a `CondominiumMembership(PENDING)`
+   a partir do `condominiumId` do `raw_user_meta_data` — criação atômica no banco, sem chamada
+   extra e sem janela de orfanato. O `condominiumId` segue opcional no formulário.
+
+### Segurança — fechar antes do merge do módulo auth
+
+3. **`/auth/reset-password` não pode trocar senha sem validar o OTP.** Trocar via
+   `auth.admin.updateUserById` exige `verifyOtp({ type: 'recovery', token_hash })` **antes**, com
+   bind ao e-mail/usuário e uso único. Sem isso, endpoint vira reset de senha arbitrário.
+
+4. **Validação do access token com `aud`/`iss`/`alg` explícitos.** Checar `aud = 'authenticated'`
+   (e `iss` do projeto) no `jwt.strategy` e no middleware de `/uploads` — sem isso, JWTs
+   `anon`/`service_role` (longevos) do mesmo projeto passam na validação matemática. **Atualizado:**
+   a validação é por **JWKS** (`/auth/v1/.well-known/jwks.json`) **com fallback HS256**
+   (`SUPABASE_JWT_SECRET`). Documentar leeway de `exp`.
+
+5. **`/uploads` sem revogação de `isActive`.** Assinatura pura permite ler arquivos até `exp` após
+   desativação da conta. Aceitável para MVP, mas: reduzir `exp` do access token, ou migrar para
+   bucket privado + signed URL (MinIO suporta), e registrar a janela máxima tolerada.
+
+6. **Cookies de sessão.** `auth-refresh-token` com `path=/api/auth` (não trafega em toda
+   requisição), `httpOnly`, `secure`, `sameSite='lax'`; **logout limpa os dois cookies** (`auth-token`
+   + `auth-refresh-token`); `POST /auth/refresh` **re-seta os dois**.
+
+### Design — decidir e anotar como check-list
+
+7. **Rotação de refresh entre abas.** O promise-lock do Anexo B é por aba; duas abas geram dois
+   refreshes concorrentes e o GoTrue invalida a sessão (reuso). Mitigação: `BroadcastChannel` para
+   compartilhar o lock, ou aceitar como limitação documentada.
+
+8. **Provisionamento de SYNDIC/WORKER.** ~~Trigger fixa `role='RESIDENT'` sem fluxo~~ →
+   **Resolvido:** o reseed usa `auth.admin.createUser` + `auth.admin.updateUserById` para definir
+   `role`, `companyId`, `condominiumId` e memberships APPROVED (o trigger cria o padrão RESIDENT).
+
+9. **Fonte de verdade de "usuário desativado".** Existem agora `User.isActive` (local) e a
+   suspensão do GoTrue (`auth.admin`). Definir qual orquestra o outro (ex.: `isActive` espelha a
+   suspensão via trigger/job, ou o app consulta o Supabase na validação) para não duplicar estado.
+   **Pendente:** decidir antes do merge (decisão provável para alpha: `isActive` local continua
+   sendo a fonte, com suspensão acionada via `auth.admin`).
+
+10. **Reenvio de confirmação de e-mail.** Com "Confirm email" habilitado, o registro exige clique no
+    link; falta descrever `POST /auth/resend-confirmation` (ou fluxo equivalente) e o UX de
+    "verificar caixa de entrada".
+
+### Cutover — simplificado pelo alpha
+
+11. **Sequência de cutover.** ~~Conversão de usuários sem janela de login~~ → **Resolvido:**
+    (a) `prisma migrate deploy` (schema + trigger) nos dois bancos; (b) swap das env vars
+    (`SUPABASE_*` entram, `JWT_SECRET*`/`bcrypt` saem) **no mesmo commit** da remoção de
+    `JwtModule`/`bcrypt`/`PasswordService` — o app não sobe em estado intermediário; (c) reseed.
+    Rollback: reverter o commit (env antigas continuam válidas enquanto `auth.users` e
+    `public.users` coexistem).
 
 ## Anexo A — Trigger SQL (migração Prisma, SQL cru)
 
@@ -160,6 +258,14 @@ BEGIN
           v_condominium_id,
           'RESIDENT')
   ON CONFLICT (id) DO NOTHING;
+
+  -- Membership PENDING criada no banco, atômica com o User (elimina o gap do fluxo novo)
+  IF v_condominium_id IS NOT NULL THEN
+    INSERT INTO public."CondominiumMembership" (id, "userId", "condominiumId", status)
+    VALUES (gen_random_uuid(), new.id, v_condominium_id, 'PENDING')
+    ON CONFLICT ("userId", "condominiumId") DO NOTHING;
+  END IF;
+
   RETURN new;
 END;
 $$;
