@@ -136,21 +136,26 @@ sem migração nem transição de credenciais.
   - **Site URL**: `https://condo-app-web-delta.vercel.app`
   - **Redirect URLs**: `https://condo-app-web-delta.vercel.app/auth/callback`,
     `https://condo-app-web-delta.vercel.app/reset-password`
-- [ ] Authentication → Email Templates: personalizar Confirmation e Reset Password
-      (botão/link com redirectTo correto).
+- [x] Authentication → Email Templates: personalizar Confirmation e Reset Password
+      (botão/link com redirectTo correto). **Feito via config.toml + `supabase/templates/`
+      (confirmation.html, recovery.html), já ativos localmente**; para produção, colar o
+      conteúdo dos mesmos arquivos no dashboard.
 - [ ] Authentication → SMTP: configurar SendGrid/Resend (entregabilidade, 16h OTP).
-- [ ] **Segurança**: `service_role_key` e `JWT secret` apenas em ENV server-side;
-      nunca no frontend, nele CI, nem em logs.
+- [x] **Segurança**: `service_role_key` e `JWT secret` apenas em ENV server-side;
+      nunca no frontend, nele CI, nem em logs. **Feito:** chaves hardcoded removidas do CI
+      (etapa 8 — lidas de `supabase status -o env`); frontend não tem chaves; compose de dev
+      usa apenas os defaults locais do `supabase start`; prod exige as vars (`:?`).
 - [ ] (Opcional) Providers OAuth (Google/GitHub) posteriormente em Authentication → Providers.
 
 ## Configuração externa — ambiente local (`supabase/config.toml`)
 
-- [ ] `site_url = "http://localhost:3001"` e `additional_redirect_urls` com callbacks locais.
-- [ ] `enable_confirmations = true`.
-- [ ] Email/OTP: **Inbucket nativo** do `supabase start` (UI em `http://localhost:54324`) —
+- [x] `site_url = "http://localhost:3001"` e `additional_redirect_urls` com callbacks locais.
+- [x] `enable_confirmations = true`.
+- [x] Email/OTP: **Inbucket nativo** do `supabase start` (UI em `http://localhost:54324`) —
       captura emails transacionais; nenhuma infra adicional.
-- [ ] Anotar env vars impressas pelo `supabase start` para `apps/api/.env`.
-- [ ] Container `api` do compose: `extra_hosts: ["host.docker.internal:host-gateway"]` (Linux)
+- [x] Anotar env vars impressas pelo `supabase start` para `apps/api/.env`.
+      **Feito:** `.env` local atualizado (DATABASE_URL 54322 + `SUPABASE_*`; `JWT_SECRET*` removidos).
+- [x] Container `api` do compose: `extra_hosts: ["host.docker.internal:host-gateway"]` (Linux)
       e `DATABASE_URL=postgresql://postgres:postgres@host.docker.internal:54322/postgres`.
 
 ## Configuração externa — plataformas
@@ -159,7 +164,7 @@ sem migração nem transição de credenciais.
       `SUPABASE_SERVICE_ROLE_KEY`, `SUPABASE_JWT_SECRET`; remover `JWT_SECRET*`, `JWT_EXPIRES_IN`.
 - [ ] **Vercel (Frontend)**: remover `JWT_SECRET` se exposto (não deveria estar);
       garantir `API_URL` apontando para a API (rewrites ADR-0002).
-- [ ] **CI/CD**: provisionar ambiente de testes com Supabase local (etapa 8).
+- [x] **CI/CD**: provisionar ambiente de testes com Supabase local (etapa 8).
 
 ## Decisões definitivas
 
