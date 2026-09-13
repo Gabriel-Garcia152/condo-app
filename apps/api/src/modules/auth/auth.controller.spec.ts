@@ -4,26 +4,40 @@ import { AuthController } from './auth.controller';
 import { AuthService } from './auth.service';
 import { UserRole } from '@condo-app/shared-types';
 
+const mockAuthUser = {
+  id: '1',
+  name: 'Test User',
+  email: 'test@example.com',
+  role: UserRole.RESIDENT,
+  condominiumId: 'condo1',
+  membershipStatus: 'APPROVED',
+  companyId: undefined,
+  avatarUrl: undefined,
+  isActive: true,
+};
+
 const mockAuthResponse = {
-  access_token: 'mock_jwt_token',
-  user: {
-    id: '1',
-    name: 'Test User',
-    email: 'test@example.com',
-    role: UserRole.RESIDENT,
-    condominiumId: 'condo1',
-    companyId: undefined,
-  },
+  access_token: 'access_token',
+  refresh_token: 'refresh_token',
+  user: mockAuthUser,
+};
+
+const mockRegisterResult = {
+  email: 'test@example.com',
+  message: 'Verifique sua caixa de entrada para confirmar o e-mail',
 };
 
 const mockAuthService = {
-  register: jest.fn().mockResolvedValue(mockAuthResponse),
+  register: jest.fn().mockResolvedValue(mockRegisterResult),
   login: jest.fn().mockResolvedValue(mockAuthResponse),
+  refresh: jest.fn().mockResolvedValue(mockAuthResponse),
+  forgotPassword: jest.fn().mockResolvedValue({ message: 'Link enviado' }),
+  resetPassword: jest.fn().mockResolvedValue({ message: 'Senha atualizada com sucesso' }),
+  verifyEmail: jest.fn().mockResolvedValue(mockAuthResponse),
 };
 
 const mockConfigService = {
   get: jest.fn().mockImplementation((key: string, defaultValue?: string) => {
-    if (key === 'JWT_EXPIRES_IN') return '7d';
     if (key === 'NODE_ENV') return 'test';
     return defaultValue;
   }),
@@ -34,9 +48,19 @@ const mockResponse = {
   clearCookie: jest.fn(),
 };
 
+const buildReq = (cookies: Record<string, string> = {}) =>
+  ({ cookies }) as never;
+
 describe('AuthController', () => {
   let controller: AuthController;
   let service: typeof mockAuthService;
+
+  const cookieOptions = {
+    httpOnly: true,
+    secure: false,
+    sameSite: 'lax',
+    path: '/',
+  };
 
   beforeEach(async () => {
     const module: TestingModule = await Test.createTestingModule({
@@ -58,60 +82,131 @@ describe('AuthController', () => {
   });
 
   describe('register', () => {
-    it('should call AuthService.register, set cookie, and return the result', async () => {
+    it('should delegate to service.register and NOT set any cookies', async () => {
       const dto = {
         name: 'Test User',
         email: 'test@example.com',
-        password: 'password123',
+        password: 'Password123',
         role: UserRole.RESIDENT,
         condominiumId: 'condo1',
       };
 
-      const result = await controller.register(dto, mockResponse as never);
+      const result = await controller.register(dto);
 
       expect(service.register).toHaveBeenCalledWith(dto);
-      expect(result).toEqual(mockAuthResponse);
-      expect(mockResponse.cookie).toHaveBeenCalledWith(
-        'auth-token',
-        'mock_jwt_token',
-        expect.objectContaining({
-          httpOnly: true,
-          path: '/',
-        }),
-      );
+      expect(result).toEqual(mockRegisterResult);
+      expect(mockResponse.cookie).not.toHaveBeenCalled();
     });
   });
 
   describe('login', () => {
-    it('should call AuthService.login, set cookie, and return the result', async () => {
-      const dto = {
-        email: 'test@example.com',
-        password: 'password123',
-      };
+    it('should call service.login, set auth cookies, and return the result', async () => {
+      const dto = { email: 'test@example.com', password: 'Password123' };
 
       const result = await controller.login(dto, mockResponse as never);
 
       expect(service.login).toHaveBeenCalledWith(dto);
       expect(result).toEqual(mockAuthResponse);
+      expect(mockResponse.cookie).toHaveBeenCalledTimes(2);
       expect(mockResponse.cookie).toHaveBeenCalledWith(
         'auth-token',
-        'mock_jwt_token',
-        expect.objectContaining({
-          httpOnly: true,
-          path: '/',
-        }),
+        'access_token',
+        { ...cookieOptions, maxAge: 60 * 60 * 1000 },
+      );
+      expect(mockResponse.cookie).toHaveBeenCalledWith(
+        'auth-refresh-token',
+        'refresh_token',
+        { ...cookieOptions, maxAge: 30 * 24 * 60 * 60 * 1000 },
       );
     });
   });
 
+  describe('refresh', () => {
+    it('should read the refresh cookie, delegate to service.refresh, and set new cookies', async () => {
+      const req = buildReq({ 'auth-refresh-token': 'old-refresh-token' });
+
+      const result = await controller.refresh(req, mockResponse as never);
+
+      expect(service.refresh).toHaveBeenCalledWith('old-refresh-token');
+      expect(result).toEqual(mockAuthResponse);
+      expect(mockResponse.cookie).toHaveBeenCalledTimes(2);
+      expect(mockResponse.cookie).toHaveBeenCalledWith(
+        'auth-token',
+        'access_token',
+        { ...cookieOptions, maxAge: 60 * 60 * 1000 },
+      );
+    });
+
+    it('should pass an empty string when the refresh cookie is missing', async () => {
+      const req = buildReq({});
+
+      await controller.refresh(req, mockResponse as never);
+
+      expect(service.refresh).toHaveBeenCalledWith('');
+    });
+  });
+
   describe('logout', () => {
-    it('should clear cookie and return message', () => {
-      const result = controller.logout(mockResponse as never);
+    it('should clear both auth cookies and return a message', async () => {
+      const result = await controller.logout(mockResponse as never);
 
       expect(result).toEqual({ message: 'Sessão encerrada' });
+      expect(mockResponse.clearCookie).toHaveBeenCalledTimes(2);
       expect(mockResponse.clearCookie).toHaveBeenCalledWith(
         'auth-token',
-        expect.objectContaining({ httpOnly: true }),
+        cookieOptions,
+      );
+      expect(mockResponse.clearCookie).toHaveBeenCalledWith(
+        'auth-refresh-token',
+        cookieOptions,
+      );
+    });
+  });
+
+  describe('forgotPassword', () => {
+    it('should call service.forgotPassword with the email', async () => {
+      const dto = { email: 'test@example.com' };
+
+      const result = await controller.forgotPassword(dto);
+
+      expect(service.forgotPassword).toHaveBeenCalledWith('test@example.com');
+      expect(result).toEqual({ message: 'Link enviado' });
+    });
+  });
+
+  describe('resetPassword', () => {
+    it('should delegate to service.resetPassword', async () => {
+      const dto = {
+        email: 'test@example.com',
+        token: 'recovery-otp',
+        password: 'NewPassword123',
+      };
+
+      const result = await controller.resetPassword(dto);
+
+      expect(service.resetPassword).toHaveBeenCalledWith(dto);
+      expect(result).toEqual({ message: 'Senha atualizada com sucesso' });
+    });
+  });
+
+  describe('verifyEmail', () => {
+    it('should delegate to service.verifyEmail and set auth cookies', async () => {
+      const dto = { email: 'test@example.com', token: 'email-otp' };
+
+      const result = await controller.verifyEmail(dto, mockResponse as never);
+
+      expect(service.verifyEmail).toHaveBeenCalledWith(dto);
+      expect(result).toEqual(mockAuthResponse);
+      expect(mockResponse.cookie).toHaveBeenCalledTimes(2);
+      expect(mockResponse.cookie).toHaveBeenCalledWith(
+        'auth-token',
+        'access_token',
+        { ...cookieOptions, maxAge: 60 * 60 * 1000 },
+      );
+      expect(mockResponse.cookie).toHaveBeenCalledWith(
+        'auth-refresh-token',
+        'refresh_token',
+        { ...cookieOptions, maxAge: 30 * 24 * 60 * 60 * 1000 },
       );
     });
   });

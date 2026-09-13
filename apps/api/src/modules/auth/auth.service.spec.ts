@@ -1,63 +1,86 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { AuthService } from './auth.service';
 import { PrismaService } from '../prisma/prisma.service';
-import { JwtService } from '@nestjs/jwt';
-import { ConflictException, UnauthorizedException } from '@nestjs/common';
-import { PasswordService } from '../password/password.service';
+import { ConfigService } from '@nestjs/config';
+import {
+  BadRequestException,
+  ConflictException,
+  UnauthorizedException,
+} from '@nestjs/common';
 import { UserRole } from '@condo-app/shared-types';
+import {
+  SUPABASE_ANON_CLIENT,
+  SUPABASE_ADMIN_CLIENT,
+} from './supabase/supabase.constants';
 
 const mockPrismaService = {
   user: {
-    create: jest.fn(),
     findUnique: jest.fn(),
   },
-  condominiumMembership: {
-    create: jest.fn(),
-    findUnique: jest.fn(),
+};
+
+const mockAnonClient = {
+  auth: {
+    signUp: jest.fn(),
+    signInWithPassword: jest.fn(),
+    refreshSession: jest.fn(),
+    resetPasswordForEmail: jest.fn(),
+    verifyOtp: jest.fn(),
   },
-  $transaction: jest.fn(),
 };
 
-const mockJwtService = {
-  sign: jest.fn().mockReturnValue('test_jwt_token'),
+const mockAdminClient = {
+  auth: {
+    admin: {
+      updateUserById: jest.fn(),
+    },
+  },
 };
 
-const mockPasswordService = {
-  hash: jest.fn().mockResolvedValue('hashed_password'),
-  compare: jest.fn().mockResolvedValue(true),
+const mockConfigService = {
+  get: jest.fn().mockReturnValue('http://localhost:3001'),
 };
 
 const mockUser = {
   id: '1',
   name: 'Test User',
   email: 'test@example.com',
-  passwordHash: 'hashed_password',
   role: UserRole.RESIDENT,
   condominiumId: 'condo1',
   companyId: null,
+  avatarUrl: null,
   isActive: true,
+  memberships: [
+    { id: 'ms1', condominiumId: 'condo1', status: 'APPROVED' },
+  ],
+};
+
+const mockSession = {
+  access_token: 'access-token',
+  refresh_token: 'refresh-token',
 };
 
 describe('AuthService', () => {
   let service: AuthService;
   let prisma: typeof mockPrismaService;
-  let jwt: typeof mockJwtService;
-  let passwordService: typeof mockPasswordService;
+  let anon: typeof mockAnonClient.auth;
+  let admin: typeof mockAdminClient.auth.admin;
 
   beforeEach(async () => {
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         AuthService,
         { provide: PrismaService, useValue: mockPrismaService },
-        { provide: JwtService, useValue: mockJwtService },
-        { provide: PasswordService, useValue: mockPasswordService },
+        { provide: SUPABASE_ANON_CLIENT, useValue: mockAnonClient },
+        { provide: SUPABASE_ADMIN_CLIENT, useValue: mockAdminClient },
+        { provide: ConfigService, useValue: mockConfigService },
       ],
     }).compile();
 
     service = module.get<AuthService>(AuthService);
     prisma = module.get(PrismaService);
-    jwt = module.get(JwtService);
-    passwordService = module.get(PasswordService);
+    anon = module.get(SUPABASE_ANON_CLIENT).auth;
+    admin = module.get(SUPABASE_ADMIN_CLIENT).auth.admin;
 
     jest.clearAllMocks();
   });
@@ -67,246 +90,323 @@ describe('AuthService', () => {
   });
 
   describe('register', () => {
-    it('should register a new user, create a PENDING membership and return a token', async () => {
-      prisma.user.findUnique.mockResolvedValue(null);
-      passwordService.hash.mockResolvedValue('hashed_password');
-      prisma.$transaction.mockImplementation(
-        (cb: (tx: typeof mockPrismaService) => unknown) =>
-          cb(mockPrismaService),
-      );
-      prisma.user.create.mockResolvedValue(mockUser);
-      prisma.condominiumMembership.create.mockResolvedValue({
-        id: 'membership1',
-      });
+    it('should call signUp with user metadata and return the confirm-email message', async () => {
+      anon.signUp.mockResolvedValue({ data: { user: { id: '1' } }, error: null });
 
       const dto = {
         name: 'Test User',
         email: 'test@example.com',
-        password: 'password123',
+        password: 'Password123',
         role: UserRole.RESIDENT,
         condominiumId: 'condo1',
+        companyId: 'company1',
       };
 
       const result = await service.register(dto);
 
-      expect(prisma.user.findUnique).toHaveBeenCalledWith({
-        where: { email: dto.email },
-      });
-      expect(passwordService.hash).toHaveBeenCalledWith(dto.password);
-      expect(prisma.user.create).toHaveBeenCalledWith({
-        data: {
-          name: dto.name,
-          email: dto.email,
-          passwordHash: 'hashed_password',
-          role: UserRole.RESIDENT,
-          condominiumId: dto.condominiumId,
-          companyId: null,
+      expect(anon.signUp).toHaveBeenCalledWith({
+        email: dto.email,
+        password: dto.password,
+        options: {
+          data: {
+            name: dto.name,
+            condominiumId: dto.condominiumId,
+            companyId: dto.companyId,
+          },
         },
       });
-      expect(prisma.condominiumMembership.create).toHaveBeenCalledWith({
-        data: {
-          userId: mockUser.id,
-          condominiumId: dto.condominiumId,
-          status: 'PENDING',
-        },
-      });
-      expect(jwt.sign).toHaveBeenCalledWith({
-        sub: mockUser.id,
-        email: mockUser.email,
-        role: mockUser.role,
-        condominiumId: mockUser.condominiumId,
-        companyId: null,
-        isActive: true,
-      });
-
       expect(result).toEqual({
-        access_token: 'test_jwt_token',
-        user: {
-          id: mockUser.id,
-          name: mockUser.name,
-          email: mockUser.email,
-          role: mockUser.role,
-          condominiumId: mockUser.condominiumId,
-          membershipStatus: 'PENDING',
-          companyId: undefined,
-          isActive: true,
-        },
+        email: dto.email,
+        message: 'Verifique sua caixa de entrada para confirmar o e-mail',
       });
     });
 
-    it('should register a user without condominium when none is provided', async () => {
-      prisma.user.findUnique.mockResolvedValue(null);
-      passwordService.hash.mockResolvedValue('hashed_password');
-      prisma.$transaction.mockImplementation(
-        (cb: (tx: typeof mockPrismaService) => unknown) =>
-          cb(mockPrismaService),
-      );
-      prisma.user.create.mockResolvedValue({
-        ...mockUser,
-        condominiumId: null,
-      });
+    it('should omit condominiumId/companyId from metadata when not provided', async () => {
+      anon.signUp.mockResolvedValue({ data: { user: { id: '1' } }, error: null });
 
-      const dto = {
+      await service.register({
         name: 'Test User',
         email: 'test@example.com',
-        password: 'password123',
+        password: 'Password123',
         role: UserRole.RESIDENT,
-      };
-
-      const result = await service.register(dto);
-
-      expect(prisma.condominiumMembership.create).not.toHaveBeenCalled();
-      expect(prisma.user.create).toHaveBeenCalledWith({
-        data: {
-          name: dto.name,
-          email: dto.email,
-          passwordHash: 'hashed_password',
-          role: UserRole.RESIDENT,
-          condominiumId: null,
-          companyId: null,
-        },
       });
-      expect(result.user.condominiumId).toBeNull();
-      expect(result.user.membershipStatus).toBeUndefined();
-    });
 
-    it('should always create the user as RESIDENT regardless of the requested role', async () => {
-      prisma.user.findUnique.mockResolvedValue(null);
-      passwordService.hash.mockResolvedValue('hashed_password');
-      prisma.$transaction.mockImplementation(
-        (cb: (tx: typeof mockPrismaService) => unknown) =>
-          cb(mockPrismaService),
-      );
-      prisma.user.create.mockResolvedValue(mockUser);
-
-      const dto = {
-        name: 'Escalation Attempt',
-        email: 'escalation@example.com',
-        password: 'password123',
-        role: UserRole.ADMIN,
-        condominiumId: 'condo1',
-        companyId: 'company-x',
-      };
-
-      const result = await service.register(dto);
-
-      expect(prisma.user.create).toHaveBeenCalledWith({
-        data: {
-          name: dto.name,
-          email: dto.email,
-          passwordHash: 'hashed_password',
-          role: UserRole.RESIDENT,
-          condominiumId: dto.condominiumId,
-          companyId: null,
-        },
+      expect(anon.signUp).toHaveBeenCalledWith({
+        email: 'test@example.com',
+        password: 'Password123',
+        options: { data: { name: 'Test User' } },
       });
-      expect(result.user.role).toEqual(UserRole.RESIDENT);
     });
 
     it('should throw ConflictException if email is already registered', async () => {
-      prisma.user.findUnique.mockResolvedValue(mockUser);
+      anon.signUp.mockResolvedValue({
+        data: { user: null },
+        error: {
+          message: 'A user with this email address has already been registered',
+        },
+      });
 
-      const dto = {
-        name: 'Test User',
-        email: 'test@example.com',
-        password: 'password123',
-        role: UserRole.RESIDENT,
-        condominiumId: 'condo1',
-      };
+      await expect(
+        service.register({
+          name: 'Test User',
+          email: 'test@example.com',
+          password: 'Password123',
+          role: UserRole.RESIDENT,
+        }),
+      ).rejects.toThrow(ConflictException);
+    });
 
-      await expect(service.register(dto)).rejects.toThrow(ConflictException);
+    it('should throw ConflictException on unexpected supabase error', async () => {
+      anon.signUp.mockResolvedValue({ data: { user: null }, error: { message: 'boom' } });
+
+      await expect(
+        service.register({
+          name: 'Test User',
+          email: 'test@example.com',
+          password: 'Password123',
+          role: UserRole.RESIDENT,
+        }),
+      ).rejects.toThrow(ConflictException);
     });
   });
 
   describe('login', () => {
-    it('should authenticate user, load membership and return a token', async () => {
+    it('should authenticate and return tokens with the built auth user', async () => {
+      anon.signInWithPassword.mockResolvedValue({
+        data: { session: mockSession, user: { id: '1' } },
+        error: null,
+      });
       prisma.user.findUnique.mockResolvedValue(mockUser);
-      passwordService.compare.mockResolvedValue(true);
-      prisma.condominiumMembership.findUnique.mockResolvedValue({
-        status: 'APPROVED',
-      });
 
-      const dto = {
+      const result = await service.login({
         email: 'test@example.com',
-        password: 'password123',
-      };
+        password: 'Password123',
+      });
 
-      const result = await service.login(dto);
-
+      expect(anon.signInWithPassword).toHaveBeenCalledWith({
+        email: 'test@example.com',
+        password: 'Password123',
+      });
       expect(prisma.user.findUnique).toHaveBeenCalledWith({
-        where: { email: dto.email },
+        where: { id: '1' },
+        include: { memberships: true },
       });
-      expect(passwordService.compare).toHaveBeenCalledWith(
-        dto.password,
-        mockUser.passwordHash,
-      );
-      expect(prisma.condominiumMembership.findUnique).toHaveBeenCalledWith({
-        where: {
-          userId_condominiumId: {
-            userId: mockUser.id,
-            condominiumId: mockUser.condominiumId,
-          },
-        },
-      });
-      expect(jwt.sign).toHaveBeenCalledWith({
-        sub: mockUser.id,
-        email: mockUser.email,
-        role: mockUser.role,
-        condominiumId: mockUser.condominiumId,
-        companyId: null,
-        isActive: true,
-      });
-
       expect(result).toEqual({
-        access_token: 'test_jwt_token',
+        access_token: 'access-token',
+        refresh_token: 'refresh-token',
         user: {
-          id: mockUser.id,
-          name: mockUser.name,
-          email: mockUser.email,
-          role: mockUser.role,
-          condominiumId: mockUser.condominiumId,
+          id: '1',
+          name: 'Test User',
+          email: 'test@example.com',
+          role: UserRole.RESIDENT,
+          condominiumId: 'condo1',
           membershipStatus: 'APPROVED',
           companyId: undefined,
+          avatarUrl: undefined,
           isActive: true,
         },
       });
     });
 
-    it('should throw UnauthorizedException if user is not found', async () => {
-      prisma.user.findUnique.mockResolvedValue(null);
+    it('should throw UnauthorizedException if credentials are invalid', async () => {
+      anon.signInWithPassword.mockResolvedValue({
+        data: { session: null, user: null },
+        error: { message: 'Invalid login credentials' },
+      });
 
-      const dto = {
-        email: 'wrong@example.com',
-        password: 'password123',
-      };
-
-      await expect(service.login(dto)).rejects.toThrow(UnauthorizedException);
+      await expect(
+        service.login({ email: 'wrong@example.com', password: 'Wrong123' }),
+      ).rejects.toThrow(UnauthorizedException);
     });
 
-    it('should throw UnauthorizedException if password does not match', async () => {
-      prisma.user.findUnique.mockResolvedValue(mockUser);
-      passwordService.compare.mockResolvedValue(false);
+    it('should throw UnauthorizedException when no session is returned', async () => {
+      anon.signInWithPassword.mockResolvedValue({
+        data: { session: null, user: null },
+        error: null,
+      });
 
-      const dto = {
-        email: 'test@example.com',
-        password: 'wrong_password',
-      };
-
-      await expect(service.login(dto)).rejects.toThrow(UnauthorizedException);
+      await expect(
+        service.login({ email: 'test@example.com', password: 'Password123' }),
+      ).rejects.toThrow(UnauthorizedException);
     });
 
     it('should throw UnauthorizedException if user is inactive', async () => {
-      prisma.user.findUnique.mockResolvedValue({
-        ...mockUser,
-        isActive: false,
+      anon.signInWithPassword.mockResolvedValue({
+        data: { session: mockSession, user: { id: '1' } },
+        error: null,
+      });
+      prisma.user.findUnique.mockResolvedValue({ ...mockUser, isActive: false });
+
+      await expect(
+        service.login({ email: 'test@example.com', password: 'Password123' }),
+      ).rejects.toThrow(UnauthorizedException);
+    });
+
+    it('should throw UnauthorizedException when db user is missing', async () => {
+      anon.signInWithPassword.mockResolvedValue({
+        data: { session: mockSession, user: { id: '1' } },
+        error: null,
+      });
+      prisma.user.findUnique.mockResolvedValue(null);
+
+      await expect(
+        service.login({ email: 'test@example.com', password: 'Password123' }),
+      ).rejects.toThrow(UnauthorizedException);
+    });
+  });
+
+  describe('refresh', () => {
+    it('should refresh the session and return new tokens', async () => {
+      anon.refreshSession.mockResolvedValue({
+        data: {
+          session: { access_token: 'new-access', refresh_token: 'new-refresh' },
+          user: { id: '1' },
+        },
+        error: null,
+      });
+      prisma.user.findUnique.mockResolvedValue(mockUser);
+
+      const result = await service.refresh('refresh-token');
+
+      expect(anon.refreshSession).toHaveBeenCalledWith({
+        refresh_token: 'refresh-token',
+      });
+      expect(result.access_token).toEqual('new-access');
+      expect(result.refresh_token).toEqual('new-refresh');
+    });
+
+    it('should throw UnauthorizedException when no refresh token is provided', async () => {
+      await expect(service.refresh('')).rejects.toThrow(UnauthorizedException);
+      expect(anon.refreshSession).not.toHaveBeenCalled();
+    });
+
+    it('should throw UnauthorizedException when refresh fails', async () => {
+      anon.refreshSession.mockResolvedValue({
+        data: { session: null, user: null },
+        error: { message: 'Invalid Refresh Token' },
       });
 
-      const dto = {
-        email: 'test@example.com',
-        password: 'password123',
-      };
+      await expect(service.refresh('expired-token')).rejects.toThrow(
+        UnauthorizedException,
+      );
+    });
+  });
 
-      await expect(service.login(dto)).rejects.toThrow(UnauthorizedException);
+  describe('forgotPassword', () => {
+    it('should send a recovery email with a redirect to WEB_APP_URL', async () => {
+      anon.resetPasswordForEmail.mockResolvedValue({ error: null });
+
+      const result = await service.forgotPassword('test@example.com');
+
+      expect(anon.resetPasswordForEmail).toHaveBeenCalledWith(
+        'test@example.com',
+        { redirectTo: 'http://localhost:3001/reset-password' },
+      );
+      expect(result).toEqual({
+        message: 'Enviamos um link de recuperação para o seu e-mail',
+      });
+    });
+
+    it('should throw BadRequestException when sending fails', async () => {
+      anon.resetPasswordForEmail.mockResolvedValue({ error: { message: 'boom' } });
+
+      await expect(service.forgotPassword('test@example.com')).rejects.toThrow(
+        BadRequestException,
+      );
+    });
+  });
+
+  describe('resetPassword', () => {
+    it('should verify the recovery OTP and update the password via admin client', async () => {
+      anon.verifyOtp.mockResolvedValue({
+        data: { user: { id: '1' } },
+        error: null,
+      });
+      admin.updateUserById.mockResolvedValue({ data: { user: mockUser }, error: null });
+
+      const dto = { email: 'test@example.com', token: 'recovery-otp', password: 'NewPassword123' };
+
+      const result = await service.resetPassword(dto);
+
+      expect(anon.verifyOtp).toHaveBeenCalledWith({
+        email: dto.email,
+        token: dto.token,
+        type: 'recovery',
+      });
+      expect(admin.updateUserById).toHaveBeenCalledWith('1', {
+        password: dto.password,
+      });
+      expect(result).toEqual({ message: 'Senha atualizada com sucesso' });
+    });
+
+    it('should throw UnauthorizedException when the OTP is invalid', async () => {
+      anon.verifyOtp.mockResolvedValue({
+        data: { user: null },
+        error: { message: 'Token has expired' },
+      });
+
+      await expect(
+        service.resetPassword({
+          email: 'test@example.com',
+          token: 'bad-otp',
+          password: 'NewPassword123',
+        }),
+      ).rejects.toThrow(UnauthorizedException);
+      expect(admin.updateUserById).not.toHaveBeenCalled();
+    });
+
+    it('should throw BadRequestException when password update fails', async () => {
+      anon.verifyOtp.mockResolvedValue({
+        data: { user: { id: '1' } },
+        error: null,
+      });
+      admin.updateUserById.mockResolvedValue({
+        data: { user: null },
+        error: { message: 'boom' },
+      });
+
+      await expect(
+        service.resetPassword({
+          email: 'test@example.com',
+          token: 'otp',
+          password: 'NewPassword123',
+        }),
+      ).rejects.toThrow(BadRequestException);
+    });
+  });
+
+  describe('verifyEmail', () => {
+    it('should verify the email OTP and return a session', async () => {
+      anon.verifyOtp.mockResolvedValue({
+        data: { session: mockSession, user: { id: '1' } },
+        error: null,
+      });
+      prisma.user.findUnique.mockResolvedValue(mockUser);
+
+      const result = await service.verifyEmail({
+        email: 'test@example.com',
+        token: 'email-otp',
+      });
+
+      expect(anon.verifyOtp).toHaveBeenCalledWith({
+        email: 'test@example.com',
+        token: 'email-otp',
+        type: 'email',
+      });
+      expect(result.access_token).toEqual('access-token');
+      expect(result.refresh_token).toEqual('refresh-token');
+      expect(result.user.id).toEqual('1');
+    });
+
+    it('should throw UnauthorizedException when the OTP is invalid', async () => {
+      anon.verifyOtp.mockResolvedValue({
+        data: { session: null, user: null },
+        error: { message: 'Token has expired' },
+      });
+
+      await expect(
+        service.verifyEmail({ email: 'test@example.com', token: 'bad-otp' }),
+      ).rejects.toThrow(UnauthorizedException);
     });
   });
 });

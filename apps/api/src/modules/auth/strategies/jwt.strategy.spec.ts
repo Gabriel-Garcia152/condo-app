@@ -1,6 +1,10 @@
+jest.mock('jwks-rsa', () => ({
+  default: { JwksClient: jest.fn() },
+}));
+
 import { JwtStrategy, extractAuthTokenFromCookie } from './jwt.strategy';
-import { ConfigService } from '@nestjs/config';
 import { PrismaService } from '../../prisma/prisma.service';
+import { JwtVerifierService } from '../supabase/jwt-verifier.service';
 import { UnauthorizedException } from '@nestjs/common';
 import type { Request } from 'express';
 
@@ -25,10 +29,10 @@ describe('extractAuthTokenFromCookie', () => {
 });
 
 describe('JwtStrategy', () => {
-  const mockConfig = {
-    getOrThrow: jest
-      .fn()
-      .mockReturnValue('a-very-secret-key-with-at-least-32-chars'),
+  const mockVerifier = {
+    getIssuer: jest.fn().mockReturnValue('http://localhost:54321/auth/v1'),
+    getAudience: jest.fn().mockReturnValue('authenticated'),
+    getSigningKey: jest.fn().mockResolvedValue('signing-key'),
   };
 
   const mockPrisma = {
@@ -42,8 +46,8 @@ describe('JwtStrategy', () => {
 
   const buildStrategy = () =>
     new JwtStrategy(
-      mockConfig as unknown as ConfigService,
       mockPrisma as unknown as PrismaService,
+      mockVerifier as unknown as JwtVerifierService,
     );
 
   beforeEach(() => {
