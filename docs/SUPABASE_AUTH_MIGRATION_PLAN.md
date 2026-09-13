@@ -113,6 +113,9 @@ sem migração nem transição de credenciais.
 - Job de testes executa `supabase start` (i.e. `supabase/action`), aplica migrações
   + trigger, roda suíte de auth. `DATABASE_URL` de CI passa a apontar para a porta **54322**
   (Supabase local), substituindo o serviço `postgres` atual (porta 5432).
+- **Concluído:** workflow em `.github/workflows/ci.yml`; env vars (`SUPABASE_*`/`DATABASE_URL`)
+  agora são lidas dinamicamente de `supabase status -o env` (sem chaves hardcoded);
+  fluxo validado end-to-end em stack limpo (start → migrate → 236 testes).
 
 ### 9. Fechamento
 - Atualizar docs: `PRODUCTION_READINESS.md` (seção de autenticação) e `apps/web/README.md`
