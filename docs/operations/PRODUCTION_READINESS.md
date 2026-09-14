@@ -431,7 +431,7 @@ DATABASE_URL=... SUPABASE_URL=... SUPABASE_SERVICE_ROLE_KEY=... \
 | Variable | Required | Default | Description |
 |----------|----------|---------|-------------|
 | `DATABASE_URL` | Yes | — | PostgreSQL connection string ([Supabase format](https://supabase.com/docs/guides/database/connecting-to-postgres)) |
-| `SUPABASE_URL` | Yes | — | Supabase project URL (ex.: `http://127.0.0.1:54321` local) |
+| `SUPABASE_URL` | Yes | — | Project URL (ex.: `http://127.0.0.1:54321` local) — **NUNCA** a Data API (…/rest/v1); sem path |
 | `SUPABASE_ANON_KEY` | Yes | — | Anon key (register/login/refresh/verify/resend) |
 | `SUPABASE_SERVICE_ROLE_KEY` | Yes | — | Service role key (ops admin: seed, updateUserById) |
 | `SUPABASE_JWT_SECRET` | Yes | — | JWT secret do projeto (fallback HS256 p/ validação por JWKS; mínimo 32 chars) |
@@ -442,6 +442,14 @@ DATABASE_URL=... SUPABASE_URL=... SUPABASE_SERVICE_ROLE_KEY=... \
 | `STALE_REQUEST_DAYS` | No | `30` | Days before auto-cancel |
 
 > `JWT_SECRET`/`JWT_EXPIRES_IN` (legados) foram **removidos** no cutover — não existem mais.
+
+### Gotchas de operação (Supabase Auth)
+
+- `SUPABASE_URL` na API deve ser a **Project URL** (`https://<ref>.supabase.co`), sem sufixo como `/rest/v1`. A API valida o path no boot (fail-fast). Um sufixo errado faz o `signUp` morrer no PostgREST (`PGRST125 invalid path`) e o erro virava 409 "e-mail já cadastrado" mascarado.
+- Os templates de e-mail em `supabase/templates/` usam **links fixos** com `{{ .SiteURL }}` (não `{{ .RedirectTo }}`, que resoluve para a raiz do site): confirmação → `/auth/callback?...&type=email`, recuperação → `/reset-password?...&type=recovery`. Mantenha-os sincronizados com o conteúdo colado em Authentication → Emails (dashboard).
+- Confirmação de e-mail depende de SMTP. No plano free o e-mail usa o SMTP padrão do Supabase (com assinatura/limite); custom SMTP (Resend etc.) é opcional. Sem ele, o e-mail não sai e o cadastro fica preso em "aguardando confirmação".
+- `WEB_APP_URL` da API (Render) deve apontar para a web (ex.: `https://condo-app-web-delta.vercel.app`); usado como `emailRedirectTo`.
+- `prisma migrate reset`/`db push` **não** limpa `AUTH_USERS`: emails já cadastrados no GoTrue continuam como "already registered". Para limpar, use o painel (Authentication → Users) ou o admin SDK.
 
 ---
 
@@ -466,3 +474,4 @@ DATABASE_URL=... SUPABASE_URL=... SUPABASE_SERVICE_ROLE_KEY=... \
 | 2026-07-27 | L1-L5: Healthcheck, graceful shutdown, structured logging, CORS whitelist, stale request cleanup |
 | 2026-07-27 | ADR-0001: Supabase PostgreSQL + MinIO Storage — database swap for production (zero code changes) |
 | 2026-09-13 | Migração de identidade para Supabase Auth: JWT próprio/bcrypt → GoTrue (JWKS+HS256, dois cookies httpOnly, confirm email, refresh thread, recovery/reset, resend-confirmation, triggers auth→public, seed via service role). Legados `JWT_SECRET*`/`bcrypt`/`@nestjs/jwt` removidos. L6 (email verification) resolvido. |
+| 2026-09-14 | Fix fluxo de confirmação em produção: templates com link fixo `{{ .SiteURL }}/auth/callback` (`type=email`) e `reset-password` (`type=recovery`); register passa a expor o erro real do GoTrue (400 em vez de 409 genérico); login distingue "e-mail não confirmado"; boot valida `SUPABASE_URL` sem path; callback redireciona para o painel. |
