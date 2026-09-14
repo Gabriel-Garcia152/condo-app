@@ -1,0 +1,924 @@
+{
+  "_type": "export",
+  "__export_format": 4,
+  "__export_source": "insomnia.desktop.app:v2024.1.0",
+  "resources": [
+    {
+      "_type": "workspace",
+      "_id": "0dc890b8-6948-40a3-83bf-b0401dc97339",
+      "parentId": null,
+      "name": "Condo App API",
+      "description": "Coleção de testes dos endpoints do Condo App (NestJS + Supabase Auth).\n\nAutenticação: cookies httpOnly gravados pelo POST /auth/login são guardados no cookie jar automaticamente.\n\nUsuários de seed (prisma:seed): senha SenhaSegura123 — sindico@condo.app, admin@condo.app, morador@condo.app, pendente@condo.app, prestador@condo.app.\n\nEmails em dev: http://localhost:54324 (Inbucket) para copiar OTPs."
+    },
+    {
+      "_type": "environment",
+      "_id": "f87dce39-3afa-4996-84c2-32c14c742302",
+      "parentId": "0dc890b8-6948-40a3-83bf-b0401dc97339",
+      "name": "Base Environment",
+      "data": {
+        "baseUrl": "http://localhost:3000",
+        "condominiumId": "",
+        "userId": "",
+        "requestId": "",
+        "attachmentId": "",
+        "filename": ""
+      }
+    },
+    {
+      "_type": "request_group",
+      "_id": "45100cce-c1d7-4ac0-8411-2d368daa2f92",
+      "parentId": "0dc890b8-6948-40a3-83bf-b0401dc97339",
+      "name": "Health"
+    },
+    {
+      "_type": "request_group",
+      "_id": "b8482489-d00f-4824-8655-a6d608427dfb",
+      "parentId": "0dc890b8-6948-40a3-83bf-b0401dc97339",
+      "name": "Auth"
+    },
+    {
+      "_type": "request_group",
+      "_id": "e4f406b2-c48f-4873-8876-b93ca6744626",
+      "parentId": "0dc890b8-6948-40a3-83bf-b0401dc97339",
+      "name": "Users"
+    },
+    {
+      "_type": "request_group",
+      "_id": "e9348b32-5116-401f-8b79-a3bbf225a008",
+      "parentId": "0dc890b8-6948-40a3-83bf-b0401dc97339",
+      "name": "Condominium"
+    },
+    {
+      "_type": "request_group",
+      "_id": "1b200014-4cae-4f59-875e-ecddfbbabbbc",
+      "parentId": "0dc890b8-6948-40a3-83bf-b0401dc97339",
+      "name": "Requests"
+    },
+    {
+      "_type": "request_group",
+      "_id": "fd76d59e-e3a7-4c4e-8daf-b976f9dc4011",
+      "parentId": "0dc890b8-6948-40a3-83bf-b0401dc97339",
+      "name": "Attachments"
+    },
+    {
+      "_type": "request_group",
+      "_id": "5eba00fe-b150-4ef3-854b-58bbe71a0fb9",
+      "parentId": "0dc890b8-6948-40a3-83bf-b0401dc97339",
+      "name": "Uploads"
+    },
+    {
+      "_type": "request",
+      "_id": "8c01fb60-1a48-4fd7-8847-22cfbf789608",
+      "parentId": "45100cce-c1d7-4ac0-8411-2d368daa2f92",
+      "name": "Root (hello)",
+      "method": "GET",
+      "url": "http://localhost:3000/",
+      "parameters": [],
+      "headers": [
+        {
+          "name": "Accept",
+          "value": "application/json"
+        }
+      ],
+      "authentication": {},
+      "description": ""
+    },
+    {
+      "_type": "request",
+      "_id": "4e157355-7452-4d7b-88dc-ba64c87c39ad",
+      "parentId": "45100cce-c1d7-4ac0-8411-2d368daa2f92",
+      "name": "Liveness",
+      "method": "GET",
+      "url": "http://localhost:3000/health/live",
+      "parameters": [],
+      "headers": [
+        {
+          "name": "Accept",
+          "value": "application/json"
+        }
+      ],
+      "authentication": {},
+      "description": ""
+    },
+    {
+      "_type": "request",
+      "_id": "b474d596-3255-4518-84ab-2217cd53f17f",
+      "parentId": "45100cce-c1d7-4ac0-8411-2d368daa2f92",
+      "name": "Readiness (DB)",
+      "method": "GET",
+      "url": "http://localhost:3000/health",
+      "parameters": [],
+      "headers": [
+        {
+          "name": "Accept",
+          "value": "application/json"
+        }
+      ],
+      "authentication": {},
+      "description": ""
+    },
+    {
+      "_type": "request",
+      "_id": "a34fbff3-a904-466a-878a-b08c46e34af2",
+      "parentId": "45100cce-c1d7-4ac0-8411-2d368daa2f92",
+      "name": "Readiness (alias)",
+      "method": "GET",
+      "url": "http://localhost:3000/health/ready",
+      "parameters": [],
+      "headers": [
+        {
+          "name": "Accept",
+          "value": "application/json"
+        }
+      ],
+      "authentication": {},
+      "description": ""
+    },
+    {
+      "_type": "request",
+      "_id": "484150a3-9709-47c9-82c4-10c5f59fa339",
+      "parentId": "b8482489-d00f-4824-8655-a6d608427dfb",
+      "name": "Register",
+      "method": "POST",
+      "url": "http://localhost:3000/auth/register",
+      "parameters": [],
+      "headers": [
+        {
+          "name": "Accept",
+          "value": "application/json"
+        },
+        {
+          "name": "Content-Type",
+          "value": "application/json"
+        }
+      ],
+      "authentication": {},
+      "body": {
+        "mimeType": "application/json",
+        "text": "{\n  \"name\": \"Novo Morador\",\n  \"email\": \"morador2@condo.app\",\n  \"password\": \"SenhaSegura123\",\n  \"role\": \"RESIDENT\"\n}"
+      },
+      "description": "Cria conta com email de confirmação (GoTrue). Responde { email, message } sem abrir sessão. O email cai no Inbucket em dev (http://localhost:54324)."
+    },
+    {
+      "_type": "request",
+      "_id": "7b2a0b10-a265-408b-8de2-f472619a1b3e",
+      "parentId": "b8482489-d00f-4824-8655-a6d608427dfb",
+      "name": "Login",
+      "method": "POST",
+      "url": "http://localhost:3000/auth/login",
+      "parameters": [],
+      "headers": [
+        {
+          "name": "Accept",
+          "value": "application/json"
+        },
+        {
+          "name": "Content-Type",
+          "value": "application/json"
+        }
+      ],
+      "authentication": {},
+      "body": {
+        "mimeType": "application/json",
+        "text": "{\n  \"email\": \"sindico@condo.app\",\n  \"password\": \"SenhaSegura123\"\n}"
+      },
+      "description": "Autentica e seta cookies httpOnly auth-token (1h) + auth-refresh-token (30d). Use o usuário de seed: sindico@condo.app / SenhaSegura123."
+    },
+    {
+      "_type": "request",
+      "_id": "7cf46dfa-7181-4b8b-8a50-7246cbfb7eeb",
+      "parentId": "b8482489-d00f-4824-8655-a6d608427dfb",
+      "name": "Refresh",
+      "method": "POST",
+      "url": "http://localhost:3000/auth/refresh",
+      "parameters": [],
+      "headers": [
+        {
+          "name": "Accept",
+          "value": "application/json"
+        }
+      ],
+      "authentication": {},
+      "description": "Renova a sessão usando o cookie auth-refresh-token."
+    },
+    {
+      "_type": "request",
+      "_id": "8a0bf325-5fec-4a6f-8de8-e45d25696a95",
+      "parentId": "b8482489-d00f-4824-8655-a6d608427dfb",
+      "name": "Logout",
+      "method": "POST",
+      "url": "http://localhost:3000/auth/logout",
+      "parameters": [],
+      "headers": [
+        {
+          "name": "Accept",
+          "value": "application/json"
+        }
+      ],
+      "authentication": {},
+      "description": "Encerra a sessão no GoTrue e limpa os cookies."
+    },
+    {
+      "_type": "request",
+      "_id": "bc1e36a0-d9bd-42c7-8f79-fba2964f0eeb",
+      "parentId": "b8482489-d00f-4824-8655-a6d608427dfb",
+      "name": "Verify Email",
+      "method": "POST",
+      "url": "http://localhost:3000/auth/verify-email",
+      "parameters": [],
+      "headers": [
+        {
+          "name": "Accept",
+          "value": "application/json"
+        },
+        {
+          "name": "Content-Type",
+          "value": "application/json"
+        }
+      ],
+      "authentication": {},
+      "body": {
+        "mimeType": "application/json",
+        "text": "{\n  \"email\": \"morador2@condo.app\",\n  \"token\": \"COLE_O_OTP_DO_INBUCKET\"\n}"
+      },
+      "description": "Confirma o email com o token/OTP do link. Depois de registrar, copie o token do email no Inbucket e cole abaixo. Seta os cookies de sessão."
+    },
+    {
+      "_type": "request",
+      "_id": "c678037c-ba97-47e3-87dc-c80ba0b971e3",
+      "parentId": "b8482489-d00f-4824-8655-a6d608427dfb",
+      "name": "Resend Confirmation",
+      "method": "POST",
+      "url": "http://localhost:3000/auth/resend-confirmation",
+      "parameters": [],
+      "headers": [
+        {
+          "name": "Accept",
+          "value": "application/json"
+        },
+        {
+          "name": "Content-Type",
+          "value": "application/json"
+        }
+      ],
+      "authentication": {},
+      "body": {
+        "mimeType": "application/json",
+        "text": "{\n  \"email\": \"morador2@condo.app\"\n}"
+      },
+      "description": "Reenvia o email de confirmação (atenção: rate limit do GoTrue, ~2/h)."
+    },
+    {
+      "_type": "request",
+      "_id": "97b5ab32-eb9b-425d-8fa6-52332130dd1b",
+      "parentId": "b8482489-d00f-4824-8655-a6d608427dfb",
+      "name": "Forgot Password",
+      "method": "POST",
+      "url": "http://localhost:3000/auth/forgot-password",
+      "parameters": [],
+      "headers": [
+        {
+          "name": "Accept",
+          "value": "application/json"
+        },
+        {
+          "name": "Content-Type",
+          "value": "application/json"
+        }
+      ],
+      "authentication": {},
+      "body": {
+        "mimeType": "application/json",
+        "text": "{\n  \"email\": \"morador2@condo.app\"\n}"
+      },
+      "description": "Envia o link de recuperação (template recovery.html). Em dev o email aparece no Inbucket."
+    },
+    {
+      "_type": "request",
+      "_id": "b5ecbe13-9c7d-43ac-8a93-9e74e5e55a06",
+      "parentId": "b8482489-d00f-4824-8655-a6d608427dfb",
+      "name": "Reset Password",
+      "method": "POST",
+      "url": "http://localhost:3000/auth/reset-password",
+      "parameters": [],
+      "headers": [
+        {
+          "name": "Accept",
+          "value": "application/json"
+        },
+        {
+          "name": "Content-Type",
+          "value": "application/json"
+        }
+      ],
+      "authentication": {},
+      "body": {
+        "mimeType": "application/json",
+        "text": "{\n  \"email\": \"morador2@condo.app\",\n  \"token\": \"COLE_O_OTP_DO_INBUCKET\",\n  \"password\": \"NovaSenha123\"\n}"
+      },
+      "description": "Redefine a senha com o OTP de recuperação (mín. 8 chars, 1 maiúscula, 1 minúscula, 1 dígito)."
+    },
+    {
+      "_type": "request",
+      "_id": "510b9a3b-6365-45b0-8c92-ecdc7c319962",
+      "parentId": "e4f406b2-c48f-4873-8876-b93ca6744626",
+      "name": "GET /users/me",
+      "method": "GET",
+      "url": "http://localhost:3000/users/me",
+      "parameters": [],
+      "headers": [
+        {
+          "name": "Accept",
+          "value": "application/json"
+        }
+      ],
+      "authentication": {},
+      "description": "Retorna o usuário autenticado (qualquer papel, inclusive membro PENDING/REJECTED)."
+    },
+    {
+      "_type": "request",
+      "_id": "2173c522-dec8-4be9-824d-6466eef84635",
+      "parentId": "e4f406b2-c48f-4873-8876-b93ca6744626",
+      "name": "PATCH /users/me",
+      "method": "PATCH",
+      "url": "http://localhost:3000/users/me",
+      "parameters": [],
+      "headers": [
+        {
+          "name": "Accept",
+          "value": "application/json"
+        },
+        {
+          "name": "Content-Type",
+          "value": "application/json"
+        }
+      ],
+      "authentication": {},
+      "body": {
+        "mimeType": "application/json",
+        "text": "{\n  \"name\": \"Novo Nome\"\n}"
+      },
+      "description": ""
+    },
+    {
+      "_type": "request",
+      "_id": "895c4978-60a2-4192-8af7-ab0094c80a64",
+      "parentId": "e4f406b2-c48f-4873-8876-b93ca6744626",
+      "name": "PATCH /users/me/avatar",
+      "method": "PATCH",
+      "url": "http://localhost:3000/users/me/avatar",
+      "parameters": [],
+      "headers": [
+        {
+          "name": "Accept",
+          "value": "application/json"
+        },
+        {
+          "name": "Content-Type",
+          "value": "multipart/form-data"
+        }
+      ],
+      "authentication": {},
+      "body": {
+        "mimeType": "multipart/form-data",
+        "params": [
+          {
+            "name": "file",
+            "value": "",
+            "description": "Imagem (máx. 2MB, apenas image/*)",
+            "type": "file",
+            "fileName": ""
+          }
+        ]
+      },
+      "description": ""
+    },
+    {
+      "_type": "request",
+      "_id": "d09a2ca1-eda2-43b5-8ebf-e4ae56326238",
+      "parentId": "e4f406b2-c48f-4873-8876-b93ca6744626",
+      "name": "GET /users",
+      "method": "GET",
+      "url": "http://localhost:3000/users",
+      "parameters": [
+        {
+          "name": "role",
+          "value": "",
+          "description": "Filtro por papel (ADMIN|SYNDIC|RESIDENT|WORKER)"
+        },
+        {
+          "name": "condominiumId",
+          "value": "{{condominiumId}}",
+          "description": "Filtro por condomínio (UUID)"
+        }
+      ],
+      "headers": [
+        {
+          "name": "Accept",
+          "value": "application/json"
+        }
+      ],
+      "authentication": {},
+      "description": "\n\nRequer papel: ADMIN, SYNDIC."
+    },
+    {
+      "_type": "request",
+      "_id": "cd43e083-b2c7-414e-8306-5b8a003f7b82",
+      "parentId": "e4f406b2-c48f-4873-8876-b93ca6744626",
+      "name": "GET /users/:id",
+      "method": "GET",
+      "url": "http://localhost:3000/users/{{userId}}",
+      "parameters": [],
+      "headers": [
+        {
+          "name": "Accept",
+          "value": "application/json"
+        }
+      ],
+      "authentication": {},
+      "description": "SYNDIC só enxerga usuários do próprio condomínio.\n\nRequer papel: ADMIN, SYNDIC."
+    },
+    {
+      "_type": "request",
+      "_id": "d31c5bae-3d0b-4a33-8ed4-4533539596d3",
+      "parentId": "e4f406b2-c48f-4873-8876-b93ca6744626",
+      "name": "POST /users",
+      "method": "POST",
+      "url": "http://localhost:3000/users",
+      "parameters": [],
+      "headers": [
+        {
+          "name": "Accept",
+          "value": "application/json"
+        },
+        {
+          "name": "Content-Type",
+          "value": "application/json"
+        }
+      ],
+      "authentication": {},
+      "body": {
+        "mimeType": "application/json",
+        "text": "{\n  \"name\": \"Prestador Novo\",\n  \"email\": \"prestador2@condo.app\",\n  \"password\": \"SenhaSegura123\",\n  \"role\": \"WORKER\"\n}"
+      },
+      "description": "\n\nRequer papel: ADMIN, SYNDIC."
+    },
+    {
+      "_type": "request",
+      "_id": "4a06118e-48b6-4223-84c3-1b859cd43141",
+      "parentId": "e4f406b2-c48f-4873-8876-b93ca6744626",
+      "name": "PATCH /users/:id",
+      "method": "PATCH",
+      "url": "http://localhost:3000/users/{{userId}}",
+      "parameters": [],
+      "headers": [
+        {
+          "name": "Accept",
+          "value": "application/json"
+        },
+        {
+          "name": "Content-Type",
+          "value": "application/json"
+        }
+      ],
+      "authentication": {},
+      "body": {
+        "mimeType": "application/json",
+        "text": "{\n  \"name\": \"Nome Atualizado\"\n}"
+      },
+      "description": "\n\nRequer papel: ADMIN."
+    },
+    {
+      "_type": "request",
+      "_id": "1dcf5ba7-c063-4df9-8515-5c9a92802993",
+      "parentId": "e4f406b2-c48f-4873-8876-b93ca6744626",
+      "name": "PATCH /users/:id/access",
+      "method": "PATCH",
+      "url": "http://localhost:3000/users/{{userId}}/access",
+      "parameters": [],
+      "headers": [
+        {
+          "name": "Accept",
+          "value": "application/json"
+        },
+        {
+          "name": "Content-Type",
+          "value": "application/json"
+        }
+      ],
+      "authentication": {},
+      "body": {
+        "mimeType": "application/json",
+        "text": "{\n  \"status\": \"APPROVED\",\n  \"condominiumId\": \"{{condominiumId}}\"\n}"
+      },
+      "description": "Aprova/revoga accesso ao condomínio. condominiumId é obrigatório para ADMIN.\n\nRequer papel: ADMIN, SYNDIC."
+    },
+    {
+      "_type": "request",
+      "_id": "2d8d7a26-2aa7-4449-811e-8598b15d414f",
+      "parentId": "e4f406b2-c48f-4873-8876-b93ca6744626",
+      "name": "DELETE /users/:id",
+      "method": "DELETE",
+      "url": "http://localhost:3000/users/{{userId}}",
+      "parameters": [],
+      "headers": [
+        {
+          "name": "Accept",
+          "value": "application/json"
+        }
+      ],
+      "authentication": {},
+      "description": "\n\nRequer papel: ADMIN.\n\nRetorna: 204 No Content."
+    },
+    {
+      "_type": "request",
+      "_id": "9dfb8177-2fcc-4083-8215-c3824794b12d",
+      "parentId": "e9348b32-5116-401f-8b79-a3bbf225a008",
+      "name": "GET /condominium",
+      "method": "GET",
+      "url": "http://localhost:3000/condominium",
+      "parameters": [
+        {
+          "name": "search",
+          "value": "Villa",
+          "description": "Busca por nome ou endereço"
+        }
+      ],
+      "headers": [
+        {
+          "name": "Accept",
+          "value": "application/json"
+        }
+      ],
+      "authentication": {},
+      "description": "Lista condomínios (público). Busca por nome/endereço."
+    },
+    {
+      "_type": "request",
+      "_id": "532a6238-e7e6-48b1-8c3c-471ae6d22494",
+      "parentId": "e9348b32-5116-401f-8b79-a3bbf225a008",
+      "name": "GET /condominium/:id",
+      "method": "GET",
+      "url": "http://localhost:3000/condominium/{{condominiumId}}",
+      "parameters": [],
+      "headers": [
+        {
+          "name": "Accept",
+          "value": "application/json"
+        }
+      ],
+      "authentication": {},
+      "description": "Busca um condomínio pelo ID (público)."
+    },
+    {
+      "_type": "request",
+      "_id": "5383a6a4-bc74-4bef-85dc-3fe59a5783a9",
+      "parentId": "e9348b32-5116-401f-8b79-a3bbf225a008",
+      "name": "POST /condominium",
+      "method": "POST",
+      "url": "http://localhost:3000/condominium",
+      "parameters": [],
+      "headers": [
+        {
+          "name": "Accept",
+          "value": "application/json"
+        },
+        {
+          "name": "Content-Type",
+          "value": "application/json"
+        }
+      ],
+      "authentication": {},
+      "body": {
+        "mimeType": "application/json",
+        "text": "{\n  \"name\": \"Residencial Solar\",\n  \"cnpj\": \"33445566000199\",\n  \"address\": \"Rua A, 1 - Centro\"\n}"
+      },
+      "description": "\n\nRequer papel: ADMIN."
+    },
+    {
+      "_type": "request",
+      "_id": "7e8348fe-6005-49ed-86b1-c852b4f66917",
+      "parentId": "e9348b32-5116-401f-8b79-a3bbf225a008",
+      "name": "POST /condominium/:id/join",
+      "method": "POST",
+      "url": "http://localhost:3000/condominium/{{condominiumId}}/join",
+      "parameters": [],
+      "headers": [
+        {
+          "name": "Accept",
+          "value": "application/json"
+        }
+      ],
+      "authentication": {},
+      "description": "Solicita entrada no condomínio (membership PENDING)."
+    },
+    {
+      "_type": "request",
+      "_id": "9235d165-e6e1-4904-8993-4c4a79a4bc20",
+      "parentId": "e9348b32-5116-401f-8b79-a3bbf225a008",
+      "name": "PATCH /condominium/:id",
+      "method": "PATCH",
+      "url": "http://localhost:3000/condominium/{{condominiumId}}",
+      "parameters": [],
+      "headers": [
+        {
+          "name": "Accept",
+          "value": "application/json"
+        },
+        {
+          "name": "Content-Type",
+          "value": "application/json"
+        }
+      ],
+      "authentication": {},
+      "body": {
+        "mimeType": "application/json",
+        "text": "{\n  \"name\": \"Residencial Solar Park\"\n}"
+      },
+      "description": "\n\nRequer papel: ADMIN, SYNDIC."
+    },
+    {
+      "_type": "request",
+      "_id": "e545a773-0398-431e-88f2-afb61923478c",
+      "parentId": "e9348b32-5116-401f-8b79-a3bbf225a008",
+      "name": "DELETE /condominium/:id",
+      "method": "DELETE",
+      "url": "http://localhost:3000/condominium/{{condominiumId}}",
+      "parameters": [],
+      "headers": [
+        {
+          "name": "Accept",
+          "value": "application/json"
+        }
+      ],
+      "authentication": {},
+      "description": "\n\nRequer papel: ADMIN.\n\nRetorna: 204 No Content."
+    },
+    {
+      "_type": "request",
+      "_id": "d13d1e7a-5f92-4bc1-85ec-0e28a76756c4",
+      "parentId": "e9348b32-5116-401f-8b79-a3bbf225a008",
+      "name": "GET /condominium/:id/members",
+      "method": "GET",
+      "url": "http://localhost:3000/condominium/{{condominiumId}}/members",
+      "parameters": [
+        {
+          "name": "status",
+          "value": "",
+          "description": "Filtro: PENDING|APPROVED|REJECTED"
+        }
+      ],
+      "headers": [
+        {
+          "name": "Accept",
+          "value": "application/json"
+        }
+      ],
+      "authentication": {},
+      "description": "\n\nRequer papel: ADMIN, SYNDIC."
+    },
+    {
+      "_type": "request",
+      "_id": "e3014dec-c2e0-4d65-8e53-49a73f34b395",
+      "parentId": "1b200014-4cae-4f59-875e-ecddfbbabbbc",
+      "name": "POST /request",
+      "method": "POST",
+      "url": "http://localhost:3000/request",
+      "parameters": [],
+      "headers": [
+        {
+          "name": "Accept",
+          "value": "application/json"
+        },
+        {
+          "name": "Content-Type",
+          "value": "application/json"
+        }
+      ],
+      "authentication": {},
+      "body": {
+        "mimeType": "application/json",
+        "text": "{\n  \"title\": \"Vazamento na pia do banheiro\",\n  \"description\": \"A pia está vazando por baixo da torneira\",\n  \"area\": \"HYDRAULIC\",\n  \"condominiumId\": \"{{condominiumId}}\"\n}"
+      },
+      "description": "\n\nRequer papel: RESIDENT, SYNDIC, ADMIN."
+    },
+    {
+      "_type": "request",
+      "_id": "f8e0db6f-51e5-4e57-87d5-365e20dd5acb",
+      "parentId": "1b200014-4cae-4f59-875e-ecddfbbabbbc",
+      "name": "GET /request",
+      "method": "GET",
+      "url": "http://localhost:3000/request",
+      "parameters": [
+        {
+          "name": "status",
+          "value": "",
+          "description": "OPEN|PENDING|BUDGETING|APPROVED|IN_PROGRESS|VALIDATING|ADJUSTING|COMPLETED|CANCELED"
+        },
+        {
+          "name": "area",
+          "value": "",
+          "description": "HYDRAULIC|ELECTRICAL|CONSTRUCTION"
+        },
+        {
+          "name": "condominiumId",
+          "value": "{{condominiumId}}",
+          "description": "UUID"
+        },
+        {
+          "name": "mine",
+          "value": "true",
+          "description": "Apenas as do usuário autenticado"
+        }
+      ],
+      "headers": [
+        {
+          "name": "Accept",
+          "value": "application/json"
+        }
+      ],
+      "authentication": {},
+      "description": ""
+    },
+    {
+      "_type": "request",
+      "_id": "b7c89e14-6cb8-41e4-88e8-f5274ae7614d",
+      "parentId": "1b200014-4cae-4f59-875e-ecddfbbabbbc",
+      "name": "GET /request/:id",
+      "method": "GET",
+      "url": "http://localhost:3000/request/{{requestId}}",
+      "parameters": [],
+      "headers": [
+        {
+          "name": "Accept",
+          "value": "application/json"
+        }
+      ],
+      "authentication": {},
+      "description": ""
+    },
+    {
+      "_type": "request",
+      "_id": "16a49dda-31b6-4e11-8745-c1fe5c7a7dd4",
+      "parentId": "1b200014-4cae-4f59-875e-ecddfbbabbbc",
+      "name": "PATCH /request/:id",
+      "method": "PATCH",
+      "url": "http://localhost:3000/request/{{requestId}}",
+      "parameters": [],
+      "headers": [
+        {
+          "name": "Accept",
+          "value": "application/json"
+        },
+        {
+          "name": "Content-Type",
+          "value": "application/json"
+        }
+      ],
+      "authentication": {},
+      "body": {
+        "mimeType": "application/json",
+        "text": "{\n  \"title\": \"Vazamento na pia (editado)\",\n  \"description\": \"Descrição atualizada\"\n}"
+      },
+      "description": "\n\nRequer papel: RESIDENT, SYNDIC, ADMIN."
+    },
+    {
+      "_type": "request",
+      "_id": "077c9be0-de7f-4b2b-899e-08f3dab52955",
+      "parentId": "1b200014-4cae-4f59-875e-ecddfbbabbbc",
+      "name": "PATCH /request/:id/status",
+      "method": "PATCH",
+      "url": "http://localhost:3000/request/{{requestId}}/status",
+      "parameters": [],
+      "headers": [
+        {
+          "name": "Accept",
+          "value": "application/json"
+        },
+        {
+          "name": "Content-Type",
+          "value": "application/json"
+        }
+      ],
+      "authentication": {},
+      "body": {
+        "mimeType": "application/json",
+        "text": "{\n  \"status\": \"PENDING\",\n  \"comment\": \"Conferindo prioridade\"\n}"
+      },
+      "description": "Transições validadas pela máquina de estados por papel (ex.: OPEN→PENDING).\n\nRequer papel: ADMIN, SYNDIC, WORKER."
+    },
+    {
+      "_type": "request",
+      "_id": "b25fb05b-ee61-44b8-87bb-6f60c748e15f",
+      "parentId": "1b200014-4cae-4f59-875e-ecddfbbabbbc",
+      "name": "DELETE /request/:id",
+      "method": "DELETE",
+      "url": "http://localhost:3000/request/{{requestId}}",
+      "parameters": [],
+      "headers": [
+        {
+          "name": "Accept",
+          "value": "application/json"
+        }
+      ],
+      "authentication": {},
+      "description": "\n\nRequer papel: ADMIN, SYNDIC.\n\nRetorna: 204 No Content."
+    },
+    {
+      "_type": "request",
+      "_id": "b09d6217-0bf2-4740-8126-d99510b9b0c7",
+      "parentId": "fd76d59e-e3a7-4c4e-8daf-b976f9dc4011",
+      "name": "POST /attachments",
+      "method": "POST",
+      "url": "http://localhost:3000/attachments",
+      "parameters": [],
+      "headers": [
+        {
+          "name": "Accept",
+          "value": "application/json"
+        },
+        {
+          "name": "Content-Type",
+          "value": "multipart/form-data"
+        }
+      ],
+      "authentication": {},
+      "body": {
+        "mimeType": "multipart/form-data",
+        "params": [
+          {
+            "name": "file",
+            "value": "",
+            "description": "Imagem (máx. 5MB, apenas image/*)",
+            "type": "file",
+            "fileName": ""
+          },
+          {
+            "name": "type",
+            "value": "ISSUE_EVIDENCE",
+            "description": "ISSUE_EVIDENCE|BUDGET_DOC|WORK_PROOF|INVOICE",
+            "type": "file"
+          },
+          {
+            "name": "requestId",
+            "value": "{{requestId}}",
+            "description": "UUID da solicitação",
+            "type": "file"
+          }
+        ]
+      },
+      "description": "\n\nRequer papel: RESIDENT, SYNDIC, ADMIN."
+    },
+    {
+      "_type": "request",
+      "_id": "ccbfb815-8446-4dc2-867d-505a5e4842c5",
+      "parentId": "fd76d59e-e3a7-4c4e-8daf-b976f9dc4011",
+      "name": "GET /attachments/by-request/:requestId",
+      "method": "GET",
+      "url": "http://localhost:3000/attachments/by-request/{{requestId}}",
+      "parameters": [],
+      "headers": [
+        {
+          "name": "Accept",
+          "value": "application/json"
+        }
+      ],
+      "authentication": {},
+      "description": ""
+    },
+    {
+      "_type": "request",
+      "_id": "c12d5196-02a6-4d09-8d6e-1e3b0c8937bb",
+      "parentId": "fd76d59e-e3a7-4c4e-8daf-b976f9dc4011",
+      "name": "DELETE /attachments/:id",
+      "method": "DELETE",
+      "url": "http://localhost:3000/attachments/{{attachmentId}}",
+      "parameters": [],
+      "headers": [
+        {
+          "name": "Accept",
+          "value": "application/json"
+        }
+      ],
+      "authentication": {},
+      "description": "\n\nRequer papel: RESIDENT, SYNDIC, ADMIN.\n\nRetorna: 204 No Content."
+    },
+    {
+      "_type": "request",
+      "_id": "55cc0267-71f3-4776-8e54-15e814db7161",
+      "parentId": "5eba00fe-b150-4ef3-854b-58bbe71a0fb9",
+      "name": "GET /uploads/:filename",
+      "method": "GET",
+      "url": "http://localhost:3000/uploads/{{filename}}",
+      "parameters": [],
+      "headers": [
+        {
+          "name": "Accept",
+          "value": "application/json"
+        }
+      ],
+      "authentication": {},
+      "description": "Arquivo estático protegido por JWT (cookies). Precisa do cookie auth-token setado pelo login."
+    }
+  ]
+}

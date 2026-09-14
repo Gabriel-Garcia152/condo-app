@@ -23,6 +23,9 @@ Documentação técnica de referência (arquitetura e comportamento do sistema).
 - [`reference/STATE_DIAGRAM.md`](reference/STATE_DIAGRAM.md) — Diagrama de estados das solicitações (transições por papel, controle de acesso).
 - [`reference/WORKFLOW.md`](reference/WORKFLOW.md) — Fluxos de trabalho (solicitações, upload, avatar, autenticação, exclusão).
 - [`reference/REQUISITOS.md`](reference/REQUISITOS.md) — Requisitos do sistema (entidades, áreas de serviço, funcionalidades por papel, regras de negócio).
+- [`reference/api/condo-app.postman_collection.json`](reference/api/condo-app.postman_collection.json) — Coleção Postman (v2.1) para testar os endpoints. Importar em Postman > Import.
+- [`reference/api/condo-app.insomnia.json`](reference/api/condo-app.insomnia.json) — Coleção Insomnia (export v4). Importar em Insomnia > Import.
+  - Autenticação por cookies: rode `POST /auth/login` (ex.: `sindico@condo.app` / `SenhaSegura123`) e o cookie jar envia os cookies nas chamadas protegidas; OTPs de email saem no Inbucket (`http://localhost:54324`).
 
 ## 🛠️ Operations
 
