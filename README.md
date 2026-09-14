@@ -13,7 +13,7 @@ condo-app/
 │   └── web/          # Frontend (Next.js + React + Tailwind)
 ├── packages/
 │   └── shared-types/ # Contratos compartilhados (enums, interfaces, inputs)
-├── docs/             # Documentação técnica
+├── docs/             # Documentação técnica (veja docs/README.md)
 ├── docker-compose.yaml
 └── package.json
 ```
@@ -23,8 +23,9 @@ condo-app/
 ## Pré-requisitos
 
 - Node.js >= 20
-- Docker (PostgreSQL + MinIO para storage de imagens)
 - npm (workspaces)
+- Supabase CLI (`npx supabase`) — banco PostgreSQL + GoTrue (Auth) locais
+- Docker (MinIO para storage de imagens)
 
 ---
 
@@ -37,43 +38,70 @@ npm install
 # 2. Build dos pacotes compartilhados
 npm run -w packages/shared-types build
 
-# 3. Copiar variáveis de ambiente e ajustar valores
+# 3. Copiar variáveis de ambiente
 cp apps/api/.env.example apps/api/.env
-# ⚠️ JWT_SECRET é obrigatório — gere com:
-# node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
 
-# 4. Subir banco de dados + MinIO
-docker compose up -d postgres minio minio-init
+# 4. Subir Supabase local (GoTrue + PostgreSQL + Inbucket para emails)
+npx supabase start
+# Anote a saída — você vai precisar de ANON_KEY, SERVICE_ROLE_KEY e JWT_SECRET
 
-# 5. Rodar migrations
-npm run -w apps/api prisma:migrate
+# 5. Copiar chaves do Supabase para o .env
+supabase status -o env >> apps/api/.env
 
-# 6. Iniciar API (http://localhost:3000)
+# 6. Configurar o frontend (rewrites /api/* → API)
+echo "API_URL=http://localhost:3000" > apps/web/.env.local
+
+# 7. Subir MinIO (storage de imagens)
+docker compose up -d minio minio-init
+
+# 8. Gerar Prisma Client e rodar migrations
+npm run -w @condo-app/api prisma:generate
+npm run -w @condo-app/api prisma:migrate
+
+# 9. Seed de dev (opcional — cria usuários em auth.users via service role)
+SUPABASE_URL=http://localhost:54321 \
+SUPABASE_SERVICE_ROLE_KEY="<do supabase status>" \
+npm run -w @condo-app/api prisma:seed
+
+# 10. Iniciar API (http://localhost:3000)
 npm run start:dev -w apps/api
 
-# 7. Em outro terminal, iniciar o frontend (http://localhost:3001)
+# 11. Em outro terminal, iniciar o frontend (http://localhost:3001)
 npm run dev -w apps/web
 ```
 
-### Produção (Docker Compose + Supabase)
+> Alternativa aos passos 8–11: `npm run dev` na raiz usa **Turborepo** para subir shared-types (build), API (gera Prisma Client via predev) e web em paralelo.
+
+### Produção (Docker Compose + Supabase Cloud)
 
 ```bash
 # 1. Criar projeto no Supabase (supabase.com/dashboard)
+#    Habilitar Confirm Email no Dashboard > Authentication > Providers
 
-# 2. Copiar e ajustar .env
+# 2. Configurar Site URL no Dashboard (ex. https://app.condo.com)
+#    e adicionar Redirect URLs: https://app.condo.com/auth/callback
+
+# 3. Copiar e ajustar .env
 cp apps/api/.env.example apps/api/.env
-# Defina DATABASE_URL com a connection string do Supabase
-# Defina JWT_SECRET, CORS_ORIGIN, S3_PUBLIC_URL
+# Defina:
+#   DATABASE_URL           — connection string do Supabase
+#   SUPABASE_URL           — https://xxx.supabase.co
+#   SUPABASE_ANON_KEY      — anon key do projeto
+#   SUPABASE_SERVICE_ROLE_KEY — service role key
+#   SUPABASE_JWT_SECRET    — Settings > API > JWT Secret
+#   CORS_ORIGIN            — domínio do frontend
+#   API_URL                — URL pública da API (usada nos rewrites do web)
 
-# 3. Subir com override de produção (Supabase DB + MinIO)
+# 4. Subir com override de produção (Supabase Cloud + MinIO)
+#    O serviço `migrate` roda `prisma migrate deploy` automaticamente
 docker compose -f docker-compose.yaml -f docker-compose.prod.yaml up -d --build
 
-# 4. Rodar migrations no Supabase
+# 5. (opcional) Re-rodar migrations manualmente
 DATABASE_URL="<supabase-connection-string>" npx prisma migrate deploy
 ```
 
-> **Produção:** Supabase (PostgreSQL) + MinIO (storage) + Docker Compose.
-> **Desenvolvimento:** `docker compose up -d postgres minio minio-init` (local).
+> **Produção:** Supabase Cloud (PostgreSQL + GoTrue) + MinIO + Docker Compose.
+> **Desenvolvimento:** `npx supabase start` + `docker compose up -d minio minio-init` (local).
 > Veja `docs/adr/0001-supabase-database-storage-strategy.md` para a decisão arquitetural.
 
 ---
@@ -82,12 +110,12 @@ DATABASE_URL="<supabase-connection-string>" npx prisma migrate deploy
 
 ### API (`apps/api`)
 
-Backend NestJS com autenticação JWT, CRUD de usuários/condomínios/solicitações, máquina de status com validação por papel (RESIDENT, SYNDIC, WORKER, ADMIN), upload de imagens (attachments + avatar), armazenamento em MinIO (S3) ou local, e documentação Swagger em `/api`.
+Backend NestJS com autenticação via Supabase Auth (GoTrue), CRUD de usuários/condomínios/solicitações, máquina de status com validação por papel (RESIDENT, SYNDIC, WORKER, ADMIN), upload de imagens (attachments + avatar), armazenamento em MinIO (S3) ou local, e documentação Swagger em `/api`.
 
 Comandos úteis:
 
 ```bash
-npm run test -w apps/api          # Testes unitários (92 testes)
+npm run test -w apps/api          # Testes unitários (236 testes)
 npm run -w apps/api prisma:studio # Interface do banco
 ```
 
@@ -99,14 +127,16 @@ Frontend Next.js com formulários de login/cadastro, dashboard com avatar do usu
 
 ## Fluxo de autenticação
 
-1. Usuário acessa `/login` ou `/register`
-2. Frontend envia requisição para `POST /auth/login` ou `POST /auth/register`
-3. API valida dados, gera JWT (expiração via `JWT_EXPIRES_IN`) e seta cookie HttpOnly `auth-token`
-4. Frontend usa `withCredentials: true` — cookie é enviado automaticamente
-5. Middleware do Next.js verifica o cookie e protege rotas como `/dashboard`
-6. Axios intercepta requisições e injeta cookie automaticamente
-7. Em caso de 401, interceptor limpa sessão e redireciona para `/login`
-8. Logout via `POST /auth/logout` — limpa cookie no servidor
+Autenticação via **Supabase Auth (GoTrue)** — Supabase é a fonte de identidade (`auth.users`); o frontend nunca vê tokens, apenas cookies HttpOnly definidos pela API.
+
+1. Usuário acessa `/register` — a API chama `POST /auth/register` e retorna `{ email, message }`; o email de confirmação é enviado pelo GoTrue (Inbucket em dev, SMTP em prod).
+2. Usuário confirma o email pelo link (`/auth/callback`) e acessa `/login` — `POST /auth/login` valida no GoTrue.
+3. API define cookies HttpOnly `auth-token` (access, ~1h) e `auth-refresh-token` (refresh, ~30d).
+4. Frontend usa `withCredentials: true` — cookies enviados automaticamente; em 401 o axios tenta refresh via `POST /auth/refresh` (com promise lock) antes de redirecionar.
+5. Middleware do Next.js verifica o cookie e protege rotas como `/dashboard`.
+6. Recuperação de senha: `/forgot-password` → `POST /auth/forgot-password`; o link de redefinição (GoTrue) abre `/reset-password` → `POST /auth/reset-password`.
+7. Sessões pendentes/recusadas (`PENDING`/`REJECTED`) podem se autenticar (para o próprio `/users/me`) mas recebem `403` em recursos que exigem aprovação.
+8. Logout via `POST /auth/logout` — revoga a sessão no GoTrue e limpa os cookies no servidor.
 
 ---
 
@@ -120,6 +150,20 @@ Frontend Next.js com formulários de login/cadastro, dashboard com avatar do usu
 | **SYNDIC** | OPEN→PENDING/COMPLETED/CANCELED, PENDING→COMPLETED, BUDGETING→APPROVED/COMPLETED/OPEN, APPROVED→COMPLETED, IN_PROGRESS→COMPLETED, VALIDATING→COMPLETED/ADJUSTING, ADJUSTING→COMPLETED/BUDGETING |
 | **WORKER** | APPROVED→IN_PROGRESS, IN_PROGRESS→VALIDATING |
 | **RESIDENT** | Abertura de solicitações (sem transições de status) |
+
+### Leitura de solicitações por perfil
+
+A política de acesso é centralizada em `apps/api/src/common/access/request-access.policy.ts`:
+
+- `ADMIN` — vê solicitações de todos os condomínios.
+- `SYNDIC` / `RESIDENT` — vêem apenas solicitações do **próprio condomínio** e exigem cadastro de membro **aprovado**.
+- `WORKER` — vê solicitações de todos os condomínios, **exceto** as de status `OPEN` (listagem, detalhe e anexos).
+- Membros com cadastro pendente/recusado podem se autenticar (para o próprio `/users/me`), mas recebem `403 Forbidden` em recursos que exigem aprovação.
+
+### Gestão de usuários por perfil
+
+- `GET /users` e `GET /users/:id` — `SYNDIC` enxerga apenas usuários do **próprio condomínio** (inclusive via membership); `ADMIN` enxerga todos.
+- `PATCH /users/:id/access` — `SYNDIC` só aprova/revoga membros do **próprio condomínio**, exige cadastro aprovado, e não pode alterar o próprio acesso nem o acesso de `ADMIN`s.
 
 ---
 
@@ -140,16 +184,16 @@ Anexos de solicitações e avatares de usuário são salvos via `POST /attachmen
 
 | Camada | Tecnologias |
 |--------|-------------|
-| Backend | Node.js, NestJS, Prisma 7, PostgreSQL 15, MinIO (S3), JWT, bcrypt, class-validator, AWS SDK |
+| Backend | Node.js, NestJS, Prisma 7, Supabase Auth (GoTrue), JWKS, PostgreSQL 15, MinIO (S3), class-validator, AWS SDK |
 | Frontend | Next.js 16, React 19, Tailwind CSS v4, shadcn/ui, Axios, Phosphor Icons |
 | Compartilhado | TypeScript, npm workspaces |
-| Infra | Docker Compose (PostgreSQL, MinIO, MinIO Init, API, Web), Helmet, Rate Limiting, Cookie HttpOnly, DB Indexes, Optimistic Locking |
+| Infra | Docker Compose (MinIO, MinIO Init, API, Web) + Supabase CLI, Helmet, Rate Limiting, Cookie HttpOnly, DB Indexes, Optimistic Locking |
 
 ---
 
 ## Roadmap
 
-- [x] Autenticação (login/register)
+- [x] Autenticação via Supabase Auth (login/register com confirmação de email, forgot/reset password)
 - [x] CRUD de condomínios
 - [x] CRUD de solicitações com máquina de status por papel
 - [x] Filtro por área na listagem
@@ -165,11 +209,11 @@ Anexos de solicitações e avatares de usuário são salvos via `POST /attachmen
 - [x] Swagger condicional (SWAGGER_ENABLED)
 - [x] Dockerfiles multi-stage (API + Web)
 - [x] Docker Compose completo (PostgreSQL + MinIO + API + Web)
-- [x] Cookie HttpOnly para JWT
+- [x] Cookie HttpOnly para JWT (access + refresh)
 - [x] Auth para /uploads
 - [x] Global exception filter
 - [x] DB indexes
-- [x] JWT_EXPIRES_IN via env
+- [x] Validação de token via JWKS + fallback HS256
 - [x] Password strength validation
 - [x] Healthcheck endpoint (/health)
 - [x] Graceful shutdown (enableShutdownHooks)
@@ -180,4 +224,4 @@ Anexos de solicitações e avatares de usuário são salvos via `POST /attachmen
 - [ ] Aplicativo mobile
 - [ ] Integrações externas (nota fiscal, pagamentos)
 
-Veja `docs/PRODUCTION_READINESS.md` para detalhes.
+Veja `docs/operations/PRODUCTION_READINESS.md` para detalhes.

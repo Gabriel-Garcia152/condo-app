@@ -123,10 +123,13 @@ export function LoginForm() {
           </div>
 
               <div className="text-right">
-            <span className="text-xs font-semibold text-zinc-400 dark:text-zinc-500 cursor-not-allowed">
-              Esqueceu a senha?
-            </span>
-          </div>
+                <a
+                  href="/forgot-password"
+                  className="text-xs font-semibold text-blue-600 hover:underline dark:text-blue-400"
+                >
+                  Esqueceu a senha?
+                </a>
+              </div>
 
           <Button type="submit" className="w-full mt-2" isLoading={isLoading}>
             Entrar no Painel

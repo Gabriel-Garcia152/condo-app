@@ -1,6 +1,10 @@
+jest.mock('jwks-rsa', () => ({
+  default: { JwksClient: jest.fn() },
+}));
+
 import { JwtStrategy, extractAuthTokenFromCookie } from './jwt.strategy';
-import { ConfigService } from '@nestjs/config';
 import { PrismaService } from '../../prisma/prisma.service';
+import { JwtVerifierService } from '../supabase/jwt-verifier.service';
 import { UnauthorizedException } from '@nestjs/common';
 import type { Request } from 'express';
 
@@ -25,10 +29,10 @@ describe('extractAuthTokenFromCookie', () => {
 });
 
 describe('JwtStrategy', () => {
-  const mockConfig = {
-    getOrThrow: jest
-      .fn()
-      .mockReturnValue('a-very-secret-key-with-at-least-32-chars'),
+  const mockVerifier = {
+    getIssuer: jest.fn().mockReturnValue('http://localhost:54321/auth/v1'),
+    getAudience: jest.fn().mockReturnValue('authenticated'),
+    getSigningKey: jest.fn().mockResolvedValue('signing-key'),
   };
 
   const mockPrisma = {
@@ -42,8 +46,8 @@ describe('JwtStrategy', () => {
 
   const buildStrategy = () =>
     new JwtStrategy(
-      mockConfig as unknown as ConfigService,
       mockPrisma as unknown as PrismaService,
+      mockVerifier as unknown as JwtVerifierService,
     );
 
   beforeEach(() => {
@@ -54,12 +58,14 @@ describe('JwtStrategy', () => {
     expect(buildStrategy()).toBeDefined();
   });
 
-  it('maps the JWT payload to the authenticated user', async () => {
+  it('validates and returns user when user exists and is active', async () => {
     mockPrisma.user.findUnique.mockResolvedValue({
       id: 'user-1',
       email: 'test@example.com',
       role: 'RESIDENT',
       condominiumId: 'condo-1',
+      companyId: null,
+      isActive: true,
     });
     mockPrisma.condominiumMembership.findUnique.mockResolvedValue({
       status: 'APPROVED',
@@ -74,6 +80,14 @@ describe('JwtStrategy', () => {
 
     expect(mockPrisma.user.findUnique).toHaveBeenCalledWith({
       where: { id: 'user-1' },
+      select: {
+        id: true,
+        email: true,
+        role: true,
+        condominiumId: true,
+        companyId: true,
+        isActive: true,
+      },
     });
     expect(mockPrisma.condominiumMembership.findUnique).toHaveBeenCalledWith({
       where: {
@@ -82,12 +96,16 @@ describe('JwtStrategy', () => {
           condominiumId: 'condo-1',
         },
       },
+      select: { status: true },
     });
     expect(result).toEqual({
       id: 'user-1',
       email: 'test@example.com',
       role: 'RESIDENT',
       condominiumId: 'condo-1',
+      companyId: undefined,
+      isActive: true,
+      membershipStatus: 'APPROVED',
     });
   });
 
@@ -97,6 +115,8 @@ describe('JwtStrategy', () => {
       email: 'pending@example.com',
       role: 'RESIDENT',
       condominiumId: null,
+      companyId: null,
+      isActive: true,
     });
 
     const result = await buildStrategy().validate({
@@ -123,15 +143,14 @@ describe('JwtStrategy', () => {
     ).rejects.toThrow(UnauthorizedException);
   });
 
-  it('throws UnauthorizedException when membership is not APPROVED', async () => {
+  it('throws UnauthorizedException when user is inactive', async () => {
     mockPrisma.user.findUnique.mockResolvedValue({
       id: 'user-1',
       email: 'test@example.com',
       role: 'RESIDENT',
       condominiumId: 'condo-1',
-    });
-    mockPrisma.condominiumMembership.findUnique.mockResolvedValue({
-      status: 'REJECTED',
+      companyId: null,
+      isActive: false,
     });
 
     await expect(
@@ -142,5 +161,28 @@ describe('JwtStrategy', () => {
         condominiumId: 'condo-1',
       }),
     ).rejects.toThrow(UnauthorizedException);
+  });
+
+  it('does not block a user whose membership is not APPROVED', async () => {
+    mockPrisma.user.findUnique.mockResolvedValue({
+      id: 'user-1',
+      email: 'test@example.com',
+      role: 'RESIDENT',
+      condominiumId: 'condo-1',
+      companyId: null,
+      isActive: true,
+    });
+    mockPrisma.condominiumMembership.findUnique.mockResolvedValue({
+      status: 'REJECTED',
+    });
+
+    const result = await buildStrategy().validate({
+      sub: 'user-1',
+      email: 'test@example.com',
+      role: 'RESIDENT',
+      condominiumId: 'condo-1',
+    });
+
+    expect(result.membershipStatus).toBe('REJECTED');
   });
 });

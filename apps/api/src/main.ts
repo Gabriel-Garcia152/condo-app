@@ -6,17 +6,21 @@ import helmet from 'helmet';
 import cookieParser from 'cookie-parser';
 import * as express from 'express';
 import { join } from 'path';
-import { JwtService } from '@nestjs/jwt';
 import type { Request, Response, NextFunction } from 'express';
 import { AllExceptionsFilter } from './common/filters/all-exceptions.filter';
+import { JwtVerifierService } from './modules/auth/supabase/jwt-verifier.service';
 
 declare const module: {
   hot?: { accept(): void; dispose(cb: () => void): void };
 };
 
-function createUploadAuthMiddleware(jwtService: JwtService) {
+function createUploadAuthMiddleware(verifier: JwtVerifierService) {
   const logger = new Logger('UploadAuth');
-  return (req: Request, res: Response, next: NextFunction): void => {
+  return async (
+    req: Request,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> => {
     const cookies = req.cookies as Record<string, string> | undefined;
     const token =
       cookies?.['auth-token'] ??
@@ -28,48 +32,15 @@ function createUploadAuthMiddleware(jwtService: JwtService) {
     }
 
     try {
-      const verified = jwtService.verify<{ sub: string }>(token);
-      if (!verified.sub) {
-        res.status(401).json({ message: 'Token inválido' });
-        return;
-      }
+      // Valida apenas a assinatura matemática + aud/iss/exp (JWKS → HS256).
+      // Sem round-trip ao banco (PG) para servir o arquivo.
+      await verifier.verify(token);
       next();
     } catch {
       logger.warn('Tentativa de acesso a upload com token inválido');
       res.status(401).json({ message: 'Token inválido' });
     }
   };
-}
-
-const WEAK_SECRETS = new Set([
-  'change_me_in_production',
-  'secret',
-  'password',
-  'jwt_secret',
-  'changeme',
-  'supersecret',
-  'your-secret-key',
-  'my-secret',
-]);
-
-function validateJwtSecret(logger: Logger): void {
-  const secret = process.env.JWT_SECRET;
-  if (!secret) {
-    logger.fatal('JWT_SECRET não está definido. Encerrando.');
-    process.exit(1);
-  }
-  if (secret.length < 32) {
-    logger.fatal(
-      `JWT_SECRET muito curto (${secret.length} chars). Mínimo: 32. Encerrando.`,
-    );
-    process.exit(1);
-  }
-  if (WEAK_SECRETS.has(secret.toLowerCase())) {
-    logger.fatal(
-      "JWT_SECRET é um valor padrão/fraco. Gere com: node -e \"console.log(require('crypto').randomBytes(32).toString('hex'))\"",
-    );
-    process.exit(1);
-  }
 }
 
 async function bootstrap() {
@@ -83,14 +54,18 @@ async function bootstrap() {
   });
   const logger = new Logger('Bootstrap');
 
-  validateJwtSecret(logger);
+  const supabaseUrl = process.env.SUPABASE_URL;
+  if (isProduction && !supabaseUrl?.startsWith('https://')) {
+    logger.fatal('SUPABASE_URL deve usar HTTPS em produção. Encerrando.');
+    process.exit(1);
+  }
 
   app.useGlobalFilters(new AllExceptionsFilter());
   app.use(helmet());
   app.use(cookieParser());
 
-  const jwtService = app.get(JwtService);
-  app.use('/uploads', createUploadAuthMiddleware(jwtService));
+  const uploadVerifier = app.get(JwtVerifierService);
+  app.use('/uploads', createUploadAuthMiddleware(uploadVerifier));
   app.use('/uploads', express.static(join(process.cwd(), 'uploads')));
 
   const corsOrigin = process.env.CORS_ORIGIN || 'http://localhost:3001';

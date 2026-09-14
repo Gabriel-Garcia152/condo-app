@@ -6,6 +6,12 @@ import {
   ConflictException,
 } from '@nestjs/common';
 import { RequestStatus, UserRole, ServiceArea } from '@condo-app/shared-types';
+import {
+  assertApprovedMembership,
+  assertCanAccessRequest,
+  canWorkerAccessRequest,
+  type AccessUser,
+} from '../../common/access/request-access.policy';
 import { PrismaService } from '../prisma/prisma.service';
 import { CreateRequestDto } from './dto/create-request.dto';
 import { UpdateRequestDto } from './dto/update-request.dto';
@@ -91,8 +97,10 @@ export class RequestService {
 
   async create(
     dto: CreateRequestDto,
-    user: { id: string; role: UserRole; condominiumId: string | null },
+    user: AccessUser,
   ): Promise<RequestResponseDto> {
+    assertApprovedMembership(user);
+
     if (user.role === UserRole.RESIDENT && !user.condominiumId) {
       throw new ForbiddenException(
         'Aguarde a aprovação do seu cadastro no condomínio',
@@ -142,17 +150,25 @@ export class RequestService {
 
   async findAll(
     filter: FilterRequestDto,
-    user: { id: string; role: UserRole; condominiumId: string | null },
+    user: AccessUser,
   ): Promise<RequestResponseDto[]> {
+    assertApprovedMembership(user);
+
     const where: Record<string, unknown> = {};
 
-    if (filter.status) where.status = filter.status;
     if (filter.area) where.area = filter.area;
     if (filter.mine) where.requesterId = user.id;
 
-    if (user.role === UserRole.RESIDENT || user.role === UserRole.SYNDIC) {
-      where.condominiumId = user.condominiumId;
-    } else if (user.role === UserRole.ADMIN && filter.condominiumId) {
+    if (user.role === UserRole.WORKER) {
+      if (filter.status && !canWorkerAccessRequest(filter.status)) {
+        return [];
+      }
+      where.status = filter.status ?? { not: RequestStatus.OPEN };
+    } else if (user.role === UserRole.ADMIN) {
+      if (filter.status) where.status = filter.status;
+      if (filter.condominiumId) where.condominiumId = filter.condominiumId;
+    } else {
+      if (filter.status) where.status = filter.status;
       where.condominiumId = user.condominiumId;
     }
 
@@ -165,10 +181,7 @@ export class RequestService {
     return requests.map((r) => this.toResponse(r));
   }
 
-  async findOne(
-    id: string,
-    user: { id: string; role: UserRole; condominiumId: string | null },
-  ): Promise<RequestResponseDto> {
+  async findOne(id: string, user: AccessUser): Promise<RequestResponseDto> {
     const request = await this.prisma.request.findUnique({
       where: { id },
       include: {
@@ -189,7 +202,7 @@ export class RequestService {
   async update(
     id: string,
     dto: UpdateRequestDto,
-    user: { id: string; role: UserRole; condominiumId: string | null },
+    user: AccessUser,
   ): Promise<RequestResponseDto> {
     const request = await this.prisma.request.findUnique({ where: { id } });
 
@@ -220,7 +233,7 @@ export class RequestService {
   async updateStatus(
     id: string,
     dto: UpdateStatusDto,
-    user: { id: string; role: UserRole; condominiumId: string | null },
+    user: AccessUser,
   ): Promise<RequestResponseDto> {
     const request = await this.prisma.request.findUnique({ where: { id } });
 
@@ -240,34 +253,40 @@ export class RequestService {
 
     const previousUpdatedAt = request.updatedAt;
 
-    const [updateResult, , refreshedRequest] = await this.prisma.$transaction([
-      this.prisma.request.updateMany({
+    const refreshedRequest = await this.prisma.$transaction(async (tx) => {
+      const updateResult = await tx.request.updateMany({
         where: { id, updatedAt: previousUpdatedAt },
         data: {
           status: dto.status,
         },
-      }),
-      this.prisma.statusHistory.create({
+      });
+
+      if (updateResult.count === 0) {
+        throw new ConflictException(
+          'Solicitação foi modificada por outro usuário. Recarregue e tente novamente.',
+        );
+      }
+
+      await tx.statusHistory.create({
         data: {
           requestId: id,
           oldStatus: request.status,
           newStatus: dto.status,
           comment: dto.comment,
         },
-      }),
-      this.prisma.request.findUnique({
+      });
+
+      return tx.request.findUnique({
         where: { id },
         include: {
           history: { orderBy: { changedAt: 'asc' } },
           requester: { select: { name: true } },
         },
-      }),
-    ]);
+      });
+    });
 
-    if (updateResult.count === 0) {
-      throw new ConflictException(
-        'Solicitação foi modificada por outro usuário. Recarregue e tente novamente.',
-      );
+    if (!refreshedRequest) {
+      throw new NotFoundException(`Solicitação ${id} não encontrada`);
     }
 
     this.logger.log(
@@ -284,13 +303,10 @@ export class RequestService {
       }),
     );
 
-    return this.toResponse(refreshedRequest!);
+    return this.toResponse(refreshedRequest);
   }
 
-  async remove(
-    id: string,
-    user: { id: string; role: UserRole; condominiumId: string | null },
-  ): Promise<void> {
+  async remove(id: string, user: AccessUser): Promise<void> {
     const request = await this.prisma.request.findUnique({ where: { id } });
 
     if (!request) {
@@ -309,21 +325,14 @@ export class RequestService {
   }
 
   private validateAccess(
-    request: { requesterId: string; condominiumId: string },
-    user: { id: string; role: UserRole; condominiumId: string | null },
+    request: {
+      requesterId: string;
+      condominiumId: string;
+      status: RequestStatus;
+    },
+    user: AccessUser,
   ): void {
-    if (user.role === UserRole.ADMIN) return;
-
-    if (
-      (user.role === UserRole.RESIDENT || user.role === UserRole.SYNDIC) &&
-      request.condominiumId !== user.condominiumId
-    ) {
-      throw new ForbiddenException(
-        'Você só pode acessar solicitações do seu condomínio',
-      );
-    }
-
-    if (user.role === UserRole.WORKER) return;
+    assertCanAccessRequest(user, request);
   }
 
   private toResponse(request: {

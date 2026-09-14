@@ -4,6 +4,9 @@ FROM node:22-alpine AS base
 FROM base AS builder
 WORKDIR /app
 
+ARG API_URL
+ENV API_URL=${API_URL}
+
 COPY package.json package-lock.json ./
 COPY apps/web/package.json ./apps/web/
 COPY packages/shared-types/package.json ./packages/shared-types/
@@ -26,6 +29,9 @@ RUN addgroup -g 1001 -S appgroup && \
 COPY --from=builder /app/apps/web/.next/standalone ./
 COPY --from=builder /app/apps/web/.next/static ./apps/web/.next/static
 COPY --from=builder /app/apps/web/public ./apps/web/public
+
+ARG API_URL
+ENV API_URL=${API_URL}
 
 RUN chown -R appuser:appgroup /app
 

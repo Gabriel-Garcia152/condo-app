@@ -18,8 +18,11 @@ apps/web/
 ├── services/              # auth, requests, condominium, users, attachments
 ├── src/app/
 │   ├── (auth)/
-│   │   ├── login/         # Página de login
-│   │   └── register/      # Página de cadastro
+│   │   ├── login/          # Página de login
+│   │   ├── register/       # Página de cadastro
+│   │   ├── forgot-password/# Recuperação de senha (envia link)
+│   │   └── reset-password/ # Redefinição de senha (token + e-mail)
+│   ├── auth/callback/      # Troca token/code de confirmação e recuperação
 │   ├── dashboard/
 │   │   ├── page.tsx       # Painel principal com navegação + avatar no header
 │   │   ├── profile/
@@ -60,12 +63,13 @@ apps/web/
 - **Dados** — e-mail e perfil exibidos como somente leitura
 - Avatar visível no header do dashboard (clicável → perfil)
 
-### Autenticação
+### Autenticação (Supabase Auth via API)
 
-- Login e registro com JWT
-- Sessão persistida via `localStorage` + cookie `auth-token`
-- Interceptor Axios injeta `Bearer token` em todas as requisições
-- Redirecionamento automático para `/login` em caso de 401
+- Login/registro consomem a API NestJS, que usa o Supabase (GoTrue) como identity provider
+- **Confirm email habilitado** — registro mostra estado "verifique seu e-mail" com botão para reenviar; confirmação via `/auth/callback`
+- Recuperação de senha: "Esqueceu a senha?" → `/forgot-password` → link por e-mail → `/reset-password` (token + e-mail no query)
+- Sessão em cookies httpOnly (`auth-token` + `auth-refresh-token`); sem tokens no frontend para chamadas à API
+- Interceptor Axios: refresh com retry (fila com promise lock) ao receber 401; redireciona para `/login` se o refresh falhar
 - Middleware Next.js protege rotas `/dashboard/*`
 
 ### Design
@@ -83,6 +87,9 @@ apps/web/
 |------|-----------|--------|
 | `/login` | Login | Público |
 | `/register` | Cadastro | Público |
+| `/forgot-password` | Recuperação de senha | Público |
+| `/reset-password` | Redefinição de senha | Público |
+| `/auth/callback` | Confirmação de e-mail / troca de token | Público |
 | `/` | Landing page | Público |
 | `/dashboard` | Painel de navegação | Autenticado |
 | `/dashboard/requests` | Lista de solicitações | Autenticado |
@@ -101,13 +108,19 @@ npm install
 # 2. Build dos tipos compartilhados
 npm run -w packages/shared-types build
 
-# 3. Subir banco e MinIO, rodar migrations (ver apps/api)
+# 3. Subir Supabase + banco + MinIO, rodar migrations (ver apps/api)
+supabase start          # GoTrue + Postgres locais (54321/54322; email em http://localhost:54324)
+docker compose up -d minio api web
 
 # 4. Iniciar frontend
 npm run dev -w web
 ```
 
-O servidor estará disponível em `http://localhost:3001`.
+O servidor estará disponível em `http://localhost:3001`. O fluxo de auth depende da API e,
+portanto, de `supabase start` + `npm run -w @condo-app/api start:dev` (veja `apps/api/README.md`).
+
+> Emails de confirmação/recuperação em dev são capturados pelo Inbucket local
+> (`http://localhost:54324`); sem isso o registro fica com "verifique seu e-mail" sem e-mail recebido.
 
 ---
 
@@ -115,9 +128,9 @@ O servidor estará disponível em `http://localhost:3001`.
 
 | Variável | Descrição | Padrão |
 |----------|-----------|--------|
-| `NEXT_PUBLIC_API_URL` | URL base da API | `http://localhost:3000` |
+| `API_URL` | URL base da API — usada nos rewrites `/api/*` (avaliada em build time) | `http://localhost:3000` |
 
-Crie `apps/web/.env.local` para sobrescrever.
+Crie `apps/web/.env.local` para sobrescrever (ex.: `API_URL=http://localhost:3000`).
 
 ---
 

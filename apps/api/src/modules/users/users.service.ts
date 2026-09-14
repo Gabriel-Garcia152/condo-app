@@ -1,14 +1,16 @@
 import {
-  Injectable,
-  ConflictException,
-  NotFoundException,
   BadRequestException,
+  ConflictException,
   ForbiddenException,
+  Inject,
+  Injectable,
+  NotFoundException,
 } from '@nestjs/common';
+import type { SupabaseClient } from '@supabase/supabase-js';
 import { UserRole, MembershipStatus } from '@condo-app/shared-types';
 import { PrismaService } from '../prisma/prisma.service';
-import { PasswordService } from '../password/password.service';
 import { StorageServiceFacade } from '../storage/storage.service';
+import { SUPABASE_ADMIN_CLIENT } from '../auth/supabase/supabase.constants';
 import { CreateUserDto } from './dto/create-user.dto';
 import { UpdateUserDto } from './dto/update-user.dto';
 import { UpdateUserAccessDto } from './dto/update-user-access.dto';
@@ -21,63 +23,79 @@ import { isAllowedImage } from '../../common/utils/file-type.util';
 export class UsersService {
   constructor(
     private readonly prisma: PrismaService,
-    private readonly passwordService: PasswordService,
+    @Inject(SUPABASE_ADMIN_CLIENT) private readonly admin: SupabaseClient,
     private readonly storage: StorageServiceFacade,
   ) {}
 
   async create(dto: CreateUserDto): Promise<UserResponseDto> {
-    const existing = await this.prisma.user.findUnique({
-      where: { email: dto.email },
+    const userMetadata: Record<string, string> = { name: dto.name };
+    if (dto.condominiumId) userMetadata.condominiumId = dto.condominiumId;
+    if (dto.companyId) userMetadata.companyId = dto.companyId;
+
+    const { data, error } = await this.admin.auth.admin.createUser({
+      email: dto.email,
+      password: dto.password,
+      email_confirm: true,
+      user_metadata: userMetadata,
     });
-    if (existing) {
-      throw new ConflictException('Dados inválidos ou já utilizados');
+
+    if (error) {
+      if (error.message?.toLowerCase().includes('already registered')) {
+        throw new ConflictException('Dados inválidos ou já utilizados');
+      }
+      throw new ConflictException('Não foi possível criar o usuário');
     }
 
-    const passwordHash = await this.passwordService.hash(dto.password);
-
-    const user = await this.prisma.$transaction(async (tx) => {
-      const created = await tx.user.create({
-        data: {
-          name: dto.name,
-          email: dto.email,
-          passwordHash,
-          role: dto.role,
-          condominiumId: dto.condominiumId ?? null,
-          companyId: dto.companyId ?? null,
-        },
+    // O trigger criou User (RESIDENT) + membership PENDING; aqui ajusta
+    // role/companyId e aprova o vínculo (semântica do fluxo de admin).
+    await this.prisma.$transaction(async (tx) => {
+      await tx.user.update({
+        where: { id: data.user.id },
+        data: { role: dto.role, companyId: dto.companyId ?? null },
       });
 
       if (dto.condominiumId) {
-        await tx.condominiumMembership.create({
-          data: {
-            userId: created.id,
-            condominiumId: dto.condominiumId,
-            status: MembershipStatus.APPROVED,
+        await tx.condominiumMembership.update({
+          where: {
+            userId_condominiumId: {
+              userId: data.user.id,
+              condominiumId: dto.condominiumId,
+            },
           },
+          data: { status: MembershipStatus.APPROVED, approvedAt: new Date() },
         });
       }
-
-      return created;
     });
 
-    return this.toResponse(user);
+    return this.findOne(data.user.id);
   }
 
-  async findAll(filterDto: FilterUsersDto): Promise<UserResponseDto[]> {
+  async findAll(
+    filterDto: FilterUsersDto,
+    actor?: { role: UserRole; condominiumId: string | null },
+  ): Promise<UserResponseDto[]> {
+    const where: Record<string, unknown> = {
+      ...(filterDto.role ? { role: filterDto.role } : {}),
+    };
+
+    if (actor?.role === UserRole.SYNDIC) {
+      where.condominiumId = actor.condominiumId;
+    } else if (filterDto.condominiumId) {
+      where.condominiumId = filterDto.condominiumId;
+    }
+
     const users = await this.prisma.user.findMany({
-      where: {
-        ...(filterDto.role ? { role: filterDto.role } : {}),
-        ...(filterDto.condominiumId
-          ? { condominiumId: filterDto.condominiumId }
-          : {}),
-      },
+      where,
       orderBy: { name: 'asc' },
     });
 
     return users.map((u) => this.toResponse(u));
   }
 
-  async findOne(id: string): Promise<UserResponseDto> {
+  async findOne(
+    id: string,
+    actor?: { role: UserRole; condominiumId: string | null },
+  ): Promise<UserResponseDto> {
     const user = await this.prisma.user.findUnique({
       where: { id },
       include: { memberships: { orderBy: { createdAt: 'desc' } } },
@@ -85,17 +103,49 @@ export class UsersService {
     if (!user) {
       throw new NotFoundException(`Usuário ${id} não encontrado`);
     }
+
+    if (actor?.role === UserRole.SYNDIC) {
+      const belongs =
+        user.condominiumId === actor.condominiumId ||
+        user.memberships?.some((m) => m.condominiumId === actor.condominiumId);
+      if (!belongs) {
+        throw new ForbiddenException(
+          'Você só pode acessar usuários do seu condomínio',
+        );
+      }
+    }
+
     return this.toResponse(user);
   }
 
   async update(id: string, dto: UpdateUserDto): Promise<UserResponseDto> {
     await this.findOne(id);
 
-    const data: Record<string, unknown> = { ...dto };
-
     if (dto.password) {
-      data.passwordHash = await this.passwordService.hash(dto.password);
-      delete data.password;
+      const { error } = await this.admin.auth.admin.updateUserById(id, {
+        password: dto.password,
+      });
+      if (error) {
+        throw new BadRequestException(
+          'Não foi possível atualizar a senha no provedor de identidade',
+        );
+      }
+    }
+
+    const data: Partial<{
+      name: string;
+      email: string;
+      role: UserRole;
+      condominiumId: string | null;
+      companyId: string | null;
+    }> = {};
+
+    if (dto.name !== undefined) data.name = dto.name;
+    if (dto.email !== undefined) data.email = dto.email;
+    if (dto.role !== undefined) data.role = dto.role;
+    if (dto.companyId !== undefined) data.companyId = dto.companyId ?? null;
+    if (dto.condominiumId !== undefined) {
+      data.condominiumId = dto.condominiumId ?? null;
     }
 
     const updated = await this.prisma.user.update({ where: { id }, data });
@@ -120,6 +170,34 @@ export class UsersService {
         throw new ForbiddenException('Síndico sem condomínio vinculado');
       }
       condominiumId = actor.condominiumId;
+
+      if (target.id === actor.id) {
+        throw new ForbiddenException(
+          'Síndico não pode alterar o próprio acesso',
+        );
+      }
+
+      if (target.role === UserRole.ADMIN) {
+        throw new ForbiddenException(
+          'Síndico não pode alterar o acesso de administradores',
+        );
+      }
+
+      const actorMembership =
+        await this.prisma.condominiumMembership.findUnique({
+          where: {
+            userId_condominiumId: {
+              userId: actor.id,
+              condominiumId,
+            },
+          },
+          select: { status: true },
+        });
+      if (actorMembership?.status !== MembershipStatus.APPROVED) {
+        throw new ForbiddenException(
+          'Síndico precisa de cadastro aprovado no condomínio',
+        );
+      }
     }
     if (!condominiumId) {
       throw new BadRequestException('condominiumId é obrigatório');
@@ -177,7 +255,7 @@ export class UsersService {
       );
     }
 
-    return this.findOne(targetUserId);
+    return this.findOne(targetUserId, actor);
   }
 
   async updateMe(id: string, dto: UpdateMeDto): Promise<UserResponseDto> {
@@ -195,7 +273,9 @@ export class UsersService {
 
   async remove(id: string): Promise<void> {
     await this.findOne(id);
+
     await this.prisma.user.delete({ where: { id } });
+    await this.admin.auth.admin.deleteUser(id).catch(() => {});
   }
 
   async updateAvatar(
@@ -242,6 +322,7 @@ export class UsersService {
     condominiumId: string | null;
     companyId: string | null;
     avatarUrl: string | null;
+    isActive: boolean;
     memberships?: Array<{ condominiumId: string; status: string }>;
   }): UserResponseDto {
     const membership = user.condominiumId
@@ -257,6 +338,7 @@ export class UsersService {
       membershipStatus: membership?.status as MembershipStatus | undefined,
       companyId: user.companyId ?? undefined,
       avatarUrl: user.avatarUrl ?? undefined,
+      isActive: user.isActive,
     };
   }
 }

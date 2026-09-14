@@ -19,3 +19,4 @@ uploads/
 # IDEs
 .vscode/
 .idea/
+.opencodeignore

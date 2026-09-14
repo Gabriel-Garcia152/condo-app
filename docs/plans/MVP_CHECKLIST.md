@@ -32,7 +32,7 @@
   - [x] `create` — morador abre nova solicitação (status inicial: `OPEN`)
   - [x] `findAll` — listar solicitações com filtro por status e condomínio
   - [x] `findOne` — buscar detalhes de uma solicitação
-  - [x] Escopo de acesso: RESIDENT vê próprias, SYNDIC vê do condomínio, ADMIN vê todas
+  - [x] Escopo de acesso: RESIDENT vê próprias, SYNDIC vê do condomínio, WORKER vê todos exceto `OPEN`, ADMIN vê todas (política centralizada + gate de membership aprovada)
 - [x] Endpoint de transição de status (`PATCH /request/:id/status`)
   - [x] Síndico aprova → `OPEN` → `PENDING`
   - [x] Síndico rejeita → `OPEN` → `CANCELED`
@@ -84,7 +84,7 @@
 
 ---
 
-## 🔒 Produção (audit — ver `PRODUCTION_READINESS.md`)
+## 🔒 Produção (audit — ver `../operations/PRODUCTION_READINESS.md`)
 
 - [x] Helmet (security headers)
 - [x] Rate limiting global (APP_GUARD)

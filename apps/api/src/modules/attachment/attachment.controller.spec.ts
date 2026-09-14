@@ -73,8 +73,11 @@ describe('AttachmentController', () => {
 
   describe('findByRequest', () => {
     it('should return attachments for a request', async () => {
-      const result = await controller.findByRequest('req1');
-      expect(mockAttachmentService.findByRequest).toHaveBeenCalledWith('req1');
+      const result = await controller.findByRequest('req1', mockUser);
+      expect(mockAttachmentService.findByRequest).toHaveBeenCalledWith(
+        'req1',
+        mockUser,
+      );
       expect(result).toEqual([]);
     });
   });

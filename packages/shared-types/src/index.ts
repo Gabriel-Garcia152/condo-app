@@ -11,6 +11,9 @@ export type {
   IJoinCondominiumInput,
   IUpdateUserAccessInput,
   ILoginInput,
+  IForgotPasswordInput,
+  IResetPasswordInput,
+  IVerifyEmailInput,
 } from './inputs/index.js'
 
 export type {
@@ -23,6 +26,7 @@ export type {
   IJwtPayload,
   ICurrentUser,
   IAuthResponse,
+  IRegisterResult,
 } from './interfaces/index.js'
 
 export {

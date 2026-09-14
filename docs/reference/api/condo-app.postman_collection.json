@@ -1,0 +1,1295 @@
+{
+  "info": {
+    "_postman_id": "8dd3b3f5-953a-476d-83cf-2f650984c16a",
+    "name": "Condo App API",
+    "description": "Coleção de testes dos endpoints do Condo App (NestJS + Supabase Auth).\n\nAutenticação: os cookies httpOnly auth-token/auth-refresh-token são gravados pelo POST /auth/login (e /auth/verify-email) e enviados automaticamente pelo cookie jar do Postman.\n\nUsuários de seed (prisma:seed): senha SenhaSegura123 — sindico@condo.app (SYNDIC), admin@condo.app (ADMIN), morador@condo.app (RESIDENT), pendente@condo.app (RESIDENT PENDING), prestador@condo.app (WORKER).\n\nEmails em dev: abra http://localhost:54324 (Inbucket) para copiar os OTPs de confirmação/recuperação.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "Health",
+      "item": [
+        {
+          "name": "Root (hello)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [],
+              "variable": []
+            },
+            "description": ""
+          },
+          "response": []
+        },
+        {
+          "name": "Liveness",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/health/live",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "health",
+                "live"
+              ],
+              "variable": []
+            },
+            "description": ""
+          },
+          "response": []
+        },
+        {
+          "name": "Readiness (DB)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/health",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "health"
+              ],
+              "variable": []
+            },
+            "description": ""
+          },
+          "response": []
+        },
+        {
+          "name": "Readiness (alias)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/health/ready",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "health",
+                "ready"
+              ],
+              "variable": []
+            },
+            "description": ""
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "Auth",
+      "item": [
+        {
+          "name": "Register",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/auth/register",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "register"
+              ],
+              "variable": []
+            },
+            "description": "Cria conta com email de confirmação (GoTrue). Responde { email, message } sem abrir sessão. O email cai no Inbucket em dev (http://localhost:54324).",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Novo Morador\",\n  \"email\": \"morador2@condo.app\",\n  \"password\": \"SenhaSegura123\",\n  \"role\": \"RESIDENT\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Login",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/auth/login",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "login"
+              ],
+              "variable": []
+            },
+            "description": "Autentica e seta cookies httpOnly auth-token (1h) + auth-refresh-token (30d). Use o usuário de seed: sindico@condo.app / SenhaSegura123.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"sindico@condo.app\",\n  \"password\": \"SenhaSegura123\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Refresh",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/auth/refresh",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "refresh"
+              ],
+              "variable": []
+            },
+            "description": "Renova a sessão usando o cookie auth-refresh-token."
+          },
+          "response": []
+        },
+        {
+          "name": "Logout",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/auth/logout",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "logout"
+              ],
+              "variable": []
+            },
+            "description": "Encerra a sessão no GoTrue e limpa os cookies."
+          },
+          "response": []
+        },
+        {
+          "name": "Verify Email",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/auth/verify-email",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "verify-email"
+              ],
+              "variable": []
+            },
+            "description": "Confirma o email com o token/OTP do link. Depois de registrar, copie o token do email no Inbucket e cole abaixo. Seta os cookies de sessão.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"morador2@condo.app\",\n  \"token\": \"COLE_O_OTP_DO_INBUCKET\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Resend Confirmation",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/auth/resend-confirmation",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "resend-confirmation"
+              ],
+              "variable": []
+            },
+            "description": "Reenvia o email de confirmação (atenção: rate limit do GoTrue, ~2/h).",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"morador2@condo.app\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Forgot Password",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/auth/forgot-password",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "forgot-password"
+              ],
+              "variable": []
+            },
+            "description": "Envia o link de recuperação (template recovery.html). Em dev o email aparece no Inbucket.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"morador2@condo.app\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Reset Password",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/auth/reset-password",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "reset-password"
+              ],
+              "variable": []
+            },
+            "description": "Redefine a senha com o OTP de recuperação (mín. 8 chars, 1 maiúscula, 1 minúscula, 1 dígito).",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"morador2@condo.app\",\n  \"token\": \"COLE_O_OTP_DO_INBUCKET\",\n  \"password\": \"NovaSenha123\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "Users",
+      "item": [
+        {
+          "name": "GET /users/me",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/users/me",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "users",
+                "me"
+              ],
+              "variable": []
+            },
+            "description": "Retorna o usuário autenticado (qualquer papel, inclusive membro PENDING/REJECTED)."
+          },
+          "response": []
+        },
+        {
+          "name": "PATCH /users/me",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/users/me",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "users",
+                "me"
+              ],
+              "variable": []
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Novo Nome\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "PATCH /users/me/avatar",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/users/me/avatar",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "users",
+                "me",
+                "avatar"
+              ],
+              "variable": []
+            },
+            "description": "",
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "file",
+                  "value": "",
+                  "type": "file",
+                  "src": [],
+                  "description": "Imagem (máx. 2MB, apenas image/*)"
+                }
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "GET /users",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/users",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "users"
+              ],
+              "variable": [],
+              "query": [
+                {
+                  "key": "role",
+                  "value": "",
+                  "description": "Filtro por papel (ADMIN|SYNDIC|RESIDENT|WORKER)"
+                },
+                {
+                  "key": "condominiumId",
+                  "value": "{{condominiumId}}",
+                  "description": "Filtro por condomínio (UUID)"
+                }
+              ]
+            },
+            "description": "\n\nRequer papel: ADMIN, SYNDIC."
+          },
+          "response": []
+        },
+        {
+          "name": "GET /users/:id",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/users/{{userId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "users",
+                "{{userId}}"
+              ],
+              "variable": []
+            },
+            "description": "SYNDIC só enxerga usuários do próprio condomínio.\n\nRequer papel: ADMIN, SYNDIC."
+          },
+          "response": []
+        },
+        {
+          "name": "POST /users",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/users",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "users"
+              ],
+              "variable": []
+            },
+            "description": "\n\nRequer papel: ADMIN, SYNDIC.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Prestador Novo\",\n  \"email\": \"prestador2@condo.app\",\n  \"password\": \"SenhaSegura123\",\n  \"role\": \"WORKER\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "PATCH /users/:id",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/users/{{userId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "users",
+                "{{userId}}"
+              ],
+              "variable": []
+            },
+            "description": "\n\nRequer papel: ADMIN.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Nome Atualizado\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "PATCH /users/:id/access",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/users/{{userId}}/access",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "users",
+                "{{userId}}",
+                "access"
+              ],
+              "variable": []
+            },
+            "description": "Aprova/revoga accesso ao condomínio. condominiumId é obrigatório para ADMIN.\n\nRequer papel: ADMIN, SYNDIC.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"APPROVED\",\n  \"condominiumId\": \"{{condominiumId}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "DELETE /users/:id",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/users/{{userId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "users",
+                "{{userId}}"
+              ],
+              "variable": []
+            },
+            "description": "\n\nRequer papel: ADMIN.\n\nRetorna: 204 No Content."
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "Condominium",
+      "item": [
+        {
+          "name": "GET /condominium",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/condominium",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "condominium"
+              ],
+              "variable": [],
+              "query": [
+                {
+                  "key": "search",
+                  "value": "Villa",
+                  "description": "Busca por nome ou endereço"
+                }
+              ]
+            },
+            "description": "Lista condomínios (público). Busca por nome/endereço."
+          },
+          "response": []
+        },
+        {
+          "name": "GET /condominium/:id",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/condominium/{{condominiumId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "condominium",
+                "{{condominiumId}}"
+              ],
+              "variable": []
+            },
+            "description": "Busca um condomínio pelo ID (público)."
+          },
+          "response": []
+        },
+        {
+          "name": "POST /condominium",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/condominium",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "condominium"
+              ],
+              "variable": []
+            },
+            "description": "\n\nRequer papel: ADMIN.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Residencial Solar\",\n  \"cnpj\": \"33445566000199\",\n  \"address\": \"Rua A, 1 - Centro\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "POST /condominium/:id/join",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/condominium/{{condominiumId}}/join",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "condominium",
+                "{{condominiumId}}",
+                "join"
+              ],
+              "variable": []
+            },
+            "description": "Solicita entrada no condomínio (membership PENDING)."
+          },
+          "response": []
+        },
+        {
+          "name": "PATCH /condominium/:id",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/condominium/{{condominiumId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "condominium",
+                "{{condominiumId}}"
+              ],
+              "variable": []
+            },
+            "description": "\n\nRequer papel: ADMIN, SYNDIC.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Residencial Solar Park\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "DELETE /condominium/:id",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/condominium/{{condominiumId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "condominium",
+                "{{condominiumId}}"
+              ],
+              "variable": []
+            },
+            "description": "\n\nRequer papel: ADMIN.\n\nRetorna: 204 No Content."
+          },
+          "response": []
+        },
+        {
+          "name": "GET /condominium/:id/members",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/condominium/{{condominiumId}}/members",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "condominium",
+                "{{condominiumId}}",
+                "members"
+              ],
+              "variable": [],
+              "query": [
+                {
+                  "key": "status",
+                  "value": "",
+                  "description": "Filtro: PENDING|APPROVED|REJECTED"
+                }
+              ]
+            },
+            "description": "\n\nRequer papel: ADMIN, SYNDIC."
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "Requests",
+      "item": [
+        {
+          "name": "POST /request",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/request",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "request"
+              ],
+              "variable": []
+            },
+            "description": "\n\nRequer papel: RESIDENT, SYNDIC, ADMIN.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"Vazamento na pia do banheiro\",\n  \"description\": \"A pia está vazando por baixo da torneira\",\n  \"area\": \"HYDRAULIC\",\n  \"condominiumId\": \"{{condominiumId}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "GET /request",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/request",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "request"
+              ],
+              "variable": [],
+              "query": [
+                {
+                  "key": "status",
+                  "value": "",
+                  "description": "OPEN|PENDING|BUDGETING|APPROVED|IN_PROGRESS|VALIDATING|ADJUSTING|COMPLETED|CANCELED"
+                },
+                {
+                  "key": "area",
+                  "value": "",
+                  "description": "HYDRAULIC|ELECTRICAL|CONSTRUCTION"
+                },
+                {
+                  "key": "condominiumId",
+                  "value": "{{condominiumId}}",
+                  "description": "UUID"
+                },
+                {
+                  "key": "mine",
+                  "value": "true",
+                  "description": "Apenas as do usuário autenticado"
+                }
+              ]
+            },
+            "description": ""
+          },
+          "response": []
+        },
+        {
+          "name": "GET /request/:id",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/request/{{requestId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "request",
+                "{{requestId}}"
+              ],
+              "variable": []
+            },
+            "description": ""
+          },
+          "response": []
+        },
+        {
+          "name": "PATCH /request/:id",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/request/{{requestId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "request",
+                "{{requestId}}"
+              ],
+              "variable": []
+            },
+            "description": "\n\nRequer papel: RESIDENT, SYNDIC, ADMIN.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"Vazamento na pia (editado)\",\n  \"description\": \"Descrição atualizada\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "PATCH /request/:id/status",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/request/{{requestId}}/status",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "request",
+                "{{requestId}}",
+                "status"
+              ],
+              "variable": []
+            },
+            "description": "Transições validadas pela máquina de estados por papel (ex.: OPEN→PENDING).\n\nRequer papel: ADMIN, SYNDIC, WORKER.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"PENDING\",\n  \"comment\": \"Conferindo prioridade\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "DELETE /request/:id",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/request/{{requestId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "request",
+                "{{requestId}}"
+              ],
+              "variable": []
+            },
+            "description": "\n\nRequer papel: ADMIN, SYNDIC.\n\nRetorna: 204 No Content."
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "Attachments",
+      "item": [
+        {
+          "name": "POST /attachments",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/attachments",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "attachments"
+              ],
+              "variable": []
+            },
+            "description": "\n\nRequer papel: RESIDENT, SYNDIC, ADMIN.",
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "file",
+                  "value": "",
+                  "type": "file",
+                  "src": [],
+                  "description": "Imagem (máx. 5MB, apenas image/*)"
+                },
+                {
+                  "key": "type",
+                  "value": "ISSUE_EVIDENCE",
+                  "type": "text",
+                  "description": "ISSUE_EVIDENCE|BUDGET_DOC|WORK_PROOF|INVOICE"
+                },
+                {
+                  "key": "requestId",
+                  "value": "{{requestId}}",
+                  "type": "text",
+                  "description": "UUID da solicitação"
+                }
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "GET /attachments/by-request/:requestId",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/attachments/by-request/{{requestId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "attachments",
+                "by-request",
+                "{{requestId}}"
+              ],
+              "variable": []
+            },
+            "description": ""
+          },
+          "response": []
+        },
+        {
+          "name": "DELETE /attachments/:id",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/attachments/{{attachmentId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "attachments",
+                "{{attachmentId}}"
+              ],
+              "variable": []
+            },
+            "description": "\n\nRequer papel: RESIDENT, SYNDIC, ADMIN.\n\nRetorna: 204 No Content."
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "Uploads",
+      "item": [
+        {
+          "name": "GET /uploads/:filename",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/uploads/{{filename}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "uploads",
+                "{{filename}}"
+              ],
+              "variable": []
+            },
+            "description": "Arquivo estático protegido por JWT (cookies). Precisa do cookie auth-token setado pelo login."
+          },
+          "response": []
+        }
+      ]
+    }
+  ],
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:3000"
+    },
+    {
+      "key": "condominiumId",
+      "value": ""
+    },
+    {
+      "key": "userId",
+      "value": ""
+    },
+    {
+      "key": "requestId",
+      "value": ""
+    },
+    {
+      "key": "attachmentId",
+      "value": ""
+    },
+    {
+      "key": "filename",
+      "value": ""
+    }
+  ]
+}

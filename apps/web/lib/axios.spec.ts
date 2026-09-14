@@ -1,24 +1,29 @@
 jest.mock("axios", () => {
-  const actual = jest.requireActual<typeof import("axios")>("axios");
   const handlers: Array<{ fulfilled: unknown; rejected: unknown }> = [];
-  const instance = {
-    post: jest.fn(),
-    interceptors: {
-      response: {
-        use: jest.fn((fulfilled: unknown, rejected: unknown) => {
-          handlers.push({ fulfilled, rejected });
-        }),
+  const instance = Object.assign(
+    jest.fn(() => Promise.resolve({ data: {} })),
+    {
+      post: jest.fn(() => Promise.resolve({ data: {} })),
+      interceptors: {
+        response: {
+          use: jest.fn((fulfilled: unknown, rejected: unknown) => {
+            handlers.push({ fulfilled, rejected });
+          }),
+        },
       },
-    },
-  };
+    }
+  );
   return {
-    ...actual,
     create: jest.fn(() => instance),
   };
 });
 
-function make401() {
-  return { response: { status: 401 }, message: "Unauthorized" };
+function make401(config?: Record<string, unknown>) {
+  return {
+    config,
+    response: { status: 401 },
+    message: "Unauthorized",
+  };
 }
 
 function setWindow(pathname: string) {
@@ -40,8 +45,11 @@ function setWindow(pathname: string) {
 
 describe("lib/axios", () => {
   let createMock: jest.Mock;
-  let instance: { post: jest.Mock };
-  let rejectedHandler: (error: unknown) => Promise<never>;
+  let instance: {
+    post: jest.Mock;
+    interceptors: { response: { use: jest.Mock } };
+  } & jest.Mock;
+  let rejectedHandler: (error: unknown) => Promise<unknown>;
 
   beforeEach(() => {
     jest.resetModules();
@@ -61,7 +69,7 @@ describe("lib/axios", () => {
     void axiosLib;
   });
 
-  it("cria o cliente com baseURL /api e withCredentials", () => {
+  it("cria os clientes com baseURL /api e withCredentials", () => {
     expect(createMock).toHaveBeenCalledWith({
       baseURL: "/api",
       withCredentials: true,
@@ -71,6 +79,7 @@ describe("lib/axios", () => {
   it("rejeita erros que não são 401", async () => {
     const error = new Error("Network Error");
     await expect(rejectedHandler(error)).rejects.toBe(error);
+    expect(instance.post).not.toHaveBeenCalled();
   });
 
   it("rejeita 401 quando window não está disponível", async () => {
@@ -79,36 +88,74 @@ describe("lib/axios", () => {
     expect(instance.post).not.toHaveBeenCalled();
   });
 
-  it("não redireciona em páginas de autenticação", async () => {
+  it("não tenta refresh em páginas de autenticação", async () => {
     setWindow("/login");
-    const error = make401();
+    const error = make401({ url: "/users/me" });
 
     await expect(rejectedHandler(error)).rejects.toBe(error);
     expect(instance.post).not.toHaveBeenCalled();
   });
 
-  it("chama logout e redireciona para /login em 401 fora da página de auth", async () => {
+  it("tenta refresh e reexecuta a requisição original em 401", async () => {
     setWindow("/dashboard");
     instance.post.mockResolvedValueOnce({ data: {} });
-    const error = make401();
+    const config = { url: "/users/me", _retry: undefined };
+    const error = make401(config);
 
-    await expect(rejectedHandler(error)).rejects.toBe(error);
-    expect(instance.post).toHaveBeenCalledWith("/auth/logout");
+    const result = await rejectedHandler(error);
+
+    expect(instance.post).toHaveBeenCalledWith("/auth/refresh");
+    expect(instance).toHaveBeenCalledWith(config);
+    expect(result).toEqual({ data: {} });
   });
 
-  it("redireciona para /login mesmo se o logout falhar", async () => {
-    const hrefSetter = setWindow("/requests");
-    instance.post.mockRejectedValueOnce(new Error("Network Error"));
-    const error = make401();
+  it("não tenta refresh de novo quando a requisição já foi reaproveitada", async () => {
+    const hrefSetter = setWindow("/dashboard");
+    const error = make401({ url: "/users/me", _retry: true });
 
     await expect(rejectedHandler(error)).rejects.toBe(error);
+    expect(instance.post).not.toHaveBeenCalled();
     expect(hrefSetter).toHaveBeenCalled();
   });
 
-  it("redireciona apenas uma vez em múltiplos 401", async () => {
+  it("compartilha um único refresh entre múltiplos 401 simultâneos", async () => {
+    setWindow("/dashboard");
+    let resolveRefresh!: (value: unknown) => void;
+    instance.post.mockImplementation(
+      jest.fn((url: string) =>
+        url === "/auth/refresh"
+          ? new Promise((res) => {
+              resolveRefresh = res;
+            })
+          : Promise.resolve({ data: {} })
+      )
+    );
+
+    const p1 = rejectedHandler(make401({ url: "/a" }));
+    const p2 = rejectedHandler(make401({ url: "/b" }));
+
+    expect(instance.post).toHaveBeenCalledTimes(1);
+
+    resolveRefresh({ data: {} });
+
+    await expect(p1).resolves.toEqual({ data: {} });
+    await expect(p2).resolves.toEqual({ data: {} });
+  });
+
+  it("faz logout e redireciona para /login quando o refresh falha", async () => {
     const hrefSetter = setWindow("/requests");
-    instance.post.mockResolvedValue({ data: {} });
-    const error = make401();
+    instance.post.mockRejectedValueOnce(new Error("Unauthorized"));
+    const error = make401({ url: "/users/me" });
+
+    await expect(rejectedHandler(error)).rejects.toBe(error);
+    expect(instance.post).toHaveBeenCalledWith("/auth/logout");
+    expect(hrefSetter).toHaveBeenCalled();
+  });
+
+  it("redireciona apenas uma vez em múltiplos 401 com refresh falho", async () => {
+    const hrefSetter = setWindow("/requests");
+    instance.post.mockRejectedValueOnce(new Error("Network Error"));
+    const error = make401({ url: "/users/me" });
 
     await rejectedHandler(error).catch(() => undefined);
     await rejectedHandler(error).catch(() => undefined);

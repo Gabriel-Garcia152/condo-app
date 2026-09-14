@@ -5,9 +5,13 @@
 #   docker compose -f docker-compose.yaml -f docker-compose.prod.yaml up -d --build
 #
 # Required env vars (set in .env or shell):
-#   DATABASE_URL  — Supabase PostgreSQL connection string
-#   JWT_SECRET    — JWT signing key (min 32 chars)
-#   CORS_ORIGIN   — Frontend origin (e.g. https://app.condo.com)
+#   DATABASE_URL       — Supabase PostgreSQL connection string
+#   SUPABASE_URL       — Supabase project URL
+#   SUPABASE_ANON_KEY  — Supabase anon key
+#   SUPABASE_SERVICE_ROLE_KEY — Supabase service role key
+#   SUPABASE_JWT_SECRET — Supabase JWT secret (fallback HS256)
+#   CORS_ORIGIN         — Frontend origin (e.g. https://app.condo.com)
+#   API_URL             — Public API URL (e.g. https://api.condo.com) — build arg do web
 # =============================================================================
 
 services:
@@ -18,24 +22,26 @@ services:
 
   minio:
     environment:
-      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-minioadmin}
-      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-minioadmin}
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:?Defina MINIO_ROOT_USER}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:?Defina MINIO_ROOT_PASSWORD}
 
   api:
     environment:
       # Supabase PostgreSQL (direct connection, port 5432)
       # For serverless/edge use port 6543 (pooler) instead
       DATABASE_URL: ${DATABASE_URL:?Defina DATABASE_URL com a string de conexão do Supabase}
-      JWT_SECRET: ${JWT_SECRET:?Defina JWT_SECRET no .env}
-      JWT_EXPIRES_IN: ${JWT_EXPIRES_IN:-1h}
+      SUPABASE_URL: ${SUPABASE_URL:?Defina SUPABASE_URL do projeto Supabase}
+      SUPABASE_ANON_KEY: ${SUPABASE_ANON_KEY:?Defina SUPABASE_ANON_KEY}
+      SUPABASE_SERVICE_ROLE_KEY: ${SUPABASE_SERVICE_ROLE_KEY:?Defina SUPABASE_SERVICE_ROLE_KEY}
+      SUPABASE_JWT_SECRET: ${SUPABASE_JWT_SECRET:?Defina SUPABASE_JWT_SECRET (JWT secret do projeto)}
       PORT: ${PORT:-3000}
       CORS_ORIGIN: ${CORS_ORIGIN:?Defina CORS_ORIGIN}
       SWAGGER_ENABLED: ${SWAGGER_ENABLED:-false}
       STORAGE_DRIVER: ${STORAGE_DRIVER:-s3}
       S3_ENDPOINT: http://minio:9000
       S3_REGION: ${S3_REGION:-us-east-1}
-      S3_ACCESS_KEY: ${S3_ACCESS_KEY:-minioadmin}
-      S3_SECRET_KEY: ${S3_SECRET_KEY:-minioadmin}
+      S3_ACCESS_KEY: ${S3_ACCESS_KEY:?Defina S3_ACCESS_KEY}
+      S3_SECRET_KEY: ${S3_SECRET_KEY:?Defina S3_SECRET_KEY}
       S3_BUCKET: ${S3_BUCKET:-condo-app}
       S3_PUBLIC_URL: ${S3_PUBLIC_URL:?Defina S3_PUBLIC_URL}
       LOCAL_PUBLIC_URL: ${LOCAL_PUBLIC_URL:-http://localhost:3000/uploads}
@@ -43,9 +49,18 @@ services:
       MAX_FILE_SIZE: ${MAX_FILE_SIZE:-5242880}
       AVATAR_MAX_FILE_SIZE: ${AVATAR_MAX_FILE_SIZE:-2097152}
     depends_on:
+      migrate:
+        condition: service_completed_successfully
       minio:
         condition: service_healthy
 
-  web:
+  migrate:
     environment:
-      NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:3000}
+      DATABASE_URL: ${DATABASE_URL:?Defina DATABASE_URL do Supabase}
+
+  web:
+    build:
+      args:
+        API_URL: ${API_URL:?Defina API_URL (URL pública da API, ex. https://api.condo.com)}
+    environment:
+      API_URL: ${API_URL:?Defina API_URL}

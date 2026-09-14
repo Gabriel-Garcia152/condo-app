@@ -7,6 +7,7 @@ import {
   deleteRequest,
 } from "./requests";
 import { api } from "@/lib/axios";
+import { ServiceArea } from "@condo-app/shared-types";
 
 jest.mock("@/lib/axios", () => ({
   api: {
@@ -77,11 +78,15 @@ describe("createRequest", () => {
   it("cria uma solicitação", async () => {
     mockedApi.post.mockResolvedValueOnce({ data: mockRequest });
 
-    const result = await createRequest({ title: "Torneira quebrada" });
-
-    expect(mockedApi.post).toHaveBeenCalledWith("/request", {
+    const input = {
       title: "Torneira quebrada",
-    });
+      description: "A torneira do banheiro está gotejando",
+      area: ServiceArea.HYDRAULIC,
+      condominiumId: "condo-1",
+    };
+    const result = await createRequest(input);
+
+    expect(mockedApi.post).toHaveBeenCalledWith("/request", input);
     expect(result).toEqual(mockRequest);
   });
 });

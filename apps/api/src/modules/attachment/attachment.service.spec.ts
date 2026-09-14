@@ -7,7 +7,7 @@ import {
   ForbiddenException,
   BadRequestException,
 } from '@nestjs/common';
-import { UserRole } from '@condo-app/shared-types';
+import { UserRole, MembershipStatus } from '@condo-app/shared-types';
 
 const mockPrismaService = {
   request: { findUnique: jest.fn() },
@@ -46,6 +46,13 @@ const syndicUser = {
   id: 'syndic1',
   role: UserRole.SYNDIC,
   condominiumId: 'condo1',
+  membershipStatus: MembershipStatus.APPROVED,
+};
+
+const workerUser = {
+  id: 'worker1',
+  role: UserRole.WORKER,
+  condominiumId: null,
 };
 
 const mockFile = {
@@ -160,6 +167,7 @@ describe('AttachmentService', () => {
         id: 'resident1',
         role: UserRole.RESIDENT,
         condominiumId: 'condo1',
+        membershipStatus: MembershipStatus.APPROVED,
       };
 
       await expect(
@@ -182,6 +190,7 @@ describe('AttachmentService', () => {
         id: 'resident1',
         role: UserRole.RESIDENT,
         condominiumId: 'condo1',
+        membershipStatus: MembershipStatus.APPROVED,
       };
 
       await expect(
@@ -215,6 +224,7 @@ describe('AttachmentService', () => {
         id: 'user1',
         role: UserRole.RESIDENT,
         condominiumId: 'condo1',
+        membershipStatus: MembershipStatus.APPROVED,
       };
 
       const result = await service.create(
@@ -226,6 +236,25 @@ describe('AttachmentService', () => {
       expect(result.type).toEqual('ISSUE_EVIDENCE');
     });
 
+    it('should throw ForbiddenException for a RESIDENT with pending membership', async () => {
+      mockPrismaService.request.findUnique.mockResolvedValue(mockRequest);
+
+      const pendingResident = {
+        id: 'user1',
+        role: UserRole.RESIDENT,
+        condominiumId: 'condo1',
+        membershipStatus: MembershipStatus.PENDING,
+      };
+
+      await expect(
+        service.create(
+          { type: 'ISSUE_EVIDENCE', requestId: 'req1' },
+          mockFile,
+          pendingResident,
+        ),
+      ).rejects.toThrow(ForbiddenException);
+    });
+
     it('should throw ForbiddenException if resident tries to attach a non-evidence type', async () => {
       mockPrismaService.request.findUnique.mockResolvedValue(mockRequest);
 
@@ -233,6 +262,7 @@ describe('AttachmentService', () => {
         id: 'user1',
         role: UserRole.RESIDENT,
         condominiumId: 'condo1',
+        membershipStatus: MembershipStatus.APPROVED,
       };
 
       await expect(
@@ -246,7 +276,8 @@ describe('AttachmentService', () => {
   });
 
   describe('findByRequest', () => {
-    it('should return attachments for a request', async () => {
+    it('should return attachments for a request the user can access', async () => {
+      mockPrismaService.request.findUnique.mockResolvedValue(mockRequest);
       mockPrismaService.attachment.findMany.mockResolvedValue([
         {
           id: 'att1',
@@ -261,9 +292,47 @@ describe('AttachmentService', () => {
         },
       ]);
 
-      const result = await service.findByRequest('req1');
+      const result = await service.findByRequest('req1', syndicUser);
       expect(result).toHaveLength(1);
       expect(result[0].id).toEqual('att1');
+    });
+
+    it('should throw NotFoundException if request does not exist', async () => {
+      mockPrismaService.request.findUnique.mockResolvedValue(null);
+
+      await expect(service.findByRequest('unknown', adminUser)).rejects.toThrow(
+        NotFoundException,
+      );
+    });
+
+    it('should throw ForbiddenException for a request outside the user condominium', async () => {
+      mockPrismaService.request.findUnique.mockResolvedValue({
+        ...mockRequest,
+        condominiumId: 'condo2',
+      });
+
+      await expect(service.findByRequest('req1', syndicUser)).rejects.toThrow(
+        ForbiddenException,
+      );
+    });
+
+    it('should block WORKER from viewing attachments of an OPEN request', async () => {
+      mockPrismaService.request.findUnique.mockResolvedValue(mockRequest);
+
+      await expect(service.findByRequest('req1', workerUser)).rejects.toThrow(
+        ForbiddenException,
+      );
+    });
+
+    it('should allow WORKER to view attachments of a non-OPEN request', async () => {
+      mockPrismaService.request.findUnique.mockResolvedValue({
+        ...mockRequest,
+        status: 'PENDING',
+      });
+      mockPrismaService.attachment.findMany.mockResolvedValue([]);
+
+      const result = await service.findByRequest('req1', workerUser);
+      expect(result).toEqual([]);
     });
   });
 
@@ -302,6 +371,32 @@ describe('AttachmentService', () => {
       );
     });
 
+    it('should throw ForbiddenException for a RESIDENT with pending membership', async () => {
+      mockPrismaService.attachment.findUnique.mockResolvedValue({
+        id: 'att1',
+        url: 'http://example.com/test.jpg',
+        type: 'ISSUE_EVIDENCE',
+        originalName: 'photo.jpg',
+        mimeType: 'image/jpeg',
+        size: 1024,
+        storageKey: 'requests/test.jpg',
+        uploadedAt: new Date(),
+        requestId: 'req1',
+        request: mockRequest,
+      });
+
+      const pendingResident = {
+        id: 'user1',
+        role: UserRole.RESIDENT,
+        condominiumId: 'condo1',
+        membershipStatus: MembershipStatus.PENDING,
+      };
+
+      await expect(service.remove('att1', pendingResident)).rejects.toThrow(
+        ForbiddenException,
+      );
+    });
+
     it('should allow the owner RESIDENT to delete an attachment from own open request', async () => {
       mockPrismaService.attachment.findUnique.mockResolvedValue({
         id: 'att1',
@@ -322,6 +417,7 @@ describe('AttachmentService', () => {
         id: 'user1',
         role: UserRole.RESIDENT,
         condominiumId: 'condo1',
+        membershipStatus: MembershipStatus.APPROVED,
       };
 
       await service.remove('att1', residentOwner);
@@ -349,6 +445,7 @@ describe('AttachmentService', () => {
         id: 'userX',
         role: UserRole.RESIDENT,
         condominiumId: 'condo1',
+        membershipStatus: MembershipStatus.APPROVED,
       };
 
       await expect(service.remove('att1', otherResident)).rejects.toThrow(
@@ -378,6 +475,7 @@ describe('AttachmentService', () => {
         id: 'user1',
         role: UserRole.RESIDENT,
         condominiumId: 'condo1',
+        membershipStatus: MembershipStatus.APPROVED,
       };
 
       await expect(service.remove('att1', residentOwner)).rejects.toThrow(

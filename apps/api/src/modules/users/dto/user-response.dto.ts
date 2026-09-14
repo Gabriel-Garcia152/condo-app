@@ -26,4 +26,7 @@ export class UserResponseDto implements IUser {
 
   @ApiPropertyOptional()
   avatarUrl?: string | null;
+
+  @ApiPropertyOptional()
+  isActive?: boolean;
 }
