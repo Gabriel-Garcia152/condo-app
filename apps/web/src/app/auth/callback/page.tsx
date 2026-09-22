@@ -2,7 +2,7 @@ import { Suspense } from "react";
 import { CallbackContent } from "./callback-content";
 
 export const metadata = {
-  title: "Confirmando e-mail | Condo App",
+  title: "Confirmando e-mail | Condo Garcia",
   description: "Confirmação de e-mail para ativar sua conta.",
 };
 
@@ -19,7 +19,7 @@ export default function AuthCallbackPage() {
             C
           </div>
           <span className="text-xl font-bold tracking-tight text-white">
-            Condo<span className="text-blue-500">App</span>
+            Condo<span className="text-blue-500">Garcia</span>
           </span>
         </div>
         <Suspense fallback={<div className="text-zinc-500">Carregando...</div>}>

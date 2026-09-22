@@ -26,6 +26,7 @@ import { FindMembersDto } from './dto/find-members.dto';
 import { CondominiumResponseDto } from './dto/condominium-response.dto';
 import { JoinCondominiumResponseDto } from './dto/join-condominium-response.dto';
 import { MemberResponseDto } from './dto/member-response.dto';
+import { DashboardStatsDto } from './dto/dashboard-stats.dto';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
 import { Roles } from '../auth/decorators/roles.decorator';
@@ -78,6 +79,26 @@ export class CondominiumController {
     },
   ): Promise<MemberResponseDto[]> {
     return this.condominiumService.findMembers(id, filter.status, user);
+  }
+
+  @Get(':id/stats')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.ADMIN, UserRole.SYNDIC)
+  @ApiBearerAuth()
+  @ApiOperation({
+    summary: 'Estatísticas de solicitações e usuários de um condomínio',
+  })
+  @ApiResponse({ status: 200, type: DashboardStatsDto })
+  getStats(
+    @Param('id') id: string,
+    @CurrentUser()
+    user: {
+      id: string;
+      role: UserRole;
+      condominiumId: string | null;
+    },
+  ): Promise<DashboardStatsDto> {
+    return this.condominiumService.getStats(id, user);
   }
 
   @Get(':id')

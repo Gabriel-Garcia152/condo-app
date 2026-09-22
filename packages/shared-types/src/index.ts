@@ -1,5 +1,6 @@
 export type {
   ICreateUserInput,
+  IUpdateUserInput,
   ICreateCondominiumInput,
   ICreateRequestInput,
   ICreateAttachmentInput,
@@ -27,6 +28,10 @@ export type {
   ICurrentUser,
   IAuthResponse,
   IRegisterResult,
+  IUserProspect,
+  IDashboardStats,
+  IRequestStats,
+  IUserStats,
 } from './interfaces/index.js'
 
 export {

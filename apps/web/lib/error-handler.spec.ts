@@ -1,5 +1,6 @@
 import {
   getCreateRequestErrorMessage,
+  getLoginErrorMessage,
   getRegisterErrorMessage,
   getUpdateRequestErrorMessage,
   getJoinCondominiumErrorMessage,
@@ -44,6 +45,40 @@ describe("getCreateRequestErrorMessage", () => {
   it("retorna mensagem genérica para erros desconhecidos", () => {
     expect(getCreateRequestErrorMessage(new Error("boom"))).toBe(
       "Ocorreu um erro inesperado. Tente novamente mais tarde.",
+    );
+  });
+});
+
+describe("getLoginErrorMessage", () => {
+  it("usa a mensagem da API para 401 com e-mail não confirmado", () => {
+    const err = {
+      response: {
+        status: 401,
+        data: { message: "E-mail ainda não confirmado. Verifique sua caixa de entrada." },
+      },
+    };
+    expect(getLoginErrorMessage(err)).toBe(
+      "E-mail ainda não confirmado. Verifique sua caixa de entrada.",
+    );
+  });
+
+  it("retorna mensagem padrão para 401 sem detalhes", () => {
+    const err = { response: { status: 401, data: {} } };
+    expect(getLoginErrorMessage(err)).toBe(
+      "E-mail ou senha incorretos. Verifique os dados e tente novamente.",
+    );
+  });
+
+  it("retorna mensagem de limite de tentativas para 429", () => {
+    const err = { response: { status: 429, data: {} } };
+    expect(getLoginErrorMessage(err)).toBe(
+      "Muitas tentativas de login. Aguarde alguns segundos e tente novamente.",
+    );
+  });
+
+  it("retorna mensagem de rede para ERR_NETWORK", () => {
+    expect(getLoginErrorMessage({ code: "ERR_NETWORK" })).toBe(
+      "Nao foi possivel conectar ao servidor. Verifique sua conexao e tente novamente.",
     );
   });
 });

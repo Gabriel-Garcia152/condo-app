@@ -90,7 +90,7 @@ async function bootstrap() {
 
   if (process.env.SWAGGER_ENABLED === 'true') {
     const config = new DocumentBuilder()
-      .setTitle('Condo App API')
+      .setTitle('Condo Garcia API')
       .setDescription('Documentação dos endpoints')
       .setVersion('1.0')
       .addBearerAuth()

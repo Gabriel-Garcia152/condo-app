@@ -27,6 +27,7 @@ import { UpdateUserDto } from './dto/update-user.dto';
 import { UpdateUserAccessDto } from './dto/update-user-access.dto';
 import { UpdateMeDto } from './dto/update-me.dto';
 import { UserResponseDto } from './dto/user-response.dto';
+import { UserProspectResponseDto } from './dto/user-prospect-response.dto';
 import { FilterUsersDto } from './dto/filter-user.dto';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
@@ -109,6 +110,18 @@ export class UsersController {
     @CurrentUser() user: { id: string },
   ): Promise<UserResponseDto> {
     return this.usersService.updateAvatar(user.id, file);
+  }
+
+  @Get('prospects')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.ADMIN)
+  @ApiBearerAuth()
+  @ApiOperation({
+    summary: 'Lista solicitações de entrada pendentes (apenas ADMIN)',
+  })
+  @ApiResponse({ status: 200, type: [UserProspectResponseDto] })
+  findProspects(): Promise<UserProspectResponseDto[]> {
+    return this.usersService.findProspects();
   }
 
   @Get(':id')

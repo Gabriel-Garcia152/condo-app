@@ -166,20 +166,23 @@ describe('AuthService', () => {
       ).rejects.toThrow(ConflictException);
     });
 
-    it('should throw ConflictException on unexpected supabase error', async () => {
+    it('should throw BadRequestException with the real message on unexpected supabase error', async () => {
       anon.signUp.mockResolvedValue({
         data: { user: null },
         error: { message: 'boom' },
       });
 
-      await expect(
-        service.register({
-          name: 'Test User',
-          email: 'test@example.com',
-          password: 'Password123',
-          role: UserRole.RESIDENT,
-        }),
-      ).rejects.toThrow(ConflictException);
+      const promise = service.register({
+        name: 'Test User',
+        email: 'test@example.com',
+        password: 'Password123',
+        role: UserRole.RESIDENT,
+      });
+
+      await expect(promise).rejects.toThrow(BadRequestException);
+      await expect(promise).rejects.toThrow(
+        'Não foi possível criar a conta: boom',
+      );
     });
   });
 
@@ -230,6 +233,17 @@ describe('AuthService', () => {
       await expect(
         service.login({ email: 'wrong@example.com', password: 'Wrong123' }),
       ).rejects.toThrow(UnauthorizedException);
+    });
+
+    it('should throw UnauthorizedException with not-confirmed message when email is unconfirmed', async () => {
+      anon.signInWithPassword.mockResolvedValue({
+        data: { session: null, user: null },
+        error: { message: 'Email not confirmed' },
+      });
+
+      await expect(
+        service.login({ email: 'test@example.com', password: 'Password123' }),
+      ).rejects.toThrow('E-mail ainda não confirmado');
     });
 
     it('should throw UnauthorizedException when no session is returned', async () => {

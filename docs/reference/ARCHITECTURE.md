@@ -1,8 +1,8 @@
-# Arquitetura do Condo App
+# Arquitetura do Condo Garcia
 
 ## Visão Geral
 
-O **Condo App** é uma aplicação de gerenciamento de solicitações de manutenção estrutural para condomínios. Adota uma arquitetura **monorepo** orquestrada por **Turborepo** com três pacotes: backend (NestJS), frontend (Next.js) e tipos compartilhados.
+O **Condo Garcia** é uma aplicação de gerenciamento de solicitações de manutenção estrutural para condomínios. Adota uma arquitetura **monorepo** orquestrada por **Turborepo** com três pacotes: backend (NestJS), frontend (Next.js) e tipos compartilhados.
 
 ```
 condo-app/

@@ -111,7 +111,17 @@ const UPDATE_ACCESS_MESSAGES: Record<number, string> = {
   404: "Morador ou vínculo com o condomínio não encontrado.",
 };
 
+const EMAIL_NOT_CONFIRMED_HINT = "ainda não confirmado";
+
 export function getLoginErrorMessage(err: unknown): string {
+  if (isAxiosErrorLike(err)) {
+    if (err.code === "ERR_NETWORK" || !err.response) {
+      return DEFAULT_NETWORK;
+    }
+
+    const apiMsg = extractApiMessage(err);
+    if (apiMsg?.includes(EMAIL_NOT_CONFIRMED_HINT)) return apiMsg;
+  }
   return getErrorMessage(err, LOGIN_MESSAGES);
 }
 

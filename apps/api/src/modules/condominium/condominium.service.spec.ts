@@ -19,6 +19,10 @@ const mockPrismaService = {
   condominiumMembership: {
     upsert: jest.fn(),
     findMany: jest.fn(),
+    groupBy: jest.fn(),
+  },
+  request: {
+    groupBy: jest.fn(),
   },
 };
 
@@ -375,6 +379,78 @@ describe('CondominiumService', () => {
       await expect(
         service.update('condo1', { name: 'Invasão' }, pendingSyndic),
       ).rejects.toThrow(ForbiddenException);
+    });
+  });
+
+  describe('getStats', () => {
+    const syndic = {
+      id: 'syndic1',
+      role: UserRole.SYNDIC,
+      condominiumId: 'condo1',
+      membershipStatus: MembershipStatus.APPROVED,
+    };
+
+    function mockGroups() {
+      prisma.condominium.findUnique.mockResolvedValue(mockCondominium);
+      prisma.request.groupBy
+        .mockResolvedValueOnce([
+          { status: 'OPEN', _count: { _all: 3 } },
+          { status: 'COMPLETED', _count: { _all: 2 } },
+        ])
+        .mockResolvedValueOnce([
+          { area: 'HYDRAULIC', _count: { _all: 4 } },
+          { area: 'ELECTRICAL', _count: { _all: 1 } },
+        ]);
+      prisma.condominiumMembership.groupBy.mockResolvedValue([
+        { status: 'APPROVED', _count: { _all: 5 } },
+        { status: 'PENDING', _count: { _all: 2 } },
+      ]);
+      prisma.condominiumMembership.findMany.mockResolvedValue([
+        { user: { role: 'SYNDIC' } },
+        { user: { role: 'RESIDENT' } },
+      ]);
+    }
+
+    it('should aggregate request and membership stats for the syndic', async () => {
+      mockGroups();
+
+      const result = await service.getStats('condo1', syndic);
+
+      expect(result).toEqual({
+        requests: {
+          total: 5,
+          byStatus: { OPEN: 3, COMPLETED: 2 },
+          byArea: { HYDRAULIC: 4, ELECTRICAL: 1 },
+        },
+        users: {
+          total: 7,
+          byMembershipStatus: { APPROVED: 5, PENDING: 2 },
+          byRole: { SYNDIC: 1, RESIDENT: 1 },
+        },
+      });
+    });
+
+    it('should throw ForbiddenException for a syndic of another condominium', async () => {
+      await expect(
+        service.getStats('condo2', syndic),
+      ).rejects.toThrow(ForbiddenException);
+    });
+
+    it('should throw ForbiddenException for a syndic with pending membership', async () => {
+      await expect(
+        service.getStats('condo1', {
+          ...syndic,
+          membershipStatus: MembershipStatus.PENDING,
+        }),
+      ).rejects.toThrow(ForbiddenException);
+    });
+
+    it('should throw NotFoundException when condominium does not exist', async () => {
+      prisma.condominium.findUnique.mockResolvedValue(null);
+
+      await expect(service.getStats('condo1', syndic)).rejects.toThrow(
+        NotFoundException,
+      );
     });
   });
 

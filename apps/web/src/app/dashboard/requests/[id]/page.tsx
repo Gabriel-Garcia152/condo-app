@@ -99,7 +99,7 @@ export default function RequestDetailPage() {
 
   if (isLoading) {
     return (
-      <div className="min-h-screen bg-zinc-950 text-zinc-50 p-4 sm:p-6 lg:p-8">
+      <div>
         <div className="max-w-3xl mx-auto">
           <div className="flex items-center justify-center py-20">
             <div className="flex items-center gap-3 text-zinc-500">
@@ -133,7 +133,7 @@ export default function RequestDetailPage() {
 
   if (error && !request) {
     return (
-      <div className="min-h-screen bg-zinc-950 text-zinc-50 p-4 sm:p-6 lg:p-8">
+      <div>
         <div className="max-w-3xl mx-auto">
           <div className="flex items-center gap-2 rounded-xl bg-red-50 p-4 text-sm text-red-800 border border-red-100 dark:bg-red-950/30 dark:border-red-900/30 dark:text-red-400">
             <WarningCircle size={20} className="shrink-0" />
@@ -147,7 +147,7 @@ export default function RequestDetailPage() {
   if (!request) return null;
 
   return (
-    <div className="min-h-screen bg-zinc-950 text-zinc-50 p-4 sm:p-6 lg:p-8">
+    <div>
       <div className="max-w-3xl mx-auto">
         {uploadWarning && (
           <div className="mb-4 flex items-center gap-2 rounded-xl bg-yellow-50 p-4 text-sm text-yellow-800 border border-yellow-100 dark:bg-yellow-950/30 dark:border-yellow-900/30 dark:text-yellow-400">

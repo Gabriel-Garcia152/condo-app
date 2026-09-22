@@ -1,7 +1,7 @@
 import { LoginForm } from "@/components/auth/login-form";
 
 export const metadata = {
-  title: "Acesso ao Sistema | Condo App",
+  title: "Acesso ao Sistema | Condo Garcia",
   description: "Faça login para gerenciar as manutenções e solicitações de seu condomínio.",
 };
 
@@ -23,7 +23,7 @@ export default function LoginPage() {
             C
           </div>
           <span className="text-xl font-bold tracking-tight text-white">
-            Condo<span className="text-blue-500">App</span>
+            Condo<span className="text-blue-500">Garcia</span>
           </span>
         </div>
 

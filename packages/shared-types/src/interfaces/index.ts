@@ -5,3 +5,9 @@ export type { IRequest, IStatusHistoryEntry } from './request.interface.js'
 export type { IAttachment } from './attachment.interface.js'
 export type { IJwtPayload, ICurrentUser, IAuthResponse } from './auth.interface.js'
 export type { IRegisterResult } from './register-result.interface.js'
+export type { IUserProspect } from './prospect.interface.js'
+export type {
+  IDashboardStats,
+  IRequestStats,
+  IUserStats,
+} from './stats.interface.js'

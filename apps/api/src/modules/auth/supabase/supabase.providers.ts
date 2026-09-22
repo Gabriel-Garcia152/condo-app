@@ -7,7 +7,20 @@ import {
 } from './supabase.constants';
 
 function normalizeUrl(url: string): string {
-  if (process.env.NODE_ENV === 'production' && !url.startsWith('https://')) {
+  let parsed: URL;
+  try {
+    parsed = new URL(url);
+  } catch {
+    throw new Error(`SUPABASE_URL inválida: "${url}"`);
+  }
+
+  const { protocol, pathname } = parsed;
+  if (pathname !== '/') {
+    throw new Error(
+      `SUPABASE_URL deve ser a Project URL sem path (recebido: "${url}"). Use https://<ref>.supabase.co — sem sufixos como /rest/v1.`,
+    );
+  }
+  if (process.env.NODE_ENV === 'production' && protocol !== 'https:') {
     throw new Error('SUPABASE_URL deve usar HTTPS em produção');
   }
   return url.replace(/\/+$/, '');

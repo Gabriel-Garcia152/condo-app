@@ -17,6 +17,7 @@ import { UpdateUserAccessDto } from './dto/update-user-access.dto';
 import { UpdateMeDto } from './dto/update-me.dto';
 import { FilterUsersDto } from './dto/filter-user.dto';
 import { UserResponseDto } from './dto/user-response.dto';
+import { UserProspectResponseDto } from './dto/user-prospect-response.dto';
 import { isAllowedImage } from '../../common/utils/file-type.util';
 
 @Injectable()
@@ -150,6 +151,27 @@ export class UsersService {
 
     const updated = await this.prisma.user.update({ where: { id }, data });
     return this.toResponse(updated);
+  }
+
+  async findProspects(): Promise<UserProspectResponseDto[]> {
+    const memberships = await this.prisma.condominiumMembership.findMany({
+      where: { status: MembershipStatus.PENDING },
+      include: {
+        user: { select: { id: true, name: true, email: true, role: true } },
+        condominium: { select: { id: true, name: true } },
+      },
+      orderBy: { createdAt: 'asc' },
+    });
+
+    return memberships.map((m) => ({
+      userId: m.user.id,
+      name: m.user.name,
+      email: m.user.email,
+      role: m.user.role,
+      condominiumId: m.condominium.id,
+      condominiumName: m.condominium.name,
+      requestedAt: m.createdAt,
+    }));
   }
 
   async updateAccess(

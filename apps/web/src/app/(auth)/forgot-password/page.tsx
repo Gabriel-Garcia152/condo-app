@@ -1,7 +1,7 @@
 import { ForgotPasswordForm } from "@/components/auth/forgot-password-form";
 
 export const metadata = {
-  title: "Recuperar Senha | Condo App",
+  title: "Recuperar Senha | Condo Garcia",
   description: "Solicite um link para redefinir sua senha.",
 };
 
@@ -18,7 +18,7 @@ export default function ForgotPasswordPage() {
             C
           </div>
           <span className="text-xl font-bold tracking-tight text-white">
-            Condo<span className="text-blue-500">App</span>
+            Condo<span className="text-blue-500">Garcia</span>
           </span>
         </div>
         <ForgotPasswordForm />

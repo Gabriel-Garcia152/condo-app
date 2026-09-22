@@ -3,6 +3,7 @@ import {
   ConflictException,
   Inject,
   Injectable,
+  Logger,
   UnauthorizedException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
@@ -28,6 +29,8 @@ export class AuthService {
     private readonly configService: ConfigService,
   ) {}
 
+  private readonly logger = new Logger(AuthService.name);
+
   async register(dto: CreateUserDto): Promise<RegisterResultDto> {
     const userMetadata: Record<string, string> = { name: dto.name };
     if (dto.condominiumId) userMetadata.condominiumId = dto.condominiumId;
@@ -45,10 +48,15 @@ export class AuthService {
     });
 
     if (error) {
-      if (error.message?.toLowerCase().includes('already registered')) {
+      if (/already (been )?registered/i.test(error.message ?? '')) {
         throw new ConflictException('Dados inválidos ou já utilizados');
       }
-      throw new ConflictException('Não foi possível criar a conta');
+      this.logger.error(
+        `register: erro do Supabase Auth (status ${error.status ?? 'n/a'}): ${error.message}`,
+      );
+      throw new BadRequestException(
+        `Não foi possível criar a conta: ${error.message}`,
+      );
     }
 
     return {
@@ -87,6 +95,11 @@ export class AuthService {
     });
 
     if (error || !data.session) {
+      if (error?.message?.toLowerCase().includes('email not confirmed')) {
+        throw new UnauthorizedException(
+          'E-mail ainda não confirmado. Verifique sua caixa de entrada.',
+        );
+      }
       throw new UnauthorizedException(
         'Credenciais inválidas ou e-mail não confirmado',
       );
