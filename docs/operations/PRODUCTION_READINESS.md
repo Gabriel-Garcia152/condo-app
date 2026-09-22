@@ -1,6 +1,6 @@
 # Production Readiness Audit
 
-Audit report for the Condo App — items identified, fixes applied, and remaining work.
+Audit report for the Condo Garcia — items identified, fixes applied, and remaining work.
 
 **Audit date:** 2026-07-27
 **Status:** 6 critical + 6 high + 7 medium + 5 low items fixed — **production-ready for MVP**

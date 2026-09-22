@@ -1,4 +1,4 @@
-# Requisitos do Sistema — Condo App
+# Requisitos do Sistema — Condo Garcia
 
 > Organizado a partir de entrevista com stakeholders (2026-04-25).
 

@@ -8,7 +8,7 @@
 
 ## Context
 
-The Condo App needs a managed PostgreSQL provider for production deployment. Currently the application uses:
+The Condo Garcia needs a managed PostgreSQL provider for production deployment. Currently the application uses:
 
 - **Database:** PostgreSQL 15 via Docker Compose (local only)
 - **Storage:** MinIO (S3-compatible) for request attachments and user avatars

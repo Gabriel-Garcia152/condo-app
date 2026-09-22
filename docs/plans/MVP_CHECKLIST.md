@@ -1,4 +1,4 @@
-# ✅ Checklist MVP — Condo App
+# ✅ Checklist MVP — Condo Garcia
 
 ## 🔴 Fase 1 — Fundação (bloqueante)
 

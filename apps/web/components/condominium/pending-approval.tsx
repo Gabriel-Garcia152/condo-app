@@ -105,7 +105,7 @@ export function PendingApproval() {
     <Card className="w-full max-w-md border-zinc-800 bg-zinc-950 text-zinc-50">
       <CardHeader className="space-y-2 text-center pb-4">
         <CardTitle className="text-xl font-bold">
-          Bem-vindo ao CondoApp
+          Bem-vindo ao Condo Garcia
         </CardTitle>
         <CardDescription className="text-zinc-400">
           Para acessar as funcionalidades, busque e selecione o seu condomínio.

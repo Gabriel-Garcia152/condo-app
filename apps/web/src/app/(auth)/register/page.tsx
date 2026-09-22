@@ -1,7 +1,7 @@
 import { RegisterForm } from "@/components/auth/register-form";
 
 export const metadata = {
-  title: "Cadastro | Condo App",
+  title: "Cadastro | Condo Garcia",
   description: "Crie sua conta para gerenciar solicitações do condomínio.",
 };
 
@@ -18,7 +18,7 @@ export default function RegisterPage() {
             C
           </div>
           <span className="text-xl font-bold tracking-tight text-white">
-            Condo<span className="text-blue-500">App</span>
+            Condo<span className="text-blue-500">Garcia</span>
           </span>
         </div>
         <RegisterForm />

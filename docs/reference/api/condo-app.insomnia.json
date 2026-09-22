@@ -7,8 +7,8 @@
       "_type": "workspace",
       "_id": "0dc890b8-6948-40a3-83bf-b0401dc97339",
       "parentId": null,
-      "name": "Condo App API",
-      "description": "Coleção de testes dos endpoints do Condo App (NestJS + Supabase Auth).\n\nAutenticação: cookies httpOnly gravados pelo POST /auth/login são guardados no cookie jar automaticamente.\n\nUsuários de seed (prisma:seed): senha SenhaSegura123 — sindico@condo.app, admin@condo.app, morador@condo.app, pendente@condo.app, prestador@condo.app.\n\nEmails em dev: http://localhost:54324 (Inbucket) para copiar OTPs."
+      "name": "Condo Garcia API",
+      "description": "Coleção de testes dos endpoints do Condo Garcia (NestJS + Supabase Auth).\n\nAutenticação: cookies httpOnly gravados pelo POST /auth/login são guardados no cookie jar automaticamente.\n\nUsuários de seed (prisma:seed): senha SenhaSegura123 — sindico@condo.app, admin@condo.app, morador@condo.app, pendente@condo.app, prestador@condo.app.\n\nEmails em dev: http://localhost:54324 (Inbucket) para copiar OTPs."
     },
     {
       "_type": "environment",

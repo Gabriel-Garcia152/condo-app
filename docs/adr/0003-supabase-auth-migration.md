@@ -9,7 +9,7 @@
 
 ## Context
 
-O Condo App tem autenticação própria, sem integração com o Supabase Auth:
+O Condo Garcia tem autenticação própria, sem integração com o Supabase Auth:
 
 - **JWT HS256** via `@nestjs/jwt`, armazenado no cookie `httpOnly` `auth-token` (ADRs 0001 e 0002).
 - **Hash de senha com bcrypt** (`PasswordService`, `saltRounds = 10`) no campo `User.passwordHash`.

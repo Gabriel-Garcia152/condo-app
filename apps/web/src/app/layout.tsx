@@ -20,7 +20,7 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Condo App",
+  title: "Condo Garcia",
   description: "Gestão de condomínios",
 };
 

@@ -1,8 +1,8 @@
 {
   "info": {
     "_postman_id": "8dd3b3f5-953a-476d-83cf-2f650984c16a",
-    "name": "Condo App API",
-    "description": "Coleção de testes dos endpoints do Condo App (NestJS + Supabase Auth).\n\nAutenticação: os cookies httpOnly auth-token/auth-refresh-token são gravados pelo POST /auth/login (e /auth/verify-email) e enviados automaticamente pelo cookie jar do Postman.\n\nUsuários de seed (prisma:seed): senha SenhaSegura123 — sindico@condo.app (SYNDIC), admin@condo.app (ADMIN), morador@condo.app (RESIDENT), pendente@condo.app (RESIDENT PENDING), prestador@condo.app (WORKER).\n\nEmails em dev: abra http://localhost:54324 (Inbucket) para copiar os OTPs de confirmação/recuperação.",
+    "name": "Condo Garcia API",
+    "description": "Coleção de testes dos endpoints do Condo Garcia (NestJS + Supabase Auth).\n\nAutenticação: os cookies httpOnly auth-token/auth-refresh-token são gravados pelo POST /auth/login (e /auth/verify-email) e enviados automaticamente pelo cookie jar do Postman.\n\nUsuários de seed (prisma:seed): senha SenhaSegura123 — sindico@condo.app (SYNDIC), admin@condo.app (ADMIN), morador@condo.app (RESIDENT), pendente@condo.app (RESIDENT PENDING), prestador@condo.app (WORKER).\n\nEmails em dev: abra http://localhost:54324 (Inbucket) para copiar os OTPs de confirmação/recuperação.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "item": [
