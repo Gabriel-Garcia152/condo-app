@@ -431,9 +431,9 @@ describe('CondominiumService', () => {
     });
 
     it('should throw ForbiddenException for a syndic of another condominium', async () => {
-      await expect(
-        service.getStats('condo2', syndic),
-      ).rejects.toThrow(ForbiddenException);
+      await expect(service.getStats('condo2', syndic)).rejects.toThrow(
+        ForbiddenException,
+      );
     });
 
     it('should throw ForbiddenException for a syndic with pending membership', async () => {
