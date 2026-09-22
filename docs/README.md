@@ -1,4 +1,4 @@
-# Documentação — Condo App
+# Documentação — Condo Garcia
 
 Índice da documentação técnica organizada em seções:
 
@@ -11,13 +11,14 @@
 Planos e checklists de execução.
 
 - [`plans/SUPABASE_AUTH_MIGRATION_PLAN.md`](plans/SUPABASE_AUTH_MIGRATION_PLAN.md) — Plano de migração da autenticação para Supabase Auth (etapas, configuração externa, decisões, trigger SQL).
+- [`plans/PWA_IMPLEMENTATION_PLAN.md`](plans/PWA_IMPLEMENTATION_PLAN.md) — Plano de transformação em PWA (fase 1: instalável + leitura offline; manifest, service worker, ícones, UX offline, hooks de push).
 - [`plans/MVP_CHECKLIST.md`](plans/MVP_CHECKLIST.md) — Checklist MVP (fundação, fluxo core, orçamento/execução, backlog e produção).
 
 ## 🧭 Reference
 
 Documentação técnica de referência (arquitetura e comportamento do sistema).
 
-- [`reference/ARCHITECTURE.md`](reference/ARCHITECTURE.md) — Arquitetura do Condo App (backend NestJS, frontend Next.js, shared-types, infra).
+- [`reference/ARCHITECTURE.md`](reference/ARCHITECTURE.md) — Arquitetura do Condo Garcia (backend NestJS, frontend Next.js, shared-types, infra).
 - [`reference/DATABASE.md`](reference/DATABASE.md) — Entidades e relacionamentos (diagrama ER, enums, modelos).
 - [`reference/DESIGN_PATTERNS.md`](reference/DESIGN_PATTERNS.md) — Padrões de projeto (modular monolith, repository, strategy, guard, DTO, FSM, etc.).
 - [`reference/STATE_DIAGRAM.md`](reference/STATE_DIAGRAM.md) — Diagrama de estados das solicitações (transições por papel, controle de acesso).

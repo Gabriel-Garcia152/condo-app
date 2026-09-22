@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { WarningCircle, CheckCircle, SpinnerGap } from "@phosphor-icons/react";
 import { useAuth } from "@/providers/auth-context";
 import {
@@ -17,6 +17,7 @@ type Status = "loading" | "success" | "error";
 
 export function CallbackContent() {
   const searchParams = useSearchParams();
+  const router = useRouter();
   const { verifyEmail } = useAuth();
 
   const token = searchParams.get("token");
@@ -32,15 +33,24 @@ export function CallbackContent() {
   useEffect(() => {
     if (!token || !email) return;
 
+    let redirectTimer: ReturnType<typeof setTimeout> | undefined;
+
     verifyEmail({ email, token })
-      .then(() => setStatus("success"))
+      .then(() => {
+        setStatus("success");
+        redirectTimer = setTimeout(() => router.push("/dashboard"), 1200);
+      })
       .catch(() => {
         setStatus("error");
         setErrorMessage(
           "Código inválido ou expirado. Solicite um novo link de confirmação."
         );
       });
-  }, [token, email, verifyEmail, setStatus, setErrorMessage]);
+
+    return () => {
+      if (redirectTimer) clearTimeout(redirectTimer);
+    };
+  }, [token, email, verifyEmail, setStatus, setErrorMessage, router]);
 
   return (
     <Card className="w-full max-w-md backdrop-blur-md bg-white/90 border border-zinc-200/50 shadow-2xl shadow-zinc-200/30 dark:bg-zinc-950/85 dark:border-zinc-800/50 dark:shadow-black/50">

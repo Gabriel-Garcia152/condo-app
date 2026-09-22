@@ -1,6 +1,6 @@
 # Workflow — Fluxo de Solicitações
 
-> Fluxogramas do ciclo de vida de uma solicitação de manutenção no Condo App.
+> Fluxogramas do ciclo de vida de uma solicitação de manutenção no Condo Garcia.
 
 ---
 

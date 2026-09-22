@@ -21,6 +21,7 @@ const mockPrismaService = {
   condominiumMembership: {
     create: jest.fn(),
     update: jest.fn(),
+    findMany: jest.fn(),
     findUnique: jest.fn(),
   },
   $transaction: jest.fn(),
@@ -279,6 +280,55 @@ describe('UsersService', () => {
         where: { id: '1' },
         data: {},
       });
+    });
+  });
+
+  describe('findProspects', () => {
+    it('should list pending memberships with user and condominium info', async () => {
+      prisma.condominiumMembership.findMany.mockResolvedValue([
+        {
+          id: 'membership1',
+          status: 'PENDING',
+          createdAt: new Date('2026-01-01T10:00:00Z'),
+          user: {
+            id: 'u1',
+            name: 'Maria',
+            email: 'maria@email.com',
+            role: 'RESIDENT',
+          },
+          condominium: { id: 'c1', name: 'Condomínio A' },
+        },
+      ]);
+
+      const result = await service.findProspects();
+
+      expect(prisma.condominiumMembership.findMany).toHaveBeenCalledWith({
+        where: { status: 'PENDING' },
+        include: {
+          user: { select: { id: true, name: true, email: true, role: true } },
+          condominium: { select: { id: true, name: true } },
+        },
+        orderBy: { createdAt: 'asc' },
+      });
+      expect(result).toEqual([
+        {
+          userId: 'u1',
+          name: 'Maria',
+          email: 'maria@email.com',
+          role: 'RESIDENT',
+          condominiumId: 'c1',
+          condominiumName: 'Condomínio A',
+          requestedAt: new Date('2026-01-01T10:00:00Z'),
+        },
+      ]);
+    });
+
+    it('should return an empty list when there are no pending memberships', async () => {
+      prisma.condominiumMembership.findMany.mockResolvedValue([]);
+
+      const result = await service.findProspects();
+
+      expect(result).toEqual([]);
     });
   });
 

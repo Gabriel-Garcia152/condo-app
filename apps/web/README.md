@@ -1,4 +1,4 @@
-# Condo App - Frontend (Web)
+# Condo Garcia - Frontend (Web)
 
 Frontend do Sistema de Gestão de Condomínios, desenvolvido com Next.js (App Router), React 19 e Tailwind CSS v4.
 

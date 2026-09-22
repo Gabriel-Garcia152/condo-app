@@ -65,7 +65,7 @@ export function PendingApproval() {
 
   if (status === MembershipStatus.PENDING) {
     return (
-      <Card className="w-full max-w-md border-zinc-800 bg-zinc-950 text-zinc-50">
+      <Card className="w-full max-w-md">
         <CardHeader className="items-center text-center space-y-3 pb-4">
           <div className="flex size-14 items-center justify-center rounded-full bg-amber-950/50 text-amber-400">
             <Hourglass size={28} weight="duotone" />
@@ -85,7 +85,7 @@ export function PendingApproval() {
 
   if (status === MembershipStatus.REJECTED) {
     return (
-      <Card className="w-full max-w-md border-red-900/50 bg-red-950/20 text-zinc-50">
+      <Card className="w-full max-w-md border-red-900/50">
         <CardHeader className="items-center text-center space-y-3 pb-4">
           <div className="flex size-14 items-center justify-center rounded-full bg-red-950/50 text-red-400">
             <Prohibit size={28} weight="duotone" />
@@ -102,10 +102,10 @@ export function PendingApproval() {
   }
 
   return (
-    <Card className="w-full max-w-md border-zinc-800 bg-zinc-950 text-zinc-50">
+    <Card className="w-full max-w-md">
       <CardHeader className="space-y-2 text-center pb-4">
         <CardTitle className="text-xl font-bold">
-          Bem-vindo ao CondoApp
+          Bem-vindo ao Condo Garcia
         </CardTitle>
         <CardDescription className="text-zinc-400">
           Para acessar as funcionalidades, busque e selecione o seu condomínio.

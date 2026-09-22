@@ -128,11 +128,11 @@ sem migração nem transição de credenciais.
 
 ## Configuração externa necessária (Supabase Dashboard — produção)
 
-- [ ] Criar projeto Supabase e anotar `Project URL`, `anon key`, `service_role key`
+- [x] Criar projeto Supabase e anotar `Project URL`, `anon key`, `service_role key`
       (Settings → API) e `JWT secret` (Settings → API → JWT Settings) — usado como fallback
       da validação por JWKS.
-- [ ] Authentication → Sign In / Up: habilitar **Confirm email**.
-- [ ] Authentication → URL Configuration:
+- [x] Authentication → Sign In / Up: habilitar **Confirm email**.
+- [x] Authentication → URL Configuration:
   - **Site URL**: `https://condo-app-web-delta.vercel.app`
   - **Redirect URLs**: `https://condo-app-web-delta.vercel.app/auth/callback`,
     `https://condo-app-web-delta.vercel.app/reset-password`
@@ -160,9 +160,9 @@ sem migração nem transição de credenciais.
 
 ## Configuração externa — plataformas
 
-- [ ] **Render (API)**: adicionar `SUPABASE_URL`, `SUPABASE_ANON_KEY`,
+- [x] **Render (API)**: adicionar `SUPABASE_URL`, `SUPABASE_ANON_KEY`,
       `SUPABASE_SERVICE_ROLE_KEY`, `SUPABASE_JWT_SECRET`; remover `JWT_SECRET*`, `JWT_EXPIRES_IN`.
-- [ ] **Vercel (Frontend)**: remover `JWT_SECRET` se exposto (não deveria estar);
+- [x] **Vercel (Frontend)**: remover `JWT_SECRET` se exposto (não deveria estar);
       garantir `API_URL` apontando para a API (rewrites ADR-0002).
 - [x] **CI/CD**: provisionar ambiente de testes com Supabase local (etapa 8).
 

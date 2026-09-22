@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { ResetPasswordForm } from "@/components/auth/reset-password-form";
 
 export const metadata: Metadata = {
-  title: "Redefinir Senha | Condo App",
+  title: "Redefinir Senha | Condo Garcia",
   description: "Defina uma nova senha para a sua conta.",
 };
 
@@ -44,7 +44,7 @@ export default async function ResetPasswordPage({ searchParams }: Props) {
             C
           </div>
           <span className="text-xl font-bold tracking-tight text-white">
-            Condo<span className="text-blue-500">App</span>
+            Condo<span className="text-blue-500">Garcia</span>
           </span>
         </div>
         <ResetPasswordForm token={token} email={email} />
