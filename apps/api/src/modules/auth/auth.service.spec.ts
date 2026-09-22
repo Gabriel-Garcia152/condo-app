@@ -145,7 +145,6 @@ describe('AuthService', () => {
           data: { name: 'Test User' },
           emailRedirectTo: 'http://localhost:3001/auth/callback',
         },
-        error: null,
       });
     });
 
@@ -223,6 +222,7 @@ describe('AuthService', () => {
           isActive: true,
         },
       });
+    });
 
     it('should throw UnauthorizedException if credentials are invalid', async () => {
       anon.signInWithPassword.mockResolvedValue({
@@ -418,7 +418,6 @@ describe('AuthService', () => {
       ).rejects.toThrow(UnauthorizedException);
       expect(admin.updateUserById).not.toHaveBeenCalled();
     });
-  });
 
     it('should throw BadRequestException when password update fails', async () => {
       anon.verifyOtp.mockResolvedValue({
