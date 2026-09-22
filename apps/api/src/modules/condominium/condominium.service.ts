@@ -16,6 +16,7 @@ import { FilterCondominiumDto } from './dto/filter-condominium.dto';
 import { CondominiumResponseDto } from './dto/condominium-response.dto';
 import { JoinCondominiumResponseDto } from './dto/join-condominium-response.dto';
 import { MemberResponseDto } from './dto/member-response.dto';
+import { DashboardStatsDto } from './dto/dashboard-stats.dto';
 
 @Injectable()
 export class CondominiumService {
@@ -149,6 +150,83 @@ export class CondominiumService {
       createdAt: m.createdAt,
       approvedAt: m.approvedAt,
     }));
+  }
+
+  async getStats(
+    condominiumId: string,
+    user: AccessUser,
+  ): Promise<DashboardStatsDto> {
+    if (user.role !== UserRole.ADMIN && user.role !== UserRole.SYNDIC) {
+      throw new ForbiddenException('Acesso negado');
+    }
+
+    if (user.role === UserRole.SYNDIC) {
+      assertApprovedMembership(user);
+
+      if (user.condominiumId !== condominiumId) {
+        throw new ForbiddenException(
+          'Você só pode ver estatísticas do seu condomínio',
+        );
+      }
+    }
+
+    await this.findOne(condominiumId);
+
+    const [requestStatusGroups, requestAreaGroups, memberGroups, memberRoles] =
+      await Promise.all([
+        this.prisma.request.groupBy({
+          by: ['status'],
+          where: { condominiumId },
+          _count: { _all: true },
+        }),
+        this.prisma.request.groupBy({
+          by: ['area'],
+          where: { condominiumId },
+          _count: { _all: true },
+        }),
+        this.prisma.condominiumMembership.groupBy({
+          by: ['status'],
+          where: { condominiumId },
+          _count: { _all: true },
+        }),
+        this.prisma.condominiumMembership.findMany({
+          where: { condominiumId },
+          select: { user: { select: { role: true } } },
+        }),
+      ]);
+
+    const requestsTotal = requestStatusGroups.reduce(
+      (sum, g) => sum + g._count._all,
+      0,
+    );
+    const membersTotal = memberGroups.reduce(
+      (sum, g) => sum + g._count._all,
+      0,
+    );
+
+    const byRole: Partial<Record<UserRole, number>> = {};
+    for (const { user: u } of memberRoles) {
+      byRole[u.role] = (byRole[u.role] ?? 0) + 1;
+    }
+
+    return {
+      requests: {
+        total: requestsTotal,
+        byStatus: Object.fromEntries(
+          requestStatusGroups.map((g) => [g.status, g._count._all]),
+        ),
+        byArea: Object.fromEntries(
+          requestAreaGroups.map((g) => [g.area, g._count._all]),
+        ),
+      },
+      users: {
+        total: membersTotal,
+        byMembershipStatus: Object.fromEntries(
+          memberGroups.map((g) => [g.status, g._count._all]),
+        ),
+        byRole,
+      },
+    };
   }
 
   async update(
