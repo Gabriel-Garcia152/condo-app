@@ -120,7 +120,7 @@ export function DashboardShell({
                   <List size={20} />
                 </Button>
               </SheetTrigger>
-              <SheetContent side="left" className="w-72 p-0">
+              <SheetContent side="left" className="w-[80vw] max-w-sm p-0">
                 <SheetTitle className="sr-only">Menu</SheetTitle>
                 <SidebarContent
                   pathname={pathname}
@@ -155,7 +155,7 @@ export function DashboardShell({
           </div>
         </header>
         <main className="min-h-[calc(100vh-3.5rem)]">
-          <div className="mx-auto w-full max-w-5xl px-4 py-6 sm:px-8 sm:py-8">
+          <div className="mx-auto w-full max-w-7xl px-4 py-6 sm:px-8 sm:py-8">
             {children}
           </div>
         </main>

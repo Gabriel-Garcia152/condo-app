@@ -76,6 +76,71 @@ function formatDateShort(date: Date | string): string {
   }).format(new Date(date));
 }
 
+function MemberActionButtons({
+  member,
+  showLabels,
+  isLoading,
+  onAction,
+}: {
+  member: IMember;
+  showLabels: boolean;
+  isLoading: boolean;
+  onAction: (memberId: string, status: MembershipStatus) => void;
+}) {
+  const labelClass = showLabels ? "" : "hidden lg:inline";
+
+  if (member.status === MembershipStatus.PENDING) {
+    return (
+      <>
+        <Button
+          size="sm"
+          onClick={() => onAction(member.id, MembershipStatus.APPROVED)}
+          isLoading={isLoading}
+        >
+          <Check size={16} weight="bold" />
+          <span className={labelClass}>Aprovar</span>
+        </Button>
+        <Button
+          size="sm"
+          variant="outline"
+          onClick={() => onAction(member.id, MembershipStatus.REJECTED)}
+          isLoading={isLoading}
+        >
+          <X size={16} weight="bold" />
+          <span className={labelClass}>Recusar</span>
+        </Button>
+      </>
+    );
+  }
+
+  if (member.status === MembershipStatus.APPROVED) {
+    return (
+      <Button
+        size="sm"
+        variant="outline"
+        className="border-red-200 text-red-700 hover:bg-red-50 dark:border-red-900 dark:text-red-400 dark:hover:bg-red-950/30"
+        onClick={() => onAction(member.id, MembershipStatus.REJECTED)}
+        isLoading={isLoading}
+      >
+        <ShieldSlash size={16} />
+        <span className={labelClass}>Revogar acesso</span>
+      </Button>
+    );
+  }
+
+  return (
+    <Button
+      size="sm"
+      variant="outline"
+      onClick={() => onAction(member.id, MembershipStatus.APPROVED)}
+      isLoading={isLoading}
+    >
+      <ShieldCheck size={16} />
+      <span className={labelClass}>Aprovar</span>
+    </Button>
+  );
+}
+
 export default function MoradoresPage() {
   const { user } = useAuth();
   const [members, setMembers] = useState<IMember[]>([]);
@@ -254,7 +319,8 @@ export default function MoradoresPage() {
       )}
 
       {!isLoading && !error && members.length > 0 && (
-        <div className="rounded-xl border border-border">
+        <>
+        <div className="hidden rounded-xl border border-border md:block">
           <Table>
             <TableHeader>
               <TableRow>
@@ -324,71 +390,12 @@ export default function MoradoresPage() {
                     </TableCell>
                     <TableCell>
                       <div className="flex items-center justify-end gap-2">
-                        {member.status === MembershipStatus.PENDING && (
-                          <>
-                            <Button
-                              size="sm"
-                              onClick={() =>
-                                handleAction(
-                                  member.id,
-                                  MembershipStatus.APPROVED
-                                )
-                              }
-                              isLoading={pendingAction === member.id}
-                            >
-                              <Check size={16} weight="bold" />
-                              <span className="hidden lg:inline">Aprovar</span>
-                            </Button>
-                            <Button
-                              size="sm"
-                              variant="outline"
-                              onClick={() =>
-                                handleAction(
-                                  member.id,
-                                  MembershipStatus.REJECTED
-                                )
-                              }
-                              isLoading={pendingAction === member.id}
-                            >
-                              <X size={16} weight="bold" />
-                              <span className="hidden lg:inline">Recusar</span>
-                            </Button>
-                          </>
-                        )}
-                        {member.status === MembershipStatus.APPROVED && (
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            onClick={() =>
-                              handleAction(
-                                member.id,
-                                MembershipStatus.REJECTED
-                              )
-                            }
-                            isLoading={pendingAction === member.id}
-                          >
-                            <ShieldSlash size={16} />
-                            <span className="hidden lg:inline">
-                              Revogar acesso
-                            </span>
-                          </Button>
-                        )}
-                        {member.status === MembershipStatus.REJECTED && (
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            onClick={() =>
-                              handleAction(
-                                member.id,
-                                MembershipStatus.APPROVED
-                              )
-                            }
-                            isLoading={pendingAction === member.id}
-                          >
-                            <ShieldCheck size={16} />
-                            <span className="hidden lg:inline">Aprovar</span>
-                          </Button>
-                        )}
+                        <MemberActionButtons
+                          member={member}
+                          showLabels={false}
+                          isLoading={pendingAction === member.id}
+                          onAction={handleAction}
+                        />
                       </div>
                     </TableCell>
                   </TableRow>
@@ -397,6 +404,55 @@ export default function MoradoresPage() {
             </TableBody>
           </Table>
         </div>
+
+        <div className="flex flex-col gap-3 md:hidden">
+          {members.map((member) => {
+            const status = STATUS_CONFIG[member.status];
+            return (
+              <div
+                key={member.id}
+                className="rounded-xl border border-border bg-card p-4"
+              >
+                <div className="flex items-center gap-3">
+                  <Avatar>
+                    <AvatarFallback>
+                      {member.name
+                        .split(" ")
+                        .map((part) => part[0])
+                        .slice(0, 2)
+                        .join("")
+                        .toUpperCase()}
+                    </AvatarFallback>
+                  </Avatar>
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-sm font-medium">
+                      {member.name}
+                    </p>
+                    <p className="truncate text-xs text-muted-foreground">
+                      {member.email}
+                    </p>
+                  </div>
+                  <Badge className={status.className}>{status.label}</Badge>
+                </div>
+                <div className="mt-3 flex items-center justify-between gap-2 border-t border-border/60 pt-3">
+                  <p className="text-xs text-muted-foreground leading-5">
+                    {formatDateShort(member.createdAt)}
+                    {member.approvedAt
+                      ? ` • Aprovado ${formatDateShort(member.approvedAt)}`
+                      : ""}
+                  </p>
+                  <MemberActionButtons
+                    member={member}
+                    showLabels
+                    isLoading={pendingAction === member.id}
+                    onAction={handleAction}
+                  />
+                </div>
+              </div>
+            );
+          })}
+        </div>
+        </>
       )}
     </div>
   );

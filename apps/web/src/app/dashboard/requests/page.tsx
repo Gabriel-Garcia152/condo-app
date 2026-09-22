@@ -17,7 +17,21 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { RequestCard } from "@/components/requests/request-card";
-import { Plus, WarningCircle, MagnifyingGlass, ClipboardText } from "@phosphor-icons/react";
+import {
+  Sheet,
+  SheetClose,
+  SheetContent,
+  SheetDescription,
+  SheetHeader,
+  SheetTitle,
+} from "@/components/ui/sheet";
+import {
+  Plus,
+  WarningCircle,
+  MagnifyingGlass,
+  ClipboardText,
+  Funnel,
+} from "@phosphor-icons/react";
 
 const ALL = "__all";
 
@@ -56,6 +70,25 @@ export default function RequestsPage() {
   const [authorFilter, setAuthorFilter] = useState(ALL);
   const [search, setSearch] = useState("");
   const [condominiumName, setCondominiumName] = useState<string | null>(null);
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const [hideBar, setHideBar] = useState(false);
+
+  useEffect(() => {
+    let lastScrollY = window.scrollY;
+    const onScroll = () => {
+      const currentY = window.scrollY;
+      if (currentY < 16) {
+        setHideBar(false);
+      } else if (currentY > lastScrollY + 8) {
+        setHideBar(true);
+      } else if (currentY < lastScrollY - 8) {
+        setHideBar(false);
+      }
+      lastScrollY = currentY;
+    };
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onScroll);
+  }, []);
 
   const fetchRequests = useCallback(async () => {
     setIsLoading(true);
@@ -101,6 +134,39 @@ export default function RequestsPage() {
   const hasActiveFilters =
     areaFilter !== ALL || statusFilter !== ALL || authorFilter !== ALL;
 
+  const activeFilterCount = [areaFilter, statusFilter, authorFilter].filter(
+    (f) => f !== ALL
+  ).length;
+
+  const clearFilters = () => {
+    setAreaFilter(ALL);
+    setStatusFilter(ALL);
+    setAuthorFilter(ALL);
+  };
+
+  const filterSelects = (
+    <>
+      <FilterSelect
+        value={areaFilter}
+        onValueChange={setAreaFilter}
+        options={AREA_FILTERS}
+        ariaLabel="Filtrar por categoria"
+      />
+      <FilterSelect
+        value={statusFilter}
+        onValueChange={setStatusFilter}
+        options={STATUS_FILTERS}
+        ariaLabel="Filtrar por status"
+      />
+      <FilterSelect
+        value={authorFilter}
+        onValueChange={setAuthorFilter}
+        options={AUTHOR_FILTERS}
+        ariaLabel="Filtrar por autor"
+      />
+    </>
+  );
+
   return (
     <div>
       <div className="flex items-start justify-between gap-3 mb-6">
@@ -125,9 +191,13 @@ export default function RequestsPage() {
         </Link>
       </div>
 
-      <div className="sticky top-14 z-20 -mx-4 -mt-2 mb-6 border-b border-border bg-background/80 px-4 py-3 backdrop-blur sm:-mx-8 sm:px-8">
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="relative flex-1 basis-52">
+      <div
+        className={`sticky top-14 z-20 -mx-4 -mt-2 mb-6 border-b border-border bg-background/80 px-4 py-3 backdrop-blur transition-transform duration-300 sm:-mx-8 sm:px-8 ${
+          hideBar ? "-translate-y-full" : "translate-y-0"
+        }`}
+      >
+        <div className="flex items-center gap-2">
+          <div className="relative min-w-0 flex-1 basis-52">
             <MagnifyingGlass
               size={16}
               className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground"
@@ -140,60 +210,68 @@ export default function RequestsPage() {
             />
           </div>
 
-          <Select value={areaFilter} onValueChange={setAreaFilter}>
-            <SelectTrigger>
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {AREA_FILTERS.map((option) => (
-                <SelectItem key={option.value} value={option.value}>
-                  {option.label}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-
-          <Select value={statusFilter} onValueChange={setStatusFilter}>
-            <SelectTrigger>
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {STATUS_FILTERS.map((option) => (
-                <SelectItem key={option.value} value={option.value}>
-                  {option.label}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-
-          <Select value={authorFilter} onValueChange={setAuthorFilter}>
-            <SelectTrigger>
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {AUTHOR_FILTERS.map((option) => (
-                <SelectItem key={option.value} value={option.value}>
-                  {option.label}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+          <Button
+            variant="outline"
+            size="sm"
+            className="shrink-0 md:hidden"
+            onClick={() => setFiltersOpen(true)}
+          >
+            <Funnel size={15} />
+            <span>Filtros</span>
+            {activeFilterCount > 0 && (
+              <span className="flex size-5 items-center justify-center rounded-full bg-blue-600 text-[11px] font-bold text-white">
+                {activeFilterCount}
+              </span>
+            )}
+          </Button>
 
           {hasActiveFilters && (
             <Button
               variant="ghost"
               size="sm"
-              onClick={() => {
-                setAreaFilter(ALL);
-                setStatusFilter(ALL);
-                setAuthorFilter(ALL);
-              }}
+              className="hidden shrink-0 md:inline-flex"
+              onClick={clearFilters}
             >
               Limpar filtros
             </Button>
           )}
         </div>
+
+        <div className="mt-3 hidden gap-3 md:grid md:grid-cols-3">
+          {filterSelects}
+        </div>
       </div>
+
+      <Sheet open={filtersOpen} onOpenChange={setFiltersOpen}>
+        <SheetContent side="bottom" className="max-h-[85vh] overflow-y-auto">
+          <SheetHeader>
+            <SheetTitle>Filtros</SheetTitle>
+            <SheetDescription>
+              Ajuste os filtros das solicitações.
+            </SheetDescription>
+          </SheetHeader>
+          <div className="space-y-4 p-4">
+            {filterSelects}
+            <div className="flex gap-2 pt-1">
+              {hasActiveFilters && (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="flex-1"
+                  onClick={clearFilters}
+                >
+                  Limpar filtros
+                </Button>
+              )}
+              <SheetClose asChild>
+                <Button size="sm" className="flex-1">
+                  Ver solicitações
+                </Button>
+              </SheetClose>
+            </div>
+          </div>
+        </SheetContent>
+      </Sheet>
 
       {isLoading && (
         <div className="flex items-center justify-center py-20">
@@ -259,5 +337,32 @@ export default function RequestsPage() {
         </div>
       )}
     </div>
+  );
+}
+
+function FilterSelect({
+  value,
+  onValueChange,
+  options,
+  ariaLabel,
+}: {
+  value: string;
+  onValueChange: (value: string) => void;
+  options: { value: string; label: string }[];
+  ariaLabel: string;
+}) {
+  return (
+    <Select value={value} onValueChange={onValueChange}>
+      <SelectTrigger aria-label={ariaLabel}>
+        <SelectValue />
+      </SelectTrigger>
+      <SelectContent>
+        {options.map((option) => (
+          <SelectItem key={option.value} value={option.value}>
+            {option.label}
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
   );
 }
