@@ -236,7 +236,6 @@ export default function RequestsPage() {
             </Button>
           )}
         </div>
-      </div>
 
         <div className="mt-3 hidden gap-3 md:grid md:grid-cols-3">
           {filterSelects}
