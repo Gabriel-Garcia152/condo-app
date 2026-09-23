@@ -173,3 +173,153 @@ Para começarmos a codificar:
 
 1. **Instalar componentes UI recomendados:** Recomendo utilizar bibliotecas headless como **shadcn/ui** ou **Tailwind UI** + **Lucide-react** (para ícones), que aceleram muito o desenvolvimento e já vêm prontas no padrão *Moderno Tech*.
 2. **Criar a Sidebar de Navegação:** Desenvolver a estrutura base no Next.js para você já ver a transição entre telas funcionando.
+
+# FEEDBACK
+
+
+### **1. Estrutura Base & Layout (`(dashboard)/layout.tsx`)**
+
+* **Desktop:**
+* Manter a **Sidebar Lateral** fixa à esquerda.
+
+
+* Ajustar a área principal de conteúdo com `max-w-7xl` para evitar que os elementos fiquem demasiado afunilados em monitores grandes.
+
+
+
+
+* **Mobile:**
+* O menu gaveta (drawer) que surge ao clicar no ícone do hambúrguer deve cobrir cerca de 80% do ecrã.
+
+
+* Adicionar um **overlay transparente com desfoque** (`bg-black/60 backdrop-blur-sm`) na área restante.
+
+
+* Permitir fechar o menu ao clicar fora do container ou no botão `X`.
+
+
+
+
+
+---
+
+### **2. Tela: Solicitações (`/solicitacoes`)**
+
+* **Desktop:**
+* Dispor os seletores em linha horizontal (`grid grid-cols-3` ou `flex flex-row gap-3`) logo abaixo do campo de pesquisa.
+
+
+* Manter o comportamento **Sticky Dinâmico** (a barra recolhe ao rolar para baixo e reaparece suavemente ao rolar para cima).
+
+
+* **Mobile:**
+* Ocultar os 3 dropdowns empilhados para não gastar espaço vertical.
+
+
+* Manter visível apenas o campo de busca e um botão compacto **"Filtros ⚙️"**.
+* Ao clicar em "Filtros", abrir uma gaveta inferior (**Bottom Sheet**) contendo os seletores de Categoria, Status e Autor.
+
+
+
+
+
+---
+
+### **3. Tela: Moradores (`/moradores`)**
+
+* **Desktop:**
+* Expandir a largura útil da tabela.
+
+
+* Garantir bom contraste nos botões de ação (como "Revogar Acesso").
+
+
+
+
+* **Mobile:**
+* Substituir a tabela por um layout responsivo:
+* Ocultar colunas menos críticas (`Perfil`, `Solicitado em`) via classes do Tailwind (`hidden md:table-cell`).
+
+
+* **Ou (Melhor opção UX):** Converter a visualização numa lista de **Cards Individuais** empilhados em ecrãs `< 768px`, contendo Nome, E-mail, Avatar e o botão de ação.
+
+
+
+
+
+
+
+---
+
+### **4. Tela: Meu Perfil (`/perfil`)**
+
+* **Desktop & Mobile:**
+* Corrigir o botão **"Salvar alterações"**: alterar a cor do tom escuro apagado para o azul vibrante/elétrico utilizado no botão "+ Nova Solicitação".
+
+
+* Permitir que os cartões de "Foto" e "Informações" aproveitem melhor a largura útil do ecrã.
+
+
+
+
+
+---
+
+## 🛠️ Exemplo do Código Responsivo (Tailwind CSS)
+
+### Componente de Tabela Responsiva de Moradores (`/moradores/page.tsx`)
+
+```tsx
+// Exemplo de como alternar entre Tabela (Desktop) e Cards (Mobile)
+export default function MoradoresPage() {
+  return (
+    <div className="w-full max-w-7xl mx-auto p-4 md:p-8">
+      <h1 className="text-2xl font-bold mb-6">Moradores</h1>
+
+      {/* --- VISUALIZAÇÃO DESKTOP (Tabela) --- */}
+      <div className="hidden md:block overflow-x-auto rounded-lg border border-zinc-800 bg-zinc-900">
+        <table className="w-full text-left text-sm">
+          <thead className="bg-zinc-800/50 text-zinc-400 border-b border-zinc-800">
+            <tr>
+              <th className="p-4">Morador</th>
+              <th className="p-4">Perfil</th>
+              <th className="p-4">Status</th>
+              <th className="p-4">Solicitado em</th>
+              <th className="p-4 text-right">Ações</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-zinc-800">
+            {/* Linhas da tabela */}
+          </tbody>
+        </table>
+      </div>
+
+      {/* --- VISUALIZAÇÃO MOBILE (Cards) --- */}
+      <div className="md:hidden flex flex-col gap-3">
+        {/* Card do Morador */}
+        <div className="p-4 bg-zinc-900 border border-zinc-800 rounded-xl flex flex-col gap-3">
+          <div className="flex items-center gap-3">
+            <div className="w-10 h-10 rounded-full bg-zinc-800 flex items-center justify-center font-bold">
+              T-
+            </div>
+            <div>
+              <p className="font-semibold text-zinc-100">Teste - Síndico</p>
+              <p className="text-xs text-zinc-400">81001inmidletheforce@gmail.com</p>
+            </div>
+          </div>
+          
+          <div className="flex items-center justify-between pt-2 border-t border-zinc-800/60 text-xs">
+            <span className="bg-emerald-500/10 text-emerald-400 px-2 py-1 rounded-full font-medium">
+              Aprovado
+            </span>
+            <button className="border border-zinc-700 px-3 py-1.5 rounded-lg text-zinc-300">
+              Revogar acesso
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+```
