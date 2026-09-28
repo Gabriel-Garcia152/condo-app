@@ -1,3 +1,22 @@
+> # ⛔ Documento histórico — congelado
+>
+> **Status:** concluído e arquivado. É o registro do refactor de UI (dark mode zinc/blue, fonte
+> Inter/Geist via `next/font`, componentes `shadcn/ui`). **Não descreve o estado atual** e não deve
+> ser usado como referência de implementação.
+>
+> Nota: este arquivo não tem cabeçalho de título `#` — a numeração de seções começa em `## 1.`
+> logo abaixo, como estava no original.
+>
+> **Correções aplicadas em 2026-09-27** (apenas para o texto não ser enganoso):
+> 1. O plano cita **`lib/api-client.ts`** para o cliente HTTP. Esse arquivo **não existe** — o
+>    cliente é `apps/web/lib/axios.ts` (instâncias `api` e `refreshApi`, `baseURL: "/api"`).
+> 2. O plano descreve a troca para **`PasswordService`**/rotas de usuário com senha legadas. Hoje
+>    a senha vive só no Supabase Auth e a API não tem rota de troca de senha.
+> 3. Referências a rotas no plural (`/requests/...`) devem ser lidas como `/request/...` (singular).
+> 4. Nenhuma das features apontadas como futuras neste plano foi implementada até 2026-09-27. Para o
+>    estado atual da UI, ver [`../../apps/web/README.md`](../../apps/web/README.md) e
+>    [`../reference/ARCHITECTURE.md`](../reference/ARCHITECTURE.md).
+
 ## 1. Identidade Visual & Design System (Moderno Tech)
 
 ### Paleta de Cores (Tailwind CSS)

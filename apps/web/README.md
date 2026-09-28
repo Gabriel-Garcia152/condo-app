@@ -9,33 +9,47 @@ Frontend do Sistema de Gestão de Condomínios, desenvolvido com Next.js (App Ro
 ```
 apps/web/
 ├── components/
-│   ├── auth/              # LoginForm, RegisterForm, AvatarUpload
-│   ├── ui/                # button, input, card, dialog, table (shadcn/ui)
-│   └── requests/          # request-card, request-detail, request-form,
-│                          # request-attachments, status-actions
-├── lib/                   # axios.ts (cliente HTTP com interceptor JWT), utils
-├── providers/             # AuthProvider (contexto de autenticação + updateUser)
-├── services/              # auth, requests, condominium, users, attachments
+│   ├── auth/              # login-form, register-form, forgot-password-form,
+│   │                      # reset-password-form, avatar-upload
+│   ├── requests/          # request-card, request-detail, request-form,
+│   │                      # request-edit-dialog, request-attachments, status-actions
+│   ├── admin/             # admin-dashboard (painel de aprovação de acesso)
+│   ├── condominium/       # condominium-search, pending-approval
+│   ├── navigation/        # dashboard-shell (sidebar + header)
+│   ├── landing/           # landing page
+│   ├── ui/                # button, input, card, dialog, table, badge… (shadcn/ui)
+│   └── forms/             # (vazio — reservado)
+├── lib/                   # axios.ts (interceptor de refresh), error-handler.ts, utils.ts
+├── providers/             # auth-context.tsx (AuthProvider + updateUser)
+├── services/              # auth, requests, condominium, users, attachments (+ .spec.ts)
 ├── src/app/
 │   ├── (auth)/
-│   │   ├── login/          # Página de login
-│   │   ├── register/       # Página de cadastro
-│   │   ├── forgot-password/# Recuperação de senha (envia link)
-│   │   └── reset-password/ # Redefinição de senha (token + e-mail)
-│   ├── auth/callback/      # Troca token/code de confirmação e recuperação
+│   │   ├── login/           # login/page.tsx
+│   │   ├── register/        # register/page.tsx
+│   │   ├── forgot-password/ # forgot-password/page.tsx
+│   │   └── reset-password/  # reset-password/page.tsx
+│   ├── auth/callback/       # page.tsx — lê ?token&email e chama POST /auth/verify-email
 │   ├── dashboard/
-│   │   ├── page.tsx       # Painel principal com navegação + avatar no header
-│   │   ├── profile/
-│   │   │   └── page.tsx   # Perfil do usuário (nome + avatar)
-│   │   └── requests/
-│   │       ├── page.tsx       # Lista de solicitações com filtro por área
-│   │       ├── [id]/page.tsx  # Detalhes + timeline + anexos + ações
-│   │       └── new/page.tsx   # Criar nova solicitação (com upload de imagens)
-│   ├── layout.tsx         # Layout raiz (Providers, fontes, CSS)
-│   ├── globals.css        # Estilos globais Tailwind
+│   │   ├── layout.tsx       # DashboardShell (sidebar + header) — envolve todas as sub-rotas
+│   │   ├── page.tsx         # Painel principal
+│   │   ├── requests/
+│   │   │   ├── page.tsx     # Lista com filtro por área
+│   │   │   ├── [id]/page.tsx
+│   │   │   └── new/page.tsx
+│   │   ├── admin/           # Painel admin: aprova/reprova solicitações de acesso
+│   │   ├── moradores/       # Gestão de moradores do condomínio
+│   │   ├── estatisticas/    # Estatísticas do condomínio
+│   │   └── profile/         # Nome + avatar
+│   ├── layout.tsx         # Layout raiz (AuthProvider, fontes, CSS)
+│   ├── globals.css        # Estilos globais Tailwind v4
 │   └── page.tsx           # Landing page
-└── middleware.ts           # Proteção de rotas (redireciona para /login)
+├── jest.config.ts        # testEnvironment: "node" (sem jsdom — ver Testes)
+├── next.config.ts        # output: "standalone" + rewrites /api/:path* → API_URL
+└── middleware.ts         # Protege /dashboard (redireciona para /login)
 ```
+
+> Não existem `error.tsx`, `not-found.tsx` nem `loading.tsx` em `src/app`: erros de renderização
+> caem na tela de erro padrão do Next. Ver `docs/operations/PRODUCTION_READINESS.md` (M5).
 
 ---
 
@@ -69,8 +83,15 @@ apps/web/
 - **Confirm email habilitado** — registro mostra estado "verifique seu e-mail" com botão para reenviar; confirmação via `/auth/callback`
 - Recuperação de senha: "Esqueceu a senha?" → `/forgot-password` → link por e-mail → `/reset-password` (token + e-mail no query)
 - Sessão em cookies httpOnly (`auth-token` + `auth-refresh-token`); sem tokens no frontend para chamadas à API
-- Interceptor Axios: refresh com retry (fila com promise lock) ao receber 401; redireciona para `/login` se o refresh falhar
+- Interceptor Axios: refresh com retry (fila com promise lock) ao receber 401; chama `/auth/logout` e redireciona para `/login` se o refresh falhar
 - Middleware Next.js protege rotas `/dashboard/*`
+
+### Painel administrativo
+
+- `/dashboard/admin` — lista as solicitações de acesso pendentes (`GET /users/prospects`) e
+  permite aprovar (`APPROVED`) ou recusar (`REJECTED`) via `PATCH /users/:id/access`
+- `/dashboard/moradores` — gestão dos moradores do condomínio
+- `/dashboard/estatisticas` — estatísticas do condomínio (`GET /condominium/:id/stats`)
 
 ### Design
 
@@ -95,6 +116,9 @@ apps/web/
 | `/dashboard/requests` | Lista de solicitações | Autenticado |
 | `/dashboard/requests/new` | Criar solicitação | Autenticado |
 | `/dashboard/requests/[id]` | Detalhes da solicitação | Autenticado |
+| `/dashboard/admin` | Aprovação de acesso (ADMIN, SYNDIC) | Autenticado + papel |
+| `/dashboard/moradores` | Moradores do condomínio (SYNDIC, ADMIN) | Autenticado + papel |
+| `/dashboard/estatisticas` | Estatísticas do condomínio (SYNDIC, ADMIN) | Autenticado + papel |
 | `/dashboard/profile` | Perfil do usuário | Autenticado |
 
 ---
@@ -106,18 +130,23 @@ apps/web/
 npm install
 
 # 2. Build dos tipos compartilhados
-npm run -w packages/shared-types build
+npm run -w @condo-app/shared-types build
 
-# 3. Subir Supabase + banco + MinIO, rodar migrations (ver apps/api)
-supabase start          # GoTrue + Postgres locais (54321/54322; email em http://localhost:54324)
-docker compose up -d minio api web
+# 3. Subir dependências (ver apps/api/README.md para o detalhe)
+npx supabase start          # GoTrue + Postgres locais (54321/54322; e-mails no Inbucket 54324)
+docker compose up -d minio minio-init
+npm run -w @condo-app/api prisma:migrate
+npm run -w @condo-app/api prisma:generate
 
-# 4. Iniciar frontend
+# 4. Iniciar a API em um terminal e o frontend em outro
+npm run dev -w @condo-app/api
 npm run dev -w web
 ```
 
-O servidor estará disponível em `http://localhost:3001`. O fluxo de auth depende da API e,
-portanto, de `supabase start` + `npm run -w @condo-app/api start:dev` (veja `apps/api/README.md`).
+O servidor web fica em `http://localhost:3001`. O fluxo de auth depende da API e, portanto, de
+`npx supabase start` + `npm run dev -w @condo-app/api` (**não existe `start:dev`**).
+
+Alternativa: `npm run dev` na raiz sobe shared-types (build), API e web via **Turborepo**.
 
 > Emails de confirmação/recuperação em dev são capturados pelo Inbucket local
 > (`http://localhost:54324`); sem isso o registro fica com "verifique seu e-mail" sem e-mail recebido.
@@ -128,20 +157,43 @@ portanto, de `supabase start` + `npm run -w @condo-app/api start:dev` (veja `app
 
 | Variável | Descrição | Padrão |
 |----------|-----------|--------|
-| `API_URL` | URL base da API — usada nos rewrites `/api/*` (avaliada em build time) | `http://localhost:3000` |
+| `API_URL` | URL base da API — destino dos rewrites `/api/:path*` (avaliada em **build time**) | vazio |
 
-Crie `apps/web/.env.local` para sobrescrever (ex.: `API_URL=http://localhost:3000`).
+`next.config.ts` **desabilita os rewrites** e emite um aviso no build se `API_URL` não estiver
+definida — nesse caso o frontend chama `/api/*` na própria origem e recebe 404. Defina em
+`apps/web/.env.local` (dev) e nas variáveis de ambiente da Vercel (prod):
+
+```bash
+echo "API_URL=http://localhost:3000" > apps/web/.env.local
+```
+
+> O cliente HTTP usa `baseURL: "/api"` — o frontend **nunca** fala com a API em cross-origin.
+> Ver [`../../docs/adr/0002-cross-origin-authentication-strategy.md`](../../docs/adr/0002-cross-origin-authentication-strategy.md).
 
 ---
 
 ## Scripts
 
 ```bash
-npm run dev       # Servidor de desenvolvimento (porta 3001)
-npm run build     # Build de produção
-npm run start     # Servidor de produção (porta 3001)
-npm run lint      # ESLint
+npm run dev        # Servidor de desenvolvimento (porta 3001)
+npm run build      # Build de produção (output: "standalone")
+npm run start      # Servidor de produção (porta 3001)
+npm run lint       # ESLint
+npm run typecheck  # tsc --noEmit
+npm run test       # Jest
 ```
+
+### Testes
+
+**8 suites / 76 testes** (verificado em 2026-09-27), todos passando:
+
+- `lib/axios.spec.ts` — interceptor de refresh, promise lock, guard de página de auth
+- `lib/error-handler.spec.ts` — mapeamento de mensagens de erro (incl. "e-mail não confirmado")
+- `lib/utils.spec.ts`
+- `services/*.spec.ts` — `auth`, `requests`, `condominium`, `users`, `attachments`
+
+⚠️ `jest.config.ts` usa `testEnvironment: "node"` e **não há `jsdom` instalado**: não existe
+cobertura de componentes React. Testes de UI exigiriam adicionar o ambiente de DOM.
 
 ---
 
@@ -149,9 +201,19 @@ npm run lint      # ESLint
 
 | Categoria | Tecnologia |
 |-----------|------------|
-| Framework | Next.js 16 (App Router) |
+| Framework | Next.js 16.2 (App Router) |
 | UI | React 19, Tailwind CSS v4 |
 | Componentes | shadcn/ui (Radix UI, CVA) |
-| HTTP | Axios |
+| HTTP | Axios (instâncias `api` + `refreshApi`) |
 | Ícones | @phosphor-icons/react |
 | Tipos | TypeScript, @condo-app/shared-types |
+
+---
+
+## Não implementado (planejado)
+
+- **PWA** instalável com leitura offline — [`../../docs/plans/PWA_IMPLEMENTATION_PLAN.md`](../../docs/plans/PWA_IMPLEMENTATION_PLAN.md). Hoje não há `manifest.ts`, `sw.js` nem `next-pwa`.
+- **Troca de condomínio ativa / switcher** — [`../../docs/plans/MULTI_CONDOMINIUM_PLAN.md`](../../docs/plans/MULTI_CONDOMINIUM_PLAN.md). A aprovação de acesso existe; o switcher e a role por condomínio, não.
+- **Orçamento e avaliação** — os modelos `Budget` e `Rating` existem na API, mas sem endpoints nem UI.
+- **Error boundaries** — sem `error.tsx`/`not-found.tsx`/`loading.tsx`.
+- **Testes de componente** — `jest.config.ts` roda em ambiente `node`.

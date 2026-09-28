@@ -21,16 +21,32 @@ Monorepo com npm workspaces. Contratos compartilhados (enums, interfaces, inputs
 Estrutura modular no NestJS:
 
 ```
+prisma/
+  schema.prisma   # fonte de verdade do schema
+  migrations/     # 8 migrações versionadas (inclui o trigger auth.users → public.users)
+  seed.ts         # cria usuários via Supabase Admin API
+prisma.config.ts  # Prisma 7: lê DATABASE_URL de process.env
 src/
+  common/
+    access/         # request-access.policy.ts (escopo por papel/condomínio)
+    filters/        # AllExceptionsFilter (registrado via useGlobalFilters)
+    utils/          # file-type.util.ts (magic bytes)
   modules/
-    auth/          # Autenticação Supabase (login, register, refresh, guards)
-    users/         # CRUD de usuários, avatar, perfil (/me)
-    condominium/   # CRUD de condomínios
+    auth/          # Supabase (login/register/refresh/logout), guards, strategies, dto
+    users/         # CRUD, avatar, perfil (/me), prospects e aprovação de acesso
+    condominium/   # CRUD, membros, stats, join
     request/       # Solicitações com máquina de status e escopo por condomínio
     attachment/    # Upload e gerenciamento de anexos vinculados a solicitações
     storage/       # Armazenamento de arquivos (Strategy: S3/Local)
     prisma/        # PrismaService (conexão com PostgreSQL)
+  app.controller.ts # /, /health, /health/live, /health/ready
+  main.ts           # bootstrap: AllExceptionsFilter, helmet, cookieParser,
+                    #   middleware de /uploads, CORS, ValidationPipe, Swagger (/api)
 ```
+
+Não há `src/config/`: as variáveis são validadas sob demanda com `ConfigService.getOrThrow()`
+(presença, não formato) e `NODE_ENV=production` ativa log levels restritos, shutdown hooks e
+exigência de HTTPS em `SUPABASE_URL`.
 
 ### Storage Service (Strategy Pattern)
 
@@ -57,14 +73,22 @@ Utiliza Prisma ORM v7 com PostgreSQL e adapter `@prisma/adapter-pg` (connection 
 - **Budget** — orçamento vinculado a uma solicitação
 - **Attachment** — id, url, type, originalName, mimeType, size, storageKey, requestId
 - **Rating** — avaliação vinculada a uma solicitação
+- **CondominiumMembership** — vínculo N:N usuário↔condomínio, com `role`?, `status` (PENDING/APPROVED/REJECTED) e `isActive`
 
 ### Comandos principais:
 
 ```bash
-npx prisma migrate dev
-npx prisma generate
-npx prisma studio
+npm run prisma:migrate   # prisma migrate deploy (o script usa deploy, não dev)
+npm run prisma:generate  # prisma generate
+npm run prisma:studio    # prisma studio
+npm run prisma:seed      # ts-node prisma/seed.ts (cria usuários em auth.users)
 ```
+
+> A configuração vem de `prisma.config.ts` (Prisma 7) — a URL é lida de `process.env["DATABASE_URL"]`,
+> e não do bloco `datasource` do schema. Não existe chave `prisma.seed` no `package.json`, então
+> `npx prisma db seed` não executa nada. Para criar um schema novo em dev, use
+> `npx prisma migrate dev -n <nome>` direto; `prisma:migrate` é o comando de **aplicar** migrações
+> já versionadas (usado no boot do container e no CI).
 
 ---
 
@@ -83,7 +107,7 @@ npm run -w @condo-app/shared-types build
 Copie `.env.example` para `.env` e ajuste os valores:
 
 ```env
-DATABASE_URL="postgresql://postgres:postgres@localhost:54322/postgres?schema=public"
+DATABASE_URL="postgresql://postgres:postgres@localhost:54322/postgres"
 
 # Supabase Auth (obtidas com `npx supabase start` → status -o env)
 SUPABASE_URL="http://127.0.0.1:54321"
@@ -120,18 +144,23 @@ AVATAR_MAX_FILE_SIZE=2097152
 docker compose up -d
 ```
 
-Isso sobe:
-- PostgreSQL (porta 5432)
+Isso sobe (via `docker-compose.yaml` da raiz):
 - MinIO API (porta 9000)
 - MinIO Console (porta 9001)
 - `minio-init` — cria o bucket `condo-app` automaticamente
+- `api` e `web` (perfis `full`)
+
+⚠️ **Não há serviço PostgreSQL no Compose.** O banco local é a stack do Supabase CLI
+(`npx supabase start`, porta **54322**), que também sobe o GoTrue e o Inbucket para e-mails.
+A `DATABASE_URL` do `.env` deve apontar para `localhost:54322` quando a API roda no host, ou
+para `host.docker.internal:54322` quando roda dentro do container.
 
 ---
 
 ### 4. Rodar migrations
 
 ```bash
-npx prisma migrate dev
+npm run prisma:migrate
 ```
 
 ---
@@ -139,7 +168,8 @@ npx prisma migrate dev
 ### 5. Rodar aplicação
 
 ```bash
-npm run start:dev
+npm run dev      # watch mode (NÃO existe start:dev)
+npm run build && npm run start:prod   # produção
 ```
 
 ---
@@ -152,7 +182,7 @@ npm run start:dev
 - `POST /auth/resend-confirmation` — reenvia o e-mail de confirmação (público)
 - `POST /auth/login` — login (retorna access token + refresh token em cookies httpOnly) (público)
 - `POST /auth/refresh` — renova o access token usando o refresh token (público)
-- `POST /auth/logout` — encerra sessão e limpa os cookies (autenticado)
+- `POST /auth/logout` — **apenas limpa os cookies** (autenticado). Não revoga a sessão no GoTrue
 - `POST /auth/forgot-password` — envia link de recuperação de senha (público)
 - `POST /auth/reset-password` — redefine a senha validando o OTP de recuperação (público)
 
@@ -160,17 +190,21 @@ npm run start:dev
 - `GET /users/me` — dados do usuário autenticado
 - `PATCH /users/me` — atualizar nome do usuário autenticado
 - `PATCH /users/me/avatar` — upload de avatar (multipart)
-- `GET /users` — listar usuários (ADMIN, SYNDIC)
+- `GET /users` — listar usuários (ADMIN, SYNDIC — SYNDiC só vê o próprio condomínio)
 - `POST /users` — criar usuário (ADMIN, SYNDIC)
+- `GET /users/:id` — buscar usuário
 - `PATCH /users/:id` — atualizar usuário (ADMIN)
+- `DELETE /users/:id` — excluir usuário (ADMIN)
 
 ### Solicitações
-- `GET /requests` — listar solicitações (escopo por papel)
-- `POST /requests` — criar solicitação
-- `GET /requests/:id` — detalhes da solicitação
-- `PATCH /requests/:id` — atualizar solicitação
-- `DELETE /requests/:id` — excluir solicitação (ADMIN, SYNDIC)
-- `PATCH /requests/:id/status` — transição de status
+> A API **não** tem prefixo global nem versionamento: as rotas são exatamente estas, no **singular**.
+
+- `GET /request` — listar solicitações (escopo por papel)
+- `POST /request` — criar solicitação
+- `GET /request/:id` — detalhes da solicitação
+- `PATCH /request/:id` — atualizar solicitação
+- `DELETE /request/:id` — excluir solicitação (cascade de status, anexos, orçamento e avaliação)
+- `PATCH /request/:id/status` — transição de status (throttle 5 req/60s)
 
 ### Anexos
 - `POST /attachments` — upload de anexo (multipart)
@@ -178,16 +212,33 @@ npm run start:dev
 - `DELETE /attachments/:id` — excluir anexo
 
 ### Condomínios
-- CRUD completo (ADMIN)
+- `GET /condominium` — listar (público, throttle 20 req/60s)
+- `POST /condominium` — criar (ADMIN)
+- `GET /condominium/:id` — detalhes
+- `PATCH /condominium/:id` — atualizar (ADMIN)
+- `DELETE /condominium/:id` — excluir (ADMIN)
+- `GET /condominium/:id/members` — membros do condomínio
+- `GET /condominium/:id/stats` — estatísticas do condomínio
+- `POST /condominium/:id/join` — solicitar acesso (throttle 5 req/60s)
+
+### Gestão de acesso
+- `GET /users/prospects` — listar solicitações de acesso pendentes (SYNDIC, ADMIN)
+- `PATCH /users/:id/access` — aprovar/revogar acesso de um membro
+
+### Saúde
+- `GET /health/live` — liveness (não toca o banco)
+- `GET /health` e `GET /health/ready` — readiness (`SELECT 1`; 503 se o banco cair)
+- `GET /` — `Hello World!`
 
 ---
 
 ## Migrations via npm scripts (da raiz)
 
 ```bash
-npm run -w apps/api prisma:migrate
-npm run -w apps/api prisma:studio
-npm run -w apps/api prisma:generate
+npm run -w @condo-app/api prisma:migrate
+npm run -w @condo-app/api prisma:studio
+npm run -w @condo-app/api prisma:generate
+npm run -w @condo-app/api prisma:seed
 ```
 
 ---
@@ -203,7 +254,7 @@ O projeto utiliza **Jest** para testes unitários. Todos os módulos possuem cob
 - `attachment`
 - `storage`
 
-**Total:** 22 suites / 236 testes
+**Total:** 22 suites / 243 testes (verificado em 2026-09-27)
 
 ### Como rodar
 
@@ -236,9 +287,13 @@ npm run test:cov
 
 ## Melhorias futuras
 
-- [ ] Módulo de orçamentos (Budget) — endpoints e UI
+- [ ] Módulo de orçamentos (`Budget`) — endpoints e UI (modelo já existe no schema)
+- [ ] Endpoint de avaliação (`Rating`) — modelo já existe no schema
 - [ ] Notificações em tempo real
-- [ ] Testes de integração
+- [ ] e2e de integração real (hoje `test/app.e2e-spec.ts` só cobre `GET /`)
 - [ ] 2FA para operações sensíveis
+- [ ] Validação de comprimento mínimo do `SUPABASE_JWT_SECRET` (hoje só há `getOrThrow`)
 
-Produção: todos os itens do audit concluídos. Ver `docs/operations/PRODUCTION_READINESS.md`.
+Produção: a lista de lacunas abertas está em
+[`../../docs/operations/PRODUCTION_READINESS.md`](../../docs/operations/PRODUCTION_READINESS.md) (9 itens,
+seção *Remaining Items*).

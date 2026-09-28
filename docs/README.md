@@ -10,9 +10,16 @@
 
 Planos e checklists de execução.
 
-- [`plans/SUPABASE_AUTH_MIGRATION_PLAN.md`](plans/SUPABASE_AUTH_MIGRATION_PLAN.md) — Plano de migração da autenticação para Supabase Auth (etapas, configuração externa, decisões, trigger SQL).
-- [`plans/PWA_IMPLEMENTATION_PLAN.md`](plans/PWA_IMPLEMENTATION_PLAN.md) — Plano de transformação em PWA (fase 1: instalável + leitura offline; manifest, service worker, ícones, UX offline, hooks de push).
-- [`plans/MVP_CHECKLIST.md`](plans/MVP_CHECKLIST.md) — Checklist MVP (fundação, fluxo core, orçamento/execução, backlog e produção).
+> **Ativos** — refletem o estado atual ou o trabalho ainda por fazer.
+>
+> **Históricos** — registram processos concluídos. ⚠️ Não descrevem o código atual; consulte [`reference/`](reference/) e [`operations/`](operations/) para o estado vigente.
+
+- [`plans/MULTI_CONDOMINIUM_PLAN.md`](plans/MULTI_CONDOMINIUM_PLAN.md) — **Ativo.** Membership N:N por condomínio com papel por vínculo, condomínio ativo no contexto e switcher no dashboard. Status: planejado (não iniciado).
+- [`plans/LEGAL_TERMS_PRIVACY_PLAN.md`](plans/LEGAL_TERMS_PRIVACY_PLAN.md) — **Ativo.** Páginas de termos/privacidade, consentimento no registro, política de retenção e atendimento à LGPD. Status: planejado (não iniciado).
+- [`plans/PWA_IMPLEMENTATION_PLAN.md`](plans/PWA_IMPLEMENTATION_PLAN.md) — **Ativo.** Plano de transformação em PWA (fase 1: instalável + leitura offline; manifest, service worker, ícones, UX offline, hooks de push). Status: aprovado, pronto para implementação.
+- [`plans/MVP_CHECKLIST.md`](plans/MVP_CHECKLIST.md) — ⚠️ **Histórico.** Checklist do MVP até a migração Supabase Auth.
+- [`plans/SUPABASE_AUTH_MIGRATION_PLAN.md`](plans/SUPABASE_AUTH_MIGRATION_PLAN.md) — ⚠️ **Histórico.** Plano executado da migração da autenticação para Supabase Auth (etapas, configuração externa, decisões, trigger SQL).
+- [`plans/UI_REFACTOR.md`](plans/UI_REFACTOR.md) — ⚠️ **Histórico.** Briefing de design da identidade visual e do layout do dashboard (direção executada no frontend atual).
 
 ## 🧭 Reference
 

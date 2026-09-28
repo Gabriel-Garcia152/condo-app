@@ -3,7 +3,10 @@
 **Status:** Accepted
 **Updated:** 2026-09-12 — drop + reseed (alpha); clientes anon + service role; confirm email ligado; validação JWKS + fallback HS256
 **Date:** 2026-08-05
+**Last reviewed:** 2026-09-27
 **Deciders:** Dev team
+
+> **Revisão 2026-09-27.** A decisão e a implementação conferem com o código. Corrigidas seis divergências: o storage é MinIO (Opção A do ADR-0001), o web não usa o SDK do Supabase, `refresh` usa `refreshSession` (não `grant_type` cru), o callback usa `verifyOtp({ email, token, type: 'email' })` (não `exchangeCodeForSession`/`token_hash`), `membershipStatus` faz parte do shape do usuário da strategy, e os endpoints de auth não têm throttle por handler.
 
 ---
 
@@ -24,7 +27,7 @@ O Condo Garcia tem autenticação própria, sem integração com o Supabase Auth
 
 ### Decisões anteriores relacionadas
 
-- **ADR-0001** — Supabase PostgreSQL como banco de produção (embora o `.env` real também use Storage S3 do Supabase, Opção B do ADR).
+- **ADR-0001** — Supabase PostgreSQL como banco de produção, com **MinIO** para storage (Opção A do ADR-0001, e é o que o `.env` realmente usa: `STORAGE_DRIVER=s3` + `S3_ENDPOINT=http://localhost:9000`).
 - **ADR-0002** — Cookie first-party via `rewrites` do Next.js (proxy), `sameSite: 'lax'`, `withCredentials: true`.
 
 ## Opções Avaliadas
@@ -95,7 +98,7 @@ Manter a autenticação própria sem redefinição de senha nem validação de e
 
 - O cookie continua se chamando `auth-token`, mas o conteúdo passa a ser o access token do Supabase.
 - `JWT_SECRET` sai do app; entram `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `SUPABASE_JWT_SECRET`.
-- Dependências: sai `bcrypt`; entram `@supabase/supabase-js` (API) e, no web, o client para o callback de reset/verificação.
+- Dependências: sai `bcrypt`; entra `@supabase/supabase-js` **na API**. O web **não** ganhou o SDK — o callback de confirmação/reset passa pela API (`POST /auth/verify-email`), então o frontend nunca vê o client.
 
 ## Implementation Steps
 
@@ -204,33 +207,33 @@ CREATE TRIGGER on_auth_user_updated
   (`/auth/v1/.well-known/jwks.json`) **com fallback HS256** (`SUPABASE_JWT_SECRET`) — cobre
   projetos que emitem tokens RS256 ou HMAC — checando `aud='authenticated'`/`iss`/leeway de `exp`,
   e carregar o usuário do Prisma por `sub` → retorna `{ id, email, role, condominiumId, companyId,
-  isActive }`. `RolesGuard`/`CurrentUser` permanecem inalterados.
+  isActive, membershipStatus }` (o `membershipStatus` vem de `CondominiumMembership` e é o que a
+  política de acesso usa para exigir aprovação). `RolesGuard`/`CurrentUser` permanecem inalterados.
 - **Middleware de `/uploads` (`main.ts`)**: validar **apenas a assinatura matemática** do access token (JWKS → fallback HS256 + `aud`/`iss`) — **sem round-trip ao banco** e sem consulta a `public.users`.
 - **`auth.service.ts`**:
   - `register`: `signUp` (**client anon**) — o trigger cria `User` + `CondominiumMembership(PENDING)` no banco; roles/memberships APPROVED só via ops admin.
   - `login`: `supabase.auth.signInWithPassword` → nova sessão (access + refresh token).
-  - novo `refresh`: `grant_type=refresh_token` para renovar a sessão.
+  - novo `refresh`: `supabase.auth.refreshSession({ refresh_token })` (via SDK, não uma chamada raw de `grant_type`).
 - **`auth.controller.ts`**: além do cookie `auth-token` (access token), setar cookie `auth-refresh-token` (httpOnly) e expor `POST /auth/refresh`.
 - **`users.service.ts`**: `PATCH /users/:id` com senha usa `auth.admin.updateUserById` em vez de `PasswordService.hash`.
 
 ### 5. Backend — redefinição de senha e validação de email
 
 - `POST /auth/forgot-password` → `supabase.auth.resetPasswordForEmail(email, { redirectTo })` (GoTrue `POST /auth/v1/recover`).
-- `POST /auth/reset-password` (após link validado) → `verifyOtp({ type: 'recovery', token_hash })` **antes** de `auth.admin.updateUserById({ password })` — o OTP é de uso único e vinculado ao e-mail (o endpoint não pode trocar senha sem ele).
-- `POST /auth/verify-email` (callback) → `supabase.auth.verifyOtp({ type: 'signup' | 'recovery', token_hash })` / `exchangeCodeForSession`.
+- `POST /auth/reset-password` (após link validado) → `verifyOtp({ email, token, type: 'recovery' })` **antes** de `auth.admin.updateUserById({ password })` — o OTP é de uso único e vinculado ao e-mail (o endpoint não pode trocar senha sem ele).
+- `POST /auth/verify-email` (callback) → `supabase.auth.verifyOtp({ email, token, type: 'email' })`. Não se usa `exchangeCodeForSession` nem fluxo com `code`/`token_hash`: os templates de e-mail mandam `?token=..&email=..&type=email`.
 
 ### 6. Frontend — `apps/web`
 
-- **`lib/axios.ts`**: interceptor de 401 passa a tentar `POST /api/auth/refresh` antes do logout, **com fila (promise lock)** — requisições concorrentes que recebem 401 aguardam a **mesma** chamada de refresh (uma única em andamento por vez) e repetem o request original; evita refreshes duplicados que invalidariam a sessão do GoTrue.
-- **Chamadas de `signUp`**: enviar `condominiumId` em `options.data.user_metadata` para o trigger
-  injetar em `public.users` (usuário + membership).
+- **`lib/axios.ts`**: interceptor de 401 passa a tentar `POST /api/auth/refresh` antes do logout, **com fila (promise lock)** — requisições concorrentes que recebem 401 aguardam a **mesma** chamada de refresh (uma única em andamento por vez) e repetem o request original; evita refreshes duplicados que invalidariam a sessão do GoTrue. São duas instâncias do Axios (`api` e `refreshApi`) para que o refresh não dispare o próprio interceptor.
+- **`condominiumId` no cadastro**: o web **não** chama `signUp` diretamente — faz `POST /auth/register` e a **API** monta o `user_metadata` a partir do `CreateUserDto` antes de chamar `signUp`, para o trigger injetar `public.users` (usuário + membership).
 - **Confirm email ligado:** `signUp` não devolve sessão/access token — `auth-context` e o
   `register-form` ganham estado "verifique a caixa de entrada" (sem redirect imediato para
   `/dashboard`).
-- **Nova página de callback** `app/auth/callback/page.tsx` (ou `app/reset-password/page.tsx`): lê `code`/`token_hash`, chama verify/exchange e redireciona.
+- **Nova página de callback** `app/auth/callback/page.tsx`: lê `token` e `email` do query string, chama `POST /auth/verify-email` e redireciona para o painel.
 - **`components/auth/login-form.tsx`**: ativar o link "Esqueceu a senha?" → `POST /auth/forgot-password` + tela de confirmação de envio.
 - **Mensagens de erro**: tratar "Email not confirmed" e expiração de OTP no `lib/error-handler.ts`.
-- **`middleware.ts`**: permanece checando presença do cookie `auth-token`; opcionalmente validar via `getUser()`.
+- **`middleware.ts`**: permanece checando presença do cookie `auth-token` (checagem de role fica no servidor, no `RolesGuard`).
 
 ### 7. Variáveis de ambiente
 
@@ -265,7 +268,7 @@ SUPABASE_JWT_SECRET="<jwt secret>"  # fallback HS256 da validação por JWKS
 - **Validação na API: JWKS com fallback HS256.** O middleware de `/uploads` valida apenas a
   assinatura matemática do JWT — **sem round-trip ao banco** (evita latência e indisponibilidade
   de DB para arquivos estáticos); rotas autenticadas (guards) mantêm o lookup no Prisma por `sub`.
-- Manter rate limiting do `@nestjs/throttler` nos endpoints de forgot/reset/verify.
+- Rate limiting do `@nestjs/throttler` nos endpoints de forgot/reset/verify: hoje eles **só** herdam o limite global (3 req/s, 20 req/min) — não há override por handler, ao contrário do que este documento supunha. O GoTrue aplica o limite dele próprio no lado do servidor. Ver `docs/operations/PRODUCTION_READINESS.md` (L8).
 - Cookies `auth-refresh-token` com `httpOnly`, `secure` e `sameSite: 'lax'`, consistentes com ADR-0002.
 - Concorrência de refresh no frontend mitigada por promise lock no interceptor (uma única chamada de
   refresh por vez), evitando invalidar a sessão do GoTrue com refreshes simultâneos.
