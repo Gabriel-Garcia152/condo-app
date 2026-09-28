@@ -19,7 +19,7 @@ Escopo inclui a divisão do enum `UserRole` em `GlobalRole` + `CondominiumRole` 
 >   com **escopo global**, e a coluna se chama `User.role`. O plano passa a exigir
 >   `User.platformRole GlobalRole?` + `CondominiumMembership.role CondominiumRole`. Nada disso
 >   foi aplicado: o banco ainda tem `User.role UserRole NOT NULL DEFAULT 'RESIDENT'`.
-> - `PATCH /users/me/active-condominium` e `GET /users/me/memberships` — **não existem** nenhum dos
+> - `PATCH /users/me/active-condominium` e `GET /users/me/condominiums` — **não existem** nenhum dos
 >   dois endpoints. Não há `memberships` no `req.user`.
 > - `services/users.ts` **não tem** `getMyCondominiums()`/`switchActiveCondominium()`.
 > - `auth-context.tsx` **não expõe** `switchCondominium()`.
@@ -58,10 +58,13 @@ Decisões do usuário:
 - `User.condominiumId` é **mantido** como fonte de verificação do condomínio ativo (ver seção 1.3).
 - O `role` global é **renomeado** para `User.platformRole` e o enum `UserRole` é **dividido** em
   `GlobalRole` + `CondominiumRole` (ver seções 1.2 e 8).
+- `platformRole` tem **precedência sobre** a role da membership (seção 2).
 - Um morador aprovado em vários condomínios enxerga **apenas o condomínio ativo** (as políticas
   não mudam de escopo).
 - Excluir um condomínio faz **CASCADE** nas memberships. `Request.condominiumId` permanece
   `RESTRICT` (protege o histórico de solicitações).
+- `PLATFORM_ADMIN` **não tem** membership; `WORKER` **pode ter**, mas o vínculo está adiado
+  (seção 4.1).
 
 ## 1. Schema + migração
 
@@ -170,8 +173,15 @@ ALTER TABLE "CondominiumMembership"
 **O passo 4 é o que substitui o backfill ingênuo.** O plano anterior propunha
 `SET role = u.role`, o que gravaria `ADMIN` em memberships `PENDING` — os dados atuais têm
 `gabriel@email.com` (`ADMIN`) com 2 memberships pendentes, e o backfill abriria um painel de
-aprovação exibindo administrators. Com a divisão do enum o caso é **impossível por construção**:
+aprovação exibindo administradores. Com a divisão do enum o caso é **impossível por construção**:
 `CondominiumRole` não tem valor `ADMIN`.
+
+**Atenção ao passo 4 no caso `admin@condo.app`.** Esse usuário é `ADMIN` **com membership
+`APPROVED` e ponteiro ativo** na Villa Verde (criada por atalho de demo — ver seção 4.1). O passo
+4 escreve `RESIDENT` na membership dele, e o passo 3 escreve `PLATFORM_ADMIN` no `User`. Como
+`platformRole` tem precedência (seção 2), ele continua sendo `PLATFORM_ADMIN` — mas a linha de
+membership sobra como morador na Villa Verde. A seção 4.1 resolve: o seed deixa de criar esse
+vínculo, e `getStats` passa a filtrar quem tem `platformRole`.
 
 ### 1.5 Trigger `handle_new_user()` — agora obrigatório
 
@@ -206,16 +216,28 @@ export type EffectiveRole = GlobalRole | CondominiumRole
 ```
 
 - Novo helper (ex.: `utils/resolve-user-context.ts`) que carrega user + memberships e
-  devolve `{ role, platformRole, condominiumId, membershipStatus, memberships }`, com
-  `role = membershipAtiva?.role ?? platformRole`.
-- **O fallback só é alcançável quando não há membership ativa.** `RESIDENT`/`SYNDIC` passam a vir
-  exclusivamente da membership ativa; `PLATFORM_ADMIN`/`WORKER` nunca têm membership e por isso
-  resolvem por `User.platformRole`. O cálculo deixa de ser uma heurística de precedência e passa a
-  ser uma função total sobre dois eixos disjuntos.
+  devolve `{ role, platformRole, condominiumId, membershipStatus, memberships }`.
+- **Precedência: `platformRole` vence a membership.**
+  `role = platformRole ?? membershipAtiva?.role`.
+  Não inverter. O dado `admin@condo.app` prova por que: é `ADMIN` com ponteiro ativo na
+  Villa Verde e membership `APPROVED`. Com a precedência invertida, `membershipAtiva` seria
+  encontrada e o passo 4 da migração teria gravado `RESIDENT` nela — a conta administradora
+  principal perderia `GET /users/prospects` (`@Roles(ADMIN)`), o bypass de condomínio em
+  `assertCanAccessRequest` e o item "Gerenciar Usuários" na navegação. `PLATFORM_ADMIN` é
+  global por definição, então não pode ser rebaixado a um condomínio.
+- Os eixos são mutuamente exclusivos na prática (ver seção 4): quem tem `platformRole` não tem
+  membership, e quem tem membership não tem `platformRole`. O `??` cobre apenas o caso
+  intermediário de um usuário recém-promovido a administrador, que ainda tem vínculo antigo —
+  nesse caso a promoção já é o comportamento desejado.
 - `jwt.strategy.ts` e `auth.service.ts:buildAuthUser` passam a usar o helper;
   `req.user` ganha `memberships` (lista de APPROVED) para o switcher.
 - Sem mudança de token: o JWT é stateless e cada request re-lê o banco, então a troca
   tem efeito imediato sem novo login.
+- **Caso do ponteiro pendurado**: se `User.condominiumId` apontar para uma membership que não
+  existe mais (apagada manualmente, já que a FK é para `Condominium` e não para a membership), o
+  helper resolve `role = platformRole`, que pode ser `undefined` para um usuário comum. O helper
+  deve nesse caso tratar como "sem condomínio ativo": zerar `condominiumId` e `membershipStatus`
+  no contexto, e nunca devolver `role` indefinido.
 
 ## 3. Endpoints novos (users module)
 
@@ -231,9 +253,31 @@ export type EffectiveRole = GlobalRole | CondominiumRole
 ## 4. Mudanças nos fluxos existentes (backend)
 
 - **join()**: remover o bloqueio "já pertence a um condomínio" → bloquear somente se já
-  existe membership **APPROVED** naquele condomínio; manter gate de role
-  (`RESIDENT`/`SYNDIC` — hoje o gate é `!== RESIDENT`, o que impede um `SYNDIC` aprovado no
-  condomínio A de pedir entrada no B); nova membership nasce `role = RESIDENT`.
+  existe membership **APPROVED** naquele condomínio; gate de role passa a ser
+  `platformRole === null` (isto é, `RESIDENT`/`SYNDIC`); nova membership nasce `role = RESIDENT`.
+  Hoje o gate é `!== RESIDENT`, o que por dois motivos precisa mudar:
+  1. Ele impede um `SYNDIC` aprovado no condomínio A de pedir entrada no B.
+  2. Ele é a mesma condição que rejeita `PLATFORM_ADMIN`/`WORKER`, que é a decisão de produto
+     registrada na seção 4.1.
+- **`POST /users` — combinações válidas** (não especificadas antes; o `CreateUserDto` tem hoje
+  um `role` único e não havia conflito a resolver):
+  - `platformRole = WORKER` **exige** `companyId` e **proíbe** `condominiumId` — prestador não
+    é morador e não é vinculado a condomínio.
+  - `platformRole = PLATFORM_ADMIN` **proíbe** `condominiumId` (decisão 4.1).
+  - `platformRole` ausente **exige** `condominiumId` e cria a membership com `role` do body
+    (default `RESIDENT`).
+  - As três regras validam no DTO (`@ValidateIf` + `@IsEmpty`/`@IsNotEmpty`), não no service.
+- **findAll: o filtro por condomínio também precisa migrar** — não só o filtro por role.
+  Hoje `where.condominiumId = actor.condominiumId` filtra pela tabela `User` (o **ponteiro
+  ativo**), não por vínculo. Com múltiplos condomínios isso erra: um morador aprovado na
+  Villa Verde e ativo no Horizonte **desaparece** da lista que o síndico da Villa Verde deveria
+  ver. O filtro passa a ser
+  `memberships.some(m => m.condominiumId = actor.condominiumId && m.status = APPROVED)`.
+  Decisão de escopo já tomada: o síndico vê **apenas o condomínio ativo**.
+- **getStats: excluir quem tem `platformRole`** das contagens por role, senão a Villa Verde
+  ganha um morador fictício (o passo 4 da migração grava `RESIDENT` na membership de quem é
+  `ADMIN`). O filtro vale para `byRole`/`byCondominiumRole`; a roster de `findMembers` continua
+  listando quem tem membership aprovada.
 - **updateAccess** (`users.service.ts`): aceitar `role?` no body (default `RESIDENT`) e
   gravar na membership ao aprovar; ao aprovar, definir o ativo **só se o usuário não
   tiver condomínio ativo**; ao **rejeitar o condomínio ativo**, migrar o ativo para
@@ -262,6 +306,42 @@ export type EffectiveRole = GlobalRole | CondominiumRole
   `user.condominiumId === actor.condominiumId`, o que é `true` quando **ambos são `null`** — um
   `SYNDIC` sem condomínio ativo passa a ler qualquer usuário sem condomínio ativo. A comparação
   deve considerar apenas `memberships.some(...)`, nunca igualdade de ponteiros nulos.
+
+### 4.1 Quem pode ter membership (decisão de produto, 2026-09-27)
+
+A pergunta era se `PLATFORM_ADMIN`/`WORKER` poderiam entrar em condomínio via `join()`. Depois da
+divisão do enum isso vira bloqueio permanente, porque o role efetivo de quem tem `platformRole` é
+sempre `PLATFORM_ADMIN`/`WORKER` (seção 2) — nunca `RESIDENT`/`SYNDIC`.
+
+**Premissa que decide o peso da decisão:** para quem tem `platformRole`, a membership é **inerte**.
+`isMemberApproved` (`request-access.policy.ts`) faz early-return para qualquer role fora de
+`RESIDENT`/`SYNDIC`, e `assertCanAccessRequest` retorna antes de qualquer checagem de condomínio.
+Logo a membership de um platform role nunca concede acesso, nunca bloqueia, e o `condominiumId`
+ativo não muda o que essa pessoa enxerga. É uma decisão de **higiene de dados**, não de permissão.
+
+**Decidido:**
+
+- **`PLATFORM_ADMIN` não tem membership.** O gate de `join()` permanece fechado para quem tem
+  `platformRole`. Consequências a aplicar:
+  - o seed deixa de passar `condominium: villaVerde` para `admin@condo.app` — hoje essa
+    membership vem de atalho de demo (o seed coloca `condominiumId` no `user_metadata`, o
+    trigger cria a `PENDING` e o seed promove para `APPROVED`), não de `join()`. Nenhuma
+    capacidade de produto se perde, já que a membership é inerte.
+  - `getStats` filtra quem tem `platformRole` das contagens por role.
+  - a roster de `findMembers` continua listando quem tem membership aprovada, para o caso de um
+    administrador ser legitimamente morador do prédio — mas essa combinação deixa de ser
+    produziível pelo fluxo normal.
+- **`WORKER` pode ter membership, mas fica adiado.** Não entra nesta entrega. Registrado aqui
+  para não ser esquecido, porque tem dois efeitos conhecidos:
+  - `assertApprovedMembership` faz early-return para `WORKER`, então uma membership `PENDING` de
+    prestador **não** o bloqueia — o vínculo pode existir sem servir de tela de aprovação.
+  - hoje `findAll` (`request.service.ts:162`) dá ao `WORKER` visibilidade de todos os
+    condomínios (só filtra `status != OPEN`). Se prestador passar a ter membership, é preciso
+    decidir se esse escopo global permanece ou passa a respeitar o vínculo — é a decisão
+    seguinte quando o adiamento for retomado.
+- **Motivo da separação**: o prestador é funcionário de uma empresa que atende vários condomínios
+  (tem `companyId`, não tem condomínio), enquanto o administrador de plataforma não pertence a
+  condomínio nenhum. Tratar os dois do mesmo modo esconderia essa distinção.
 
 ## 5. Shared-types
 
@@ -312,8 +392,13 @@ export type EffectiveRole = GlobalRole | CondominiumRole
   - Seed.
 - Rodar: typecheck (shared-types → api → web), lint, `npm test` (api + web),
   `npm run build` (web), smoke no dev (:3000/:3001) com conta multi-condomínio.
-- Verificar no banco pós-migration que nenhum `User` ficou com `role = 'ADMIN'` sem
-  `platformRole`, e que nenhuma membership ficou com `role` null.
+- Verificar no banco pós-migration que:
+  - nenhum `User` ficou com `platformRole = 'PLATFORM_ADMIN'` e também com membership
+    (invariante da seção 4.1);
+  - nenhum `User` com `platformRole` ficou com `condominiumId` preenchido (o seed precisa
+    parar de vincular admin a condomínio, seção 4.1);
+  - nenhuma membership ficou com `role` `NULL`;
+  - o `UserRole` orfão foi realmente removido (`DROP TYPE` da etapa 6 da seção 1.4).
 
 ## 8. Divisão do enum: inventário de impactos
 
@@ -366,10 +451,22 @@ e `<Select>`), `status-actions.tsx`, `app/dashboard/page.tsx`,
 
 ### 8.6 Escala
 
-19 arquivos de código + 1 migration + 1 trigger, contra 19 do plano sem a divisão do enum — o
-delta real é a re-tipagem dos contratos e a reescrita das 4 leituras de coluna, não o número
-bruto de arquivos. É por isso que a divisão deve entrar **antes** das fases de service/frontend:
-fazê-la depois obriga a refatorar o mesmo conjunto de arquivos duas vezes.
+Contagem real, por `rg` sobre o estado de 2026-09-27 — **37 arquivos**, e não 19. A versão
+anterior deste documento subestimava em quase 2× porque não contava specs nem separava
+shared-types de DTOs:
+
+| Grupo | Arquivos |
+| --- | --- |
+| `shared-types` | 11 |
+| DTOs da API | 6 |
+| Frontend | 8 |
+| Specs do backend | 13 |
+| Services backend (coluna `User.role`) | 5, dos quais 4 já constam acima |
+
+O delta real da divisão do enum sobre o plano sem divisão é a **re-tipagem dos contratos** e a
+**reescrita das 4 leituras de coluna** (seção 8.2), não o número bruto de arquivos. É por isso
+que a divisão deve entrar **antes** das fases de service/frontend: fazê-la depois obriga a
+refatorar o mesmo conjunto de arquivos duas vezes.
 
 ## Decisão adotada como padrão (ajustável)
 
@@ -388,9 +485,10 @@ fazê-la depois obriga a refatorar o mesmo conjunto de arquivos duas vezes.
    compartilhados. Fazendo antes, o compilador passa a apontar todos os call sites da seção 8.2
    de uma vez, em vez de descobrir-los um a um.
 2. **Schema + migração**: seção 1.4 (7 passos, ordem obrigatória) + trigger da seção 1.5 +
-   seed.
+   seed (incluindo parar de vincular `admin@condo.app` a condomínio, seção 4.1).
 3. **Backend**: helper, `jwt`/`auth`, endpoints, `join`/`updateAccess`/`findMembers`/`findAll`/
-   `findProspects`/`getStats`/`create`/`update`, correção do bug de `findOne`.
+   `findProspects`/`getStats`/`create`/`update`, regras de validação de `POST /users`
+   (seção 4), correção do bug de `findOne` e tratamento do ponteiro pendurado (seção 2).
 4. **Testes do backend** + lint/typecheck.
 5. **Frontend**: services, contexto, switcher, `roles` da nav, abas admin.
 6. **Web typecheck/build/tests** + smoke.
