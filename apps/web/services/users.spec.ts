@@ -1,4 +1,11 @@
-import { getMe, updateMe, listMembers, updateUserAccess } from "./users";
+import {
+  getMe,
+  updateMe,
+  listMembers,
+  updateUserAccess,
+  listMyCondominiums,
+  switchActiveCondominium,
+} from "./users";
 import { api } from "@/lib/axios";
 
 jest.mock("@/lib/axios", () => ({
@@ -117,5 +124,45 @@ describe("updateUserAccess", () => {
       condominiumId: "condo-1",
     });
     expect(result.id).toBe("member-1");
+  });
+});
+
+describe("listMyCondominiums", () => {
+  beforeEach(() => jest.clearAllMocks());
+
+  it("lista os vínculos aprovados do usuário atual", async () => {
+    const memberships = [
+      {
+        condominiumId: "condo-1",
+        condominiumName: "Condomínio A",
+        role: "SYNDIC",
+        status: "APPROVED",
+      },
+    ];
+    mockedApi.get.mockResolvedValueOnce({ data: memberships });
+
+    const result = await listMyCondominiums();
+
+    expect(mockedApi.get).toHaveBeenCalledWith("/users/me/condominiums");
+    expect(result).toEqual(memberships);
+  });
+});
+
+describe("switchActiveCondominium", () => {
+  beforeEach(() => jest.clearAllMocks());
+
+  it("troca o condomínio ativo", async () => {
+    mockedApi.patch.mockResolvedValueOnce({
+      data: { ...mockUser, condominiumId: "condo-2", role: "SYNDIC" },
+    });
+
+    const result = await switchActiveCondominium("condo-2");
+
+    expect(mockedApi.patch).toHaveBeenCalledWith(
+      "/users/me/active-condominium",
+      { condominiumId: "condo-2" }
+    );
+    expect(result.condominiumId).toBe("condo-2");
+    expect(result.role).toBe("SYNDIC");
   });
 });

@@ -2,7 +2,7 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { AttachmentController } from './attachment.controller';
 import { AttachmentService } from './attachment.service';
 import { RolesGuard } from '../auth/guards/roles.guard';
-import { UserRole } from '@condo-app/shared-types';
+import { CondominiumRole } from '@condo-app/shared-types';
 
 const mockAttachmentService = {
   create: jest.fn().mockResolvedValue({
@@ -21,7 +21,7 @@ const mockAttachmentService = {
 
 const mockUser = {
   id: 'user1',
-  role: UserRole.SYNDIC,
+  role: CondominiumRole.SYNDIC,
   condominiumId: 'condo1',
 };
 

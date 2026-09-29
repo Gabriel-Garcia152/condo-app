@@ -1,6 +1,7 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { CondominiumController } from './condominium.controller';
 import { CondominiumService } from './condominium.service';
+import { CondominiumRole, GlobalRole } from '@condo-app/shared-types';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
 
@@ -70,8 +71,12 @@ describe('CondominiumController', () => {
 
   describe('join', () => {
     it('should call CondominiumService.join and return the result', async () => {
-      const user = { id: 'user1', role: 'RESIDENT', condominiumId: null };
-      const result = await controller.join('condo1', user as never);
+      const user = {
+        id: 'user1',
+        role: CondominiumRole.RESIDENT,
+        condominiumId: null,
+      };
+      const result = await controller.join('condo1', user);
       expect(service.join).toHaveBeenCalledWith('condo1', user);
       expect(result).toEqual({ status: 'PENDING' });
     });
@@ -81,14 +86,10 @@ describe('CondominiumController', () => {
     it('should call CondominiumService.findMembers with the filter', async () => {
       const user = {
         id: 'syndic1',
-        role: 'SYNDIC',
+        role: CondominiumRole.SYNDIC,
         condominiumId: 'condo1',
       };
-      await controller.findMembers(
-        'condo1',
-        { status: 'PENDING' },
-        user as never,
-      );
+      await controller.findMembers('condo1', { status: 'PENDING' }, user);
       expect(service.findMembers).toHaveBeenCalledWith(
         'condo1',
         'PENDING',
@@ -110,11 +111,11 @@ describe('CondominiumController', () => {
       const dto = { name: 'Novo Nome' };
       const user = {
         id: 'admin1',
-        role: 'ADMIN',
+        role: GlobalRole.PLATFORM_ADMIN,
         condominiumId: null,
         membershipStatus: undefined,
       };
-      const result = await controller.update('condo1', dto, user as never);
+      const result = await controller.update('condo1', dto, user);
       expect(service.update).toHaveBeenCalledWith('condo1', dto, user);
       expect(result).toEqual(mockCondominiumResponse);
     });

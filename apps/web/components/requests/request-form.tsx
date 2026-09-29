@@ -2,7 +2,10 @@
 
 import { useState, useRef } from "react";
 import { useRouter } from "next/navigation";
-import { ServiceArea, AttachmentType } from "@condo-app/shared-types";
+import {
+  ServiceArea,
+  AttachmentType,
+} from "@condo-app/shared-types";
 import type { ICreateRequestInput } from "@condo-app/shared-types";
 import { useAuth } from "@/providers/auth-context";
 import { createRequest } from "@/services/requests";

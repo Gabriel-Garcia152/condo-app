@@ -1,4 +1,4 @@
-export type { IUser } from './user.interface.js'
+export type { IUser, IUserMembershipSummary } from './user.interface.js'
 export type { ICondominium } from './condominium.interface.js'
 export type { IMember } from './member.interface.js'
 export type { IRequest, IStatusHistoryEntry } from './request.interface.js'

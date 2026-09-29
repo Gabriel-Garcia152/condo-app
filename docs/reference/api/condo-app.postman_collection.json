@@ -2,7 +2,7 @@
   "info": {
     "_postman_id": "8dd3b3f5-953a-476d-83cf-2f650984c16a",
     "name": "Condo Garcia API",
-    "description": "Coleção de testes dos endpoints do Condo Garcia (NestJS + Supabase Auth).\n\nAutenticação: os cookies httpOnly auth-token/auth-refresh-token são gravados pelo POST /auth/login (e /auth/verify-email) e enviados automaticamente pelo cookie jar do Postman.\n\nUsuários de seed (prisma:seed): senha SenhaSegura123 — sindico@condo.app (SYNDIC), admin@condo.app (ADMIN), morador@condo.app (RESIDENT), pendente@condo.app (RESIDENT PENDING), prestador@condo.app (WORKER).\n\nEmails em dev: abra http://localhost:54324 (Inbucket) para copiar os OTPs de confirmação/recuperação.",
+    "description": "Coleção de testes dos endpoints do Condo Garcia (NestJS + Supabase Auth).\n\nAutenticação: os cookies httpOnly auth-token/auth-refresh-token são gravados pelo POST /auth/login (e /auth/verify-email) e enviados automaticamente pelo cookie jar do Postman.\n\nUsuários de seed (prisma:seed): senha SenhaSegura123 — sindico@condo.app (SYNDIC), admin@condo.app (PLATFORM_ADMIN, sem vínculo de condomínio), morador@condo.app (RESIDENT), pendente@condo.app (RESIDENT PENDING), prestador@condo.app (WORKER).\n\nEmails em dev: abra http://localhost:54324 (Inbucket) para copiar os OTPs de confirmação/recuperação.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "item": [
@@ -517,7 +517,12 @@
                 {
                   "key": "role",
                   "value": "",
-                  "description": "Filtro por papel (ADMIN|SYNDIC|RESIDENT|WORKER)"
+                  "description": "Filtro por papel do vínculo (RESIDENT|SYNDIC)"
+                },
+                {
+                  "key": "platformRole",
+                  "value": "",
+                  "description": "Filtro por papel global (PLATFORM_ADMIN|WORKER)"
                 },
                 {
                   "key": "condominiumId",
@@ -526,7 +531,7 @@
                 }
               ]
             },
-            "description": "\n\nRequer papel: ADMIN, SYNDIC."
+            "description": "Lista de usuários (admin). Cada item traz `memberships` (aprovados, para o seletor de condomínio) e `membershipsWithStatus` (todos, com status — é o que a tabela de administração filtra). O filtro por `platformRole` não cobre 'usuário comum', que é `platformRole` nulo: a tela filtra no cliente."
           },
           "response": []
         },
@@ -551,7 +556,7 @@
               ],
               "variable": []
             },
-            "description": "SYNDIC só enxerga usuários do próprio condomínio.\n\nRequer papel: ADMIN, SYNDIC."
+            "description": "SYNDIC só enxerga usuários do próprio condomínio.\n\nRequer papel: PLATFORM_ADMIN, SYNDIC."
           },
           "response": []
         },
@@ -579,10 +584,10 @@
               ],
               "variable": []
             },
-            "description": "\n\nRequer papel: ADMIN, SYNDIC.",
+            "description": "\n\nRequer papel: PLATFORM_ADMIN, SYNDIC.",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"name\": \"Prestador Novo\",\n  \"email\": \"prestador2@condo.app\",\n  \"password\": \"SenhaSegura123\",\n  \"role\": \"WORKER\"\n}",
+              "raw": "{\n  \"name\": \"Prestador Novo\",\n  \"email\": \"prestador2@condo.app\",\n  \"password\": \"SenhaSegura123\",\n  \"platformRole\": \"WORKER\",\n  \"companyId\": \"{{companyId}}\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -617,7 +622,7 @@
               ],
               "variable": []
             },
-            "description": "\n\nRequer papel: ADMIN.",
+            "description": "\n\nRequer papel: PLATFORM_ADMIN.",
             "body": {
               "mode": "raw",
               "raw": "{\n  \"name\": \"Nome Atualizado\"\n}",
@@ -656,7 +661,7 @@
               ],
               "variable": []
             },
-            "description": "Aprova/revoga accesso ao condomínio. condominiumId é obrigatório para ADMIN.\n\nRequer papel: ADMIN, SYNDIC.",
+            "description": "Aprova/revoga accesso ao condomínio. condominiumId é obrigatório para PLATFORM_ADMIN.\n\nRequer papel: PLATFORM_ADMIN, SYNDIC.",
             "body": {
               "mode": "raw",
               "raw": "{\n  \"status\": \"APPROVED\",\n  \"condominiumId\": \"{{condominiumId}}\"\n}",
@@ -666,6 +671,145 @@
                 }
               }
             }
+          },
+          "response": []
+        },
+        {
+          "name": "GET /users/me/condominiums",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/users/me/condominiums",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "users",
+                "me",
+                "condominiums"
+              ],
+              "variable": []
+            },
+            "description": "Vínculos aprovados do usuário logado, com nome do condomínio e papel local. É o que o menu da sidebar consome."
+          },
+          "response": []
+        },
+        {
+          "name": "PATCH /users/me/active-condominium",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/users/me/active-condominium",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "users",
+                "me",
+                "active-condominium"
+              ],
+              "variable": []
+            },
+            "description": "Troca o condomínio ativo. Só aceita vínculo APPROVED existente.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"condominiumId\": \"{{condominiumId}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "POST /users/:id/memberships",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/users/{{userId}}/memberships",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "users",
+                "{{userId}}",
+                "memberships"
+              ],
+              "variable": []
+            },
+            "description": "Vincula o usuário a um condomínio já aprovado (admin global). Faz upsert do par (usuário, condomínio): um pedido pendente vira aprovação. `role` é opcional e padrão RESIDENT.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"condominiumId\": \"{{condominiumId}}\",\n  \"role\": \"SYNDIC\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "DELETE /users/:id/memberships/:condominiumId",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/users/{{userId}}/memberships/{{condominiumId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "users",
+                "{{userId}}",
+                "memberships",
+                "{{condominiumId}}"
+              ],
+              "variable": []
+            },
+            "description": "Remove o vínculo. Se o removido era o condomínio ativo, o escopo migra para outro aprovado ou para null. Retorna 204."
           },
           "response": []
         },
@@ -690,7 +834,7 @@
               ],
               "variable": []
             },
-            "description": "\n\nRequer papel: ADMIN.\n\nRetorna: 204 No Content."
+            "description": "\n\nRequer papel: PLATFORM_ADMIN.\n\nRetorna: 204 No Content."
           },
           "response": []
         }
@@ -779,7 +923,7 @@
               ],
               "variable": []
             },
-            "description": "\n\nRequer papel: ADMIN.",
+            "description": "\n\nRequer papel: PLATFORM_ADMIN.",
             "body": {
               "mode": "raw",
               "raw": "{\n  \"name\": \"Residencial Solar\",\n  \"cnpj\": \"33445566000199\",\n  \"address\": \"Rua A, 1 - Centro\"\n}",
@@ -814,7 +958,7 @@
               ],
               "variable": []
             },
-            "description": "Solicita entrada no condomínio (membership PENDING)."
+            "description": "Solicita entrada no condomínio (membership PENDING, role RESIDENT). Aceita papel efetivo RESIDENT ou SYNDIC. Já APPROVED naquele condomínio retorna APPROVED sem alterar nada."
           },
           "response": []
         },
@@ -843,7 +987,7 @@
               ],
               "variable": []
             },
-            "description": "\n\nRequer papel: ADMIN, SYNDIC.",
+            "description": "\n\nRequer papel: PLATFORM_ADMIN, SYNDIC.",
             "body": {
               "mode": "raw",
               "raw": "{\n  \"name\": \"Residencial Solar Park\"\n}",
@@ -877,7 +1021,7 @@
               ],
               "variable": []
             },
-            "description": "\n\nRequer papel: ADMIN.\n\nRetorna: 204 No Content."
+            "description": "\n\nRequer papel: PLATFORM_ADMIN.\n\nRetorna: 204 No Content."
           },
           "response": []
         },
@@ -910,7 +1054,7 @@
                 }
               ]
             },
-            "description": "\n\nRequer papel: ADMIN, SYNDIC."
+            "description": "\n\nRequer papel: PLATFORM_ADMIN, SYNDIC."
           },
           "response": []
         }
@@ -943,7 +1087,7 @@
               ],
               "variable": []
             },
-            "description": "\n\nRequer papel: RESIDENT, SYNDIC, ADMIN.",
+            "description": "\n\nRequer papel: RESIDENT, SYNDIC, PLATFORM_ADMIN.",
             "body": {
               "mode": "raw",
               "raw": "{\n  \"title\": \"Vazamento na pia do banheiro\",\n  \"description\": \"A pia está vazando por baixo da torneira\",\n  \"area\": \"HYDRAULIC\",\n  \"condominiumId\": \"{{condominiumId}}\"\n}",
@@ -1052,7 +1196,7 @@
               ],
               "variable": []
             },
-            "description": "\n\nRequer papel: RESIDENT, SYNDIC, ADMIN.",
+            "description": "\n\nRequer papel: RESIDENT, SYNDIC, PLATFORM_ADMIN.",
             "body": {
               "mode": "raw",
               "raw": "{\n  \"title\": \"Vazamento na pia (editado)\",\n  \"description\": \"Descrição atualizada\"\n}",
@@ -1091,7 +1235,7 @@
               ],
               "variable": []
             },
-            "description": "Transições validadas pela máquina de estados por papel (ex.: OPEN→PENDING).\n\nRequer papel: ADMIN, SYNDIC, WORKER.",
+            "description": "Transições validadas pela máquina de estados por papel (ex.: OPEN→PENDING).\n\nRequer papel: PLATFORM_ADMIN, SYNDIC, WORKER.",
             "body": {
               "mode": "raw",
               "raw": "{\n  \"status\": \"PENDING\",\n  \"comment\": \"Conferindo prioridade\"\n}",
@@ -1125,7 +1269,7 @@
               ],
               "variable": []
             },
-            "description": "\n\nRequer papel: ADMIN, SYNDIC.\n\nRetorna: 204 No Content."
+            "description": "\n\nRequer papel: PLATFORM_ADMIN, SYNDIC.\n\nRetorna: 204 No Content."
           },
           "response": []
         }
@@ -1154,7 +1298,7 @@
               ],
               "variable": []
             },
-            "description": "\n\nRequer papel: RESIDENT, SYNDIC, ADMIN.",
+            "description": "\n\nRequer papel: RESIDENT, SYNDIC, PLATFORM_ADMIN.",
             "body": {
               "mode": "formdata",
               "formdata": [
@@ -1229,7 +1373,7 @@
               ],
               "variable": []
             },
-            "description": "\n\nRequer papel: RESIDENT, SYNDIC, ADMIN.\n\nRetorna: 204 No Content."
+            "description": "\n\nRequer papel: RESIDENT, SYNDIC, PLATFORM_ADMIN.\n\nRetorna: 204 No Content."
           },
           "response": []
         }

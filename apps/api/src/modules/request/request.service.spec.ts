@@ -6,7 +6,11 @@ import {
   ForbiddenException,
   ConflictException,
 } from '@nestjs/common';
-import { UserRole, MembershipStatus } from '@condo-app/shared-types';
+import {
+  CondominiumRole,
+  GlobalRole,
+  MembershipStatus,
+} from '@condo-app/shared-types';
 
 type RequestPrismaMock = {
   request: {
@@ -81,36 +85,36 @@ const mockHistory = [
 
 const adminUser = {
   id: 'admin1',
-  role: UserRole.ADMIN,
+  role: GlobalRole.PLATFORM_ADMIN,
   condominiumId: 'condo1',
 };
 const syndicUser = {
   id: 'syndic1',
-  role: UserRole.SYNDIC,
+  role: CondominiumRole.SYNDIC,
   condominiumId: 'condo1',
   membershipStatus: MembershipStatus.APPROVED,
 };
 const residentUser = {
   id: 'user1',
-  role: UserRole.RESIDENT,
+  role: CondominiumRole.RESIDENT,
   condominiumId: 'condo1',
   membershipStatus: MembershipStatus.APPROVED,
 };
 const otherResident = {
   id: 'user2',
-  role: UserRole.RESIDENT,
+  role: CondominiumRole.RESIDENT,
   condominiumId: 'condo2',
   membershipStatus: MembershipStatus.APPROVED,
 };
 const otherSyndic = {
   id: 'syndic2',
-  role: UserRole.SYNDIC,
+  role: CondominiumRole.SYNDIC,
   condominiumId: 'condo2',
   membershipStatus: MembershipStatus.APPROVED,
 };
 const workerUser = {
   id: 'worker1',
-  role: UserRole.WORKER,
+  role: GlobalRole.WORKER,
   condominiumId: null,
 };
 
@@ -191,7 +195,7 @@ describe('RequestService', () => {
       await expect(
         service.create(dto, {
           id: 'user1',
-          role: UserRole.RESIDENT,
+          role: CondominiumRole.RESIDENT,
           condominiumId: null,
           membershipStatus: MembershipStatus.APPROVED,
         }),
@@ -209,7 +213,7 @@ describe('RequestService', () => {
       await expect(
         service.create(dto, {
           id: 'user1',
-          role: UserRole.RESIDENT,
+          role: CondominiumRole.RESIDENT,
           condominiumId: 'condo1',
           membershipStatus: MembershipStatus.PENDING,
         }),
@@ -505,7 +509,7 @@ describe('RequestService', () => {
 
       const otherResidentSameCondo = {
         id: 'userX',
-        role: UserRole.RESIDENT,
+        role: CondominiumRole.RESIDENT,
         condominiumId: 'condo1',
       };
 

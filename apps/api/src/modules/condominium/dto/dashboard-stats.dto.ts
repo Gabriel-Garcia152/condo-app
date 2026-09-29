@@ -1,9 +1,9 @@
 import { ApiProperty } from '@nestjs/swagger';
 import {
+  CondominiumRole,
+  MembershipStatus,
   RequestStatus,
   ServiceArea,
-  MembershipStatus,
-  UserRole,
 } from '@condo-app/shared-types';
 import type {
   IDashboardStats,
@@ -34,8 +34,12 @@ export class UserStatsDto implements IUserStats {
   @ApiProperty(COUNT_MAP_API)
   byMembershipStatus!: Partial<Record<MembershipStatus, number>>;
 
+  /**
+   * Roles por **vínculo**. Quem tem `platformRole` não conta como morador nem
+   * síndico do condomínio.
+   */
   @ApiProperty(COUNT_MAP_API)
-  byRole!: Partial<Record<UserRole, number>>;
+  byCondominiumRole!: Partial<Record<CondominiumRole, number>>;
 }
 
 export class DashboardStatsDto implements IDashboardStats {

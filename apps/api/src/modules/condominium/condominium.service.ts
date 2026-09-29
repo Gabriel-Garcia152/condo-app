@@ -4,7 +4,12 @@ import {
   NotFoundException,
   ForbiddenException,
 } from '@nestjs/common';
-import { UserRole, MembershipStatus } from '@condo-app/shared-types';
+import {
+  CondominiumRole,
+  EffectiveRole,
+  GlobalRole,
+  MembershipStatus,
+} from '@condo-app/shared-types';
 import {
   assertApprovedMembership,
   type AccessUser,
@@ -70,16 +75,20 @@ export class CondominiumService {
 
   async join(
     condominiumId: string,
-    user: { id: string; role: string; condominiumId: string | null },
+    user: { id: string; role: EffectiveRole; condominiumId: string | null },
   ): Promise<JoinCondominiumResponseDto> {
-    if (user.role !== UserRole.RESIDENT) {
+    // Gate por papel **efetivo**: vale para `RESIDENT` e `SYNDIC`. O síndico
+    // profissional atende vários condomínios, então prendê-lo ao primeiro
+    // condomínio onde foi promovido o deixava sem caminho para o segundo —
+    // mesmo caso de negócio que motivou adiar `WORKER` na seção 4.1.
+    // `PLATFORM_ADMIN`/`WORKER` seguem bloqueados, como decidido na 4.1.
+    if (
+      user.role !== CondominiumRole.RESIDENT &&
+      user.role !== CondominiumRole.SYNDIC
+    ) {
       throw new ForbiddenException(
-        'Apenas moradores podem solicitar entrada em um condomínio',
+        'Apenas moradores e síndicos podem solicitar entrada em um condomínio',
       );
-    }
-
-    if (user.condominiumId) {
-      throw new ForbiddenException('Você já pertence a um condomínio');
     }
 
     const condominium = await this.prisma.condominium.findUnique({
@@ -89,6 +98,21 @@ export class CondominiumService {
       throw new NotFoundException(`Condomínio ${condominiumId} não encontrado`);
     }
 
+    const existing = await this.prisma.condominiumMembership.findUnique({
+      where: { userId_condominiumId: { userId: user.id, condominiumId } },
+      select: { status: true, role: true },
+    });
+
+    // Já aprovado aqui: idempotente. Sem isso o `upsert` rebaixaria para
+    // `PENDING`, e o próprio síndico poderia derrubar o próprio acesso
+    // chamando `join()` no condomínio onde já é síndico.
+    if (existing?.status === MembershipStatus.APPROVED) {
+      return { status: existing.status };
+    }
+
+    // O vínculo novo nasce `RESIDENT` (default do schema). A promoção a
+    // `SYNDIC` é do condomínio receptor, na aprovação — `join()` não concede
+    // papel. O `upsert` também cobre o reenvio de um pedido pendente.
     const membership = await this.prisma.condominiumMembership.upsert({
       where: {
         userId_condominiumId: {
@@ -114,13 +138,16 @@ export class CondominiumService {
   async findMembers(
     condominiumId: string,
     status: MembershipStatus | undefined,
-    user: { id: string; role: UserRole; condominiumId: string | null },
+    user: { id: string; role: EffectiveRole; condominiumId: string | null },
   ): Promise<MemberResponseDto[]> {
-    if (user.role !== UserRole.ADMIN && user.role !== UserRole.SYNDIC) {
+    if (
+      user.role !== GlobalRole.PLATFORM_ADMIN &&
+      user.role !== CondominiumRole.SYNDIC
+    ) {
       throw new ForbiddenException('Acesso negado');
     }
 
-    if (user.role === UserRole.SYNDIC) {
+    if (user.role === CondominiumRole.SYNDIC) {
       assertApprovedMembership(user);
 
       if (user.condominiumId !== condominiumId) {
@@ -156,11 +183,14 @@ export class CondominiumService {
     condominiumId: string,
     user: AccessUser,
   ): Promise<DashboardStatsDto> {
-    if (user.role !== UserRole.ADMIN && user.role !== UserRole.SYNDIC) {
+    if (
+      user.role !== GlobalRole.PLATFORM_ADMIN &&
+      user.role !== CondominiumRole.SYNDIC
+    ) {
       throw new ForbiddenException('Acesso negado');
     }
 
-    if (user.role === UserRole.SYNDIC) {
+    if (user.role === CondominiumRole.SYNDIC) {
       assertApprovedMembership(user);
 
       if (user.condominiumId !== condominiumId) {
@@ -172,28 +202,33 @@ export class CondominiumService {
 
     await this.findOne(condominiumId);
 
-    const [requestStatusGroups, requestAreaGroups, memberGroups, memberRoles] =
-      await Promise.all([
-        this.prisma.request.groupBy({
-          by: ['status'],
-          where: { condominiumId },
-          _count: { _all: true },
-        }),
-        this.prisma.request.groupBy({
-          by: ['area'],
-          where: { condominiumId },
-          _count: { _all: true },
-        }),
-        this.prisma.condominiumMembership.groupBy({
-          by: ['status'],
-          where: { condominiumId },
-          _count: { _all: true },
-        }),
-        this.prisma.condominiumMembership.findMany({
-          where: { condominiumId },
-          select: { user: { select: { role: true } } },
-        }),
-      ]);
+    const [
+      requestStatusGroups,
+      requestAreaGroups,
+      memberGroups,
+      memberRoleGroups,
+    ] = await Promise.all([
+      this.prisma.request.groupBy({
+        by: ['status'],
+        where: { condominiumId },
+        _count: { _all: true },
+      }),
+      this.prisma.request.groupBy({
+        by: ['area'],
+        where: { condominiumId },
+        _count: { _all: true },
+      }),
+      this.prisma.condominiumMembership.groupBy({
+        by: ['status'],
+        where: { condominiumId },
+        _count: { _all: true },
+      }),
+      this.prisma.condominiumMembership.groupBy({
+        by: ['role'],
+        where: { condominiumId },
+        _count: { _all: true },
+      }),
+    ]);
 
     const requestsTotal = requestStatusGroups.reduce(
       (sum, g) => sum + g._count._all,
@@ -204,9 +239,11 @@ export class CondominiumService {
       0,
     );
 
-    const byRole: Partial<Record<UserRole, number>> = {};
-    for (const { user: u } of memberRoles) {
-      byRole[u.role] = (byRole[u.role] ?? 0) + 1;
+    // A role contada é sempre a **do vínculo**, nunca a global do usuário: um
+    // `PLATFORM_ADMIN` com vínculo aqui não deve aparecer como `RESIDENT`.
+    const byRole: Partial<Record<CondominiumRole, number>> = {};
+    for (const g of memberRoleGroups) {
+      byRole[g.role] = (byRole[g.role] ?? 0) + g._count._all;
     }
 
     return {
@@ -224,7 +261,7 @@ export class CondominiumService {
         byMembershipStatus: Object.fromEntries(
           memberGroups.map((g) => [g.status, g._count._all]),
         ),
-        byRole,
+        byCondominiumRole: byRole,
       },
     };
   }
@@ -234,7 +271,7 @@ export class CondominiumService {
     dto: UpdateCondominiumDto,
     user: AccessUser,
   ): Promise<CondominiumResponseDto> {
-    if (user.role === UserRole.SYNDIC) {
+    if (user.role === CondominiumRole.SYNDIC) {
       assertApprovedMembership(user);
 
       if (user.condominiumId !== id) {

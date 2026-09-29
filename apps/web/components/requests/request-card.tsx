@@ -2,7 +2,10 @@
 
 import Link from "next/link";
 import type { IRequest } from "@condo-app/shared-types";
-import { RequestStatus, ServiceArea } from "@condo-app/shared-types";
+import {
+  RequestStatus,
+  ServiceArea,
+} from "@condo-app/shared-types";
 import {
   Card,
   CardContent,

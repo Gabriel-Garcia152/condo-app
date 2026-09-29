@@ -1,7 +1,11 @@
 "use client";
 
 import { useState } from "react";
-import { RequestStatus, UserRole } from "@condo-app/shared-types";
+import {
+  RequestStatus,
+  CondominiumRole,
+  GlobalRole,
+} from "@condo-app/shared-types";
 import type { IRequest } from "@condo-app/shared-types";
 import { updateRequestStatus } from "@/services/requests";
 import { Button } from "@/components/ui/button";
@@ -15,7 +19,7 @@ type Transition = {
 };
 
 const TRANSITIONS_BY_ROLE: Record<string, Record<string, Transition[]>> = {
-  [UserRole.SYNDIC]: {
+  [CondominiumRole.SYNDIC]: {
     [RequestStatus.OPEN]: [
       {
         to: RequestStatus.PENDING,
@@ -109,7 +113,7 @@ const TRANSITIONS_BY_ROLE: Record<string, Record<string, Transition[]>> = {
       },
     ],
   },
-  [UserRole.ADMIN]: {
+  [GlobalRole.PLATFORM_ADMIN]: {
     [RequestStatus.OPEN]: [
       {
         to: RequestStatus.PENDING,

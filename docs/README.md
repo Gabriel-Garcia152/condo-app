@@ -14,7 +14,7 @@ Planos e checklists de execução.
 >
 > **Históricos** — registram processos concluídos. ⚠️ Não descrevem o código atual; consulte [`reference/`](reference/) e [`operations/`](operations/) para o estado vigente.
 
-- [`plans/MULTI_CONDOMINIUM_PLAN.md`](plans/MULTI_CONDOMINIUM_PLAN.md) — **Ativo.** Membership N:N por condomínio com papel por vínculo, condomínio ativo no contexto e switcher no dashboard. Status: planejado (não iniciado).
+- [`plans/MULTI_CONDOMINIUM_PLAN.md`](plans/MULTI_CONDOMINIUM_PLAN.md) — **Ativo.** Membership N:N por condomínio com papel por vínculo, condomínio ativo no contexto e menu de troca na sidebar. Schema, API e web implementados; ver as seções 4.1, 4.2, 6.1–6.3.
 - [`plans/LEGAL_TERMS_PRIVACY_PLAN.md`](plans/LEGAL_TERMS_PRIVACY_PLAN.md) — **Ativo.** Páginas de termos/privacidade, consentimento no registro, política de retenção e atendimento à LGPD. Status: planejado (não iniciado).
 - [`plans/PWA_IMPLEMENTATION_PLAN.md`](plans/PWA_IMPLEMENTATION_PLAN.md) — **Ativo.** Plano de transformação em PWA (fase 1: instalável + leitura offline; manifest, service worker, ícones, UX offline, hooks de push). Status: aprovado, pronto para implementação.
 - [`plans/MVP_CHECKLIST.md`](plans/MVP_CHECKLIST.md) — ⚠️ **Histórico.** Checklist do MVP até a migração Supabase Auth.

@@ -11,7 +11,12 @@ import {
   ShieldSlash,
 } from "@phosphor-icons/react";
 import type { IMember } from "@condo-app/shared-types";
-import { MembershipStatus, UserRole } from "@condo-app/shared-types";
+import {
+  MembershipStatus,
+  CondominiumRole,
+  GlobalRole,
+  type EffectiveRole,
+} from "@condo-app/shared-types";
 import { listMembers, updateUserAccess } from "@/services/users";
 import { getCondominium } from "@/services/condominium";
 import { getUpdateAccessErrorMessage } from "@/lib/error-handler";
@@ -53,11 +58,11 @@ const STATUS_CONFIG: Record<
   },
 };
 
-const ROLE_LABELS: Record<UserRole, string> = {
-  [UserRole.RESIDENT]: "Morador",
-  [UserRole.SYNDIC]: "Síndico",
-  [UserRole.ADMIN]: "Admin",
-  [UserRole.WORKER]: "Prestador",
+const ROLE_LABELS: Record<EffectiveRole, string> = {
+  [CondominiumRole.RESIDENT]: "Morador",
+  [CondominiumRole.SYNDIC]: "Síndico",
+  [GlobalRole.PLATFORM_ADMIN]: "Admin",
+  [GlobalRole.WORKER]: "Prestador",
 };
 
 function formatDate(date: Date | string): string {
@@ -152,7 +157,7 @@ export default function MoradoresPage() {
   const [condominiumName, setCondominiumName] = useState<string | null>(null);
 
   const canManage =
-    user?.role === UserRole.SYNDIC || user?.role === UserRole.ADMIN;
+    user?.role === CondominiumRole.SYNDIC || user?.role === GlobalRole.PLATFORM_ADMIN;
 
   const fetchMembers = useCallback(async () => {
     if (!user?.condominiumId) return;

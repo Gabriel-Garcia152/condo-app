@@ -1,5 +1,6 @@
 export type {
   ICreateUserInput,
+  ICreateUserMembershipInput,
   IUpdateUserInput,
   ICreateCondominiumInput,
   ICreateRequestInput,
@@ -19,6 +20,7 @@ export type {
 
 export type {
   IUser,
+  IUserMembershipSummary,
   ICondominium,
   IMember,
   IRequest,
@@ -35,9 +37,11 @@ export type {
 } from './interfaces/index.js'
 
 export {
-  UserRole,
+  GlobalRole,
+  CondominiumRole,
   MembershipStatus,
   RequestStatus,
   ServiceArea,
   AttachmentType,
 } from './enums/index.js'
+export type { EffectiveRole } from './enums/index.js'

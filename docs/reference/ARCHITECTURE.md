@@ -172,6 +172,7 @@ A navegação do `DashboardShell` é filtrada por papel: `requests` (todos), `mo
 components/
   admin/
     admin-dashboard.tsx             # Painel administrativo com abas
+    user-permissions-dialog.tsx     # Modal: cargo global + vínculos por condomínio
   auth/
     login-form.tsx                  # Formulário de login
     register-form.tsx               # Formulário de cadastro
@@ -181,6 +182,7 @@ components/
   condominium/
     condominium-search.tsx          # Busca de condomínio para join
     pending-approval.tsx            # Estado "aguardando aprovação" (membership PENDING)
+    join-condominium-dialog.tsx     # Diálogo de pedido de entrada (abre o menu da sidebar)
   landing/
     backdrop.tsx, logo.tsx
     landing-header.tsx, landing-hero.tsx, landing-features.tsx,
@@ -188,6 +190,7 @@ components/
     landing-footer.tsx              # Landing page pública
   navigation/
     dashboard-shell.tsx             # Sidebar + header + conteúdo (navegação por papel)
+    condominium-select-menu.tsx     # Menu de condomínio: troca + adicionar (sidebar)
   requests/
     request-form.tsx                # Criação com upload de imagens
     request-detail.tsx              # Detalhes + status actions + delete
@@ -197,7 +200,7 @@ components/
     request-card.tsx                # Card de listagem
   ui/                               # shadcn/ui (Radix UI + CVA)
     avatar, badge, button, card, dialog, dropdown-menu, input, label,
-    select, separator, sheet, table, textarea
+    popover, select, separator, sheet, table, textarea
 ```
 
 > A nomenclatura real é **kebab-case** (`request-form.tsx`), não PascalCase.
@@ -211,7 +214,8 @@ services/
   auth.ts          # login, register, verifyEmail, forgotPassword, resetPassword,
                    # resendConfirmation, getMeService (/users/me), logoutService
   users.ts         # getMe, updateMe, listUsers, updateUser, listProspects,
-                   # listMembers, updateUserAccess
+                   # listMembers, updateUserAccess, addUserMembership,
+                   # removeUserMembership
   requests.ts      # listRequests, getRequest, createRequest, updateRequest,
                    # updateRequestStatus, deleteRequest
   attachments.ts   # uploadAttachment, getAttachmentsByRequest, deleteAttachment, uploadAvatar
@@ -219,7 +223,9 @@ services/
                    # getDashboardStats, joinCondominium
 ```
 
-`lib/` contém apenas três módulos: `axios.ts` (instâncias + interceptor de refresh), `error-handler.ts` (mensagens por código HTTP) e `utils.ts` (`cn()`). **Não há** wrapper `fetch` alternativo — todo o tráfego HTTP passa pelo Axios.
+`lib/` contém apenas módulos de decisão pura, sem I/O: `axios.ts` (instâncias + interceptor de refresh), `error-handler.ts` (mensagens por código HTTP), `utils.ts` (`cn()`), `condominium-link.ts` (o seletor de condomínio mostra o quê) e `admin-users.ts` (rótulos, status e filtros da tabela de usuários). **Não há** wrapper `fetch` alternativo — todo o tráfego HTTP passa pelo Axios.
+
+As regras de negócio ficam fora do componente de propósito: o ambiente de teste do web é `node` (`jest.config.ts`), sem React, então é assim que "usuário pendente não pode ser considerado ativo" e "filtro de condomínio é por vínculo, não pelo ponteiro ativo" viram teste de verdade, e não uma asserção sobre um snapshot de árvore.
 
 ### Estado
 
@@ -254,7 +260,7 @@ Browser → POST /api/auth/login  (mesma origem)
 
 Contém definições de tipos que transitam entre frontend e backend:
 
-- **5 Enums** — `UserRole`, `MembershipStatus`, `RequestStatus`, `ServiceArea`, `AttachmentType` — declarados como `const` + type export (padrão compatível com Prisma 7)
+- **6 Enums** — `GlobalRole`, `CondominiumRole`, `EffectiveRole`, `MembershipStatus`, `RequestStatus`, `ServiceArea`, `AttachmentType` — declarados como `const` + type export (padrão compatível com Prisma 7). O `UserRole` monolítico foi dividido em `GlobalRole` (papel global, em `User.platformRole`) e `CondominiumRole` (papel por vínculo, em `CondominiumMembership.role`); `EffectiveRole` é a união dos dois, devolvida como `req.user.role`
 - **16 Interfaces** — `IUser`, `ICondominium`, `IMember`, `IRequest`, `IStatusHistoryEntry`, `IAttachment`, `IJwtPayload`, `ICurrentUser`, `IAuthResponse`, `IRegisterResult`, `IUserProspect`, `IDashboardStats`, `IRequestStats`, `IUserStats`, entre outras
 - **16 Inputs** — `ICreateUserInput`, `ICreateRequestInput`, `ICreateAttachmentInput`, `ILoginInput`, `IJoinCondominiumInput`, `IUpdateUserAccessInput`, entre outros
 

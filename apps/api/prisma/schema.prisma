@@ -6,11 +6,18 @@ generator client {
   provider = "prisma-client-js"
 }
 
-enum UserRole {
-  ADMIN
-  SYNDIC // Síndico
-  RESIDENT // Morador
+/// Roles de escopo global. Guardadas em User.platformRole (nullable):
+/// null significa que a pessoa e morador/sindico de um condominio.
+enum GlobalRole {
+  PLATFORM_ADMIN // Administrador da plataforma
   WORKER // Profissional
+}
+
+/// Roles de escopo por condominio. Guardadas em CondominiumMembership.role,
+/// uma por vinculo. Nunca esticar para receber um GlobalRole.
+enum CondominiumRole {
+  RESIDENT // Morador
+  SYNDIC // Sindico
 }
 
 enum MembershipStatus {
@@ -62,18 +69,18 @@ model Company {
 }
 
 model User {
-  id            String               @id @default(uuid())
-  name          String               @db.VarChar(50)
-  email         String               @unique @db.VarChar(255)
-  role          UserRole             @default(RESIDENT)
-  isActive      Boolean              @default(true)
-  emailVerified Boolean              @default(false)
+  id            String                  @id @default(uuid())
+  name          String                  @db.VarChar(50)
+  email         String                  @unique @db.VarChar(255)
+  platformRole  GlobalRole?
+  isActive      Boolean                 @default(true)
+  emailVerified Boolean                 @default(false)
   condominiumId String?
-  condominium   Condominium?         @relation(fields: [condominiumId], references: [id])
+  condominium   Condominium?            @relation(fields: [condominiumId], references: [id])
   memberships   CondominiumMembership[]
   companyId     String?
-  company       Company?             @relation(fields: [companyId], references: [id])
-  avatarUrl     String?              @db.Text
+  company       Company?                @relation(fields: [companyId], references: [id])
+  avatarUrl     String?                 @db.Text
 
   createdRequests Request[] @relation("Requester")
   budgets         Budget[]
@@ -85,10 +92,11 @@ model User {
 model CondominiumMembership {
   id            String           @id @default(uuid())
   userId        String
-  user          User             @relation(fields: [userId], references: [id])
+  user          User             @relation(fields: [userId], references: [id], onDelete: Cascade)
   condominiumId String
-  condominium   Condominium      @relation(fields: [condominiumId], references: [id])
+  condominium   Condominium      @relation(fields: [condominiumId], references: [id], onDelete: Cascade)
   status        MembershipStatus @default(PENDING)
+  role          CondominiumRole  @default(RESIDENT)
   approvedById  String?
   approvedAt    DateTime?
   createdAt     DateTime         @default(now())

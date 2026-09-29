@@ -2,13 +2,13 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { ConfigService } from '@nestjs/config';
 import { AuthController } from './auth.controller';
 import { AuthService } from './auth.service';
-import { UserRole } from '@condo-app/shared-types';
+import { CondominiumRole } from '@condo-app/shared-types';
 
 const mockAuthUser = {
   id: '1',
   name: 'Test User',
   email: 'test@example.com',
-  role: UserRole.RESIDENT,
+  role: CondominiumRole.RESIDENT,
   condominiumId: 'condo1',
   membershipStatus: 'APPROVED',
   companyId: undefined,
@@ -92,7 +92,7 @@ describe('AuthController', () => {
         name: 'Test User',
         email: 'test@example.com',
         password: 'Password123',
-        role: UserRole.RESIDENT,
+        role: CondominiumRole.RESIDENT,
         condominiumId: 'condo1',
       };
 

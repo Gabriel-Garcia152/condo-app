@@ -243,6 +243,18 @@ export type EffectiveRole = GlobalRole | CondominiumRole
 
 - `GET /users/me/condominiums` → memberships
   `{ condominiumId, condominiumName, role, status }` (para o switcher).
+- `GET /users` (admin global ou síndico) → para o admin global, cada usuário vem com
+  `membershipsWithStatus`, a lista completa de vínculos. `memberships` continua sendo só os
+  aprovados, porque é o que o seletor de condomínio consome; o admin precisa enxergar
+  pendente e recusado para não achar que o usuário não tem vínculo nenhum. **O síndico não
+  recebe esse campo** e tem `memberships` cortada no próprio condomínio: a rota é compartilhada
+  com ele, e sem o corte a tela de moradores da portaria revelaria em que outros condomínios
+  aqueles moradores estão vinculados — além do status de pedidos que só o admin deveria ver.
+- `POST /users/:id/memberships` `{ condominiumId, role? }` (admin) → `upsert` do
+  vínculo como **APPROVED**, com o admin como aprovador. Ser admin global é o que
+  autoriza; o condomínio não precisa aprovar.
+- `DELETE /users/:id/memberships/:condominiumId` (admin) → `204`. Se o vínculo
+  removido era o condomínio ativo, o ponteiro migra para outro aprovado.
 - `PATCH /users/me/active-condominium` `{ condominiumId }` → valida membership
   **APPROVED** existente; seta `User.condominiumId`; retorna o `IUser` efetivo.
   **Não** sincronizar `user_metadata.condominiumId` no Supabase: o gatilho
@@ -343,6 +355,43 @@ ativo não muda o que essa pessoa enxerga. É uma decisão de **higiene de dados
   (tem `companyId`, não tem condomínio), enquanto o administrador de plataforma não pertence a
   condomínio nenhum. Tratar os dois do mesmo modo esconderia essa distinção.
 
+### 4.2 `SYNDIC` também entra em outros condomínios (decisão de produto, 2026-09-28)
+
+A 4.1 revelou a consequência de não aplicar a metade do gate que a seção 4 já pedia: com
+`if (user.role !== RESIDENT)`, o `join()` rejeitava o `SYNDIC` com 403. E **o cadastro público
+não oferece saída**: o form fixa `role: "RESIDENT"`, então não existe "criar conta já como
+síndico" — o caminho para o segundo condomínio simplesmente não existia.
+
+O problema é o mesmo do prestador, invertido: o síndico profissional atende vários condomínios
+(é o `_` do modelo, virando `RESIDENT` onde mora), e prendê-lo ao primeiro onde foi promovido o
+deixava sem porta de entrada. O sintoma mais grave não era o 403 — era o auto-rebaixamento: como o
+`join()` era um `upsert` que gravava `status = PENDING` sem consultar antes, o síndico aprovado
+chamando `join()` no próprio condomínio derrubava o próprio acesso para `PENDING`.
+
+**Decidido (opção A):**
+
+- O gate de `join()` passa a aceitar `RESIDENT` **e** `SYNDIC` — que é literalmente o
+  `platformRole === null` que a seção 4 já especificava. `PLATFORM_ADMIN`/`WORKER` seguem
+  bloqueados, como a 4.1.
+- `join()` **consulta o vínculo antes de gravar** e, se já estiver `APPROVED`, devolve o status
+  sem tocar em nada. Isso fecha o auto-rebaixamento e torna o endpoint idempotente.
+- O vínculo novo nasce **`RESIDENT`**. `join()` não promove: a promoção a `SYNDIC` é do
+  condomínio receptor, no `updateAccess` da aprovação. Um síndico que entra no condomínio B
+  começa como morador lá até o B decidí-lo.
+- Frontend: o menu de condomínio da sidebar aparece para `RESIDENT` e `SYNDIC` (§6.2). A tela
+  de espera (`PENDING`/`REJECTED`) continua sendo do caso "sem nenhum vínculo", o que o síndico
+  não alcança mais.
+- **Aprovação não rouba escopo.** A seção 4 já pedia isso e a primeira implementação não fazia:
+  o `updateAccess` gravava `condominiumId` incondicionalmente, então aprovar o vínculo B
+  trocava o condomínio ativo de quem já estava em A sem ninguém pedir. Agora o ponteiro só
+  preenche se estava vazio (com o vínculo recém-aprovado, ou o mais antigo aprovado).
+- **Rejeição não deixa órfão.** Rejeitar o condomínio ativo migrava o ponteiro para `null`
+  mesmo com outros vínculos aprovados. Agora cai para o próximo aprovado; `null` só quando não
+  resta nenhum.
+
+**Não decidido aqui:** se o vínculo `PENDING` de um `SYNDIC` deve aparecer na lista de
+prospects de um condomínio como alguém a avaliar. Hoje aparece, como qualquer morador.
+
 ## 5. Shared-types
 
 - `GlobalRole` e `CondominiumRole` no lugar de `UserRole`, exportados por
@@ -365,9 +414,9 @@ ativo não muda o que essa pessoa enxerga. É uma decisão de **higiene de dados
 - `services/users.ts`: `getMyCondominiums()`, `switchActiveCondominium(id)`.
 - `auth-context.tsx`: expor `switchCondominium()` que chama a API e atualiza `user`
   (efetivo).
-- `dashboard-shell.tsx`: **switcher de condomínio** na sidebar (dropdown/Select) quando
-  `user.memberships.length > 1`; exibe o nome do atual + lista para trocar. Nav e
-  permissões reagem porque `user.role`/`user.condominiumId` mudam via getMe.
+- `dashboard-shell.tsx`: **menu de condomínio** no rodapé da sidebar (único ponto de troca,
+  ver §6.2); exibe o nome do atual + lista para trocar. Nav e permissões reagem porque
+  `user.role`/`user.condominiumId` mudam via getMe.
   Os `roles: [...]` de cada item de navegação passam a misturar os dois enums
   (hoje: `[SYNDIC, ADMIN]`, `[SYNDIC]`, `[ADMIN]`) e o `roles.includes(user.role)` precisa
   aceitar a união.
@@ -376,15 +425,132 @@ ativo não muda o que essa pessoa enxerga. É uma decisão de **higiene de dados
   controle separado passa a editar `platformRole` para usuários sem membership.
 - **Entradas** (aprovação): manter APPROVED com role `RESIDENT` por padrão (picker de
   role na aprovação é opcional / nice-to-have).
+- **Pedir entrada em um segundo condomínio** (ver seção 6.1): o formulário de solicitação não
+  pode ficar preso à tela de bloqueio.
 - Profile: mostrar condomínio ativo + role (opcional).
 - `status-actions.tsx` e as páginas de dashboard/estatísticas/moradores/request[l]
   consomem `UserRole` e precisam passar a `EffectiveRole` / aos enums correspondentes.
+
+### 6.1 Pedir entrada em um condomínio: onde o formulário vive
+
+**Lacuna encontrada na implementação (2026-09-27).** `join()` deixou de bloquear resident que
+já tem `condominiumId` (seção 4.2), mas o formulário continuava atrás de uma condição que
+só é verdadeira para quem **não** tem condomínio aprovado:
+
+- `/dashboard` renderiza `PendingApproval` só quando `isBlocked` — sem condomínio ativo, ou
+  vínculo `PENDING`/`REJECTED` (`dashboard/page.tsx`).
+- Logo, um morador já aprovado em um condomínio não tinha **nenhum** caminho de tela para pedir
+  entrada em um segundo: o backend aceitava, a UI não deixava chegar.
+- Agravante: o ramo `REJECTED` de `PendingApproval` prometia no texto "solicite entrada em
+  outro condomínio" e não renderizava busca nem botão. Bug pré-existente à divisão do enum.
+
+**Decidido:** o pedido de entrada é uma ação disponível sempre que o usuário efetivo for
+`RESIDENT`, e não um estado de bloqueio.
+
+- Extrair o formulário de `PendingApproval` para `components/condominium/join-condominium-dialog.tsx`
+  (busca + seleção + botão), reutilizado em dois lugares:
+  1. `/dashboard`, mantendo o comportamento de tela de bloqueio para quem não tem vínculo
+     aprovado (o `PENDING` continua mostrando "entrada em análise", agora também para o
+     condomínio pendente, não só para o primeiro).
+  2. O ramo `REJECTED`, que passa a oferecer o mesmo botão em vez de só texto.
+- O terceiro lugar existiu como botão isolado no header e foi removido na §6.2: a entrada
+  virou item do menu de condomínio da sidebar.
+- O botão desabilita-se quando o condomínio selecionado já é um vínculo do usuário
+  (aprovado ou pendente), e mostra o motivo em vez de deixar o `join()` falhar com 400.
+- Não há troca automática de condomínio ao aprovar: aprovação é do síndico receptor, e o
+  usuário troca pelo menu da sidebar quando quiser (seção 3).
+
+### 6.2 Navegação: um único ponto de troca de condomínio
+
+**Diagnóstico de UI (2026-09-28).** A primeira entrega da §6.1 colocou o par *trocar condomínio
++ adicionar condomínio* em três lugares ao mesmo tempo: header desktop, header mobile e
+rodapé da sidebar. No mobile o header ficava espremido, com a marca disputando espaço com o
+seletor. Além disso o card "Condomínio" do painel levava para `/dashboard/profile`, que já
+estava na navegação lateral.
+
+**Decidido:**
+
+- `components/navigation/condominium-select-menu.tsx` substitui o `CondominiumSwitcher` (que
+  usava `Select`) e o `AddCondominiumAction` (botão isolado). É um `DropdownMenu` com
+  `RadioGroup` na lista — escolha única, com o indicador de seleção do Radix — seguido de
+  `DropdownMenuSeparator` e do item "Adicionar condomínio", que abre o `JoinCondominiumDialog`.
+- **Um lugar só**: o rodapé da sidebar, que é a mesma `SidebarContent` no desktop e no drawer
+  mobile. O header não tem mais nenhum controle de condomínio.
+- O header desktop mostra apenas um **indicador de contexto** (ícone + nome do condomínio
+  ativo, sem clique), lido de `user.memberships` — sem fetch extra. No mobile fica só o
+  hambúrguer e a marca.
+- O menu aparece mesmo com **um** vínculo: nesse caso o item "Adicionar condomínio" é a única
+  porta de entrada do pedido, e esconder o menu tiraria o morador do caminho. `PLATFORM_ADMIN`
+  e `WORKER` não têm vínculo, então o menu não é renderizado para eles.
+- O `JoinCondominiumDialog` ganhou `open`/`onOpenChange` opcionais porque o gatilho agora é
+  um item de menu: o Radix fecha o dropdown no `select`, e um `DialogTrigger` dentro dele
+  abriria os dois juntos.
+- O card "Condomínio" saiu do painel; sobraram "Solicitações" e "Nova Solicitação", que já
+  cabem em `sm:grid-cols-2`.
+
+### 6.3 Administração de usuários: nível global ≠ cargo local (2026-09-28)
+
+**Diagnóstico de UI.** A `UsersTab` tinha colunas "Condomínio" e "Cargo", e o cargo era um
+`Select` por linha. Depois da divisão do enum isso ficou falso em três lugares: o `Select`
+não podia representar dois eixos ao mesmo tempo, o condomínio era mostrado por id
+(`0b90f232…`) em vez do nome, e o `role` exibido era o efetivo — que mistura o global com o
+local sem deixar o admin ver onde está a fronteira.
+
+**Decidido:**
+
+- A tabela separa **Nível Global** de **Condomínios Vinculados**. O badge global tem três
+  variantes — `Admin Global`, `Prestador de Serviços`, `Usuário Comum` — e `Usuário Comum`
+  (quem só tem vínculos) é neutro de propósito: é a maioria e não tem nada de excepcional.
+- Vínculos viram badges `Nome (Síndico|Morador)`, com nome real vindo de
+  `membershipsWithStatus`. Acima de dois, o resto vai para um popover "+X mais" com a lista
+  completa, senão a linha vira uma parede de badges.
+- Badges de condomínio **não** mostram o status: a coluna ao lado já diz se a pessoa está
+  ativa, pendente ou inativa, e repetir o mesmo dado em dois lugares só cria contradição
+  possível.
+- Busca por nome/e-mail e os filtros de escopo global e de condomínio são de **client**: a
+  lista já chega completa, e o balde "apenas usuários" (`platformRole IS NULL`) é o tipo de
+  coisa que se escreve em uma linha de filtro, não em query param.
+- Filtro de condomínio sempre por vínculo, nunca por `User.condominiumId`: o ponteiro é o
+  condomínio *ativo* de cada pessoa, então usá-lo esconderia de quem administra justamente os
+  usuários multi-condomínio.
+- Edição virou modal (`user-permissions-dialog.tsx`): um `Select` de cargo por linha não cabe
+  quando o cargo global e o local por condomínio precisam mudar juntos. O formulário monta
+  com `key={user.id}` em vez de efeito que reseta estado, para a tabela poder trocar o objeto
+  `user` a cada save sem apagar o rascunho.
+- As ações ficam num `DropdownMenu` de três pontinhos. "Desativar Usuário" faz
+  `PATCH { isActive: false }` e não apaga nada; inativo volta com "Reativar Usuário". A própria
+  linha do admin não se desativa.
+
+**Contrato do `PATCH /users/:id`.** `UpdateUserDto` deixou de herdar `CreateUserDto`: as
+regras `@ValidateIf` do create exigem `condominiumId` quando não há cargo global porque na
+criação o destino é obrigatório. Herdadas no PATCH, elas rejeitavam com "condominiumId must be
+a UUID" justamente as duas operações que a tela faz o tempo todo — `{ isActive: false }` e
+`{ platformRole: null }`. No update todo campo é opcional e a exclusividade é conferida no
+service. E, como trocar o nível global mexe no escopo por definição, o service:
+
+- ao promover para `PLATFORM_ADMIN`/`WORKER`, solta o condomínio ativo;
+- ao rebaixar para `null`, devolve a pessoa para um vínculo aprovado (ou deixa sem escopo, se
+  não houver nenhum);
+- recusa `WORKER` sem empresa, com mensagem dizendo o que falta.
+
+**Armadilha do fallback de escopo.** `firstApprovedCondominiumId` recebe o condomínio a
+excluir. O vínculo rejeitado ou removido continua `APPROVED` no banco enquanto a query roda, e
+sem o `not` o fallback devolveria o próprio condomínio que estava sendo abandonado — o ponteiro
+"migraria" para ele e o usuário ficaria preso no escopo que o admin acabou de tirar.
 
 ## 7. Testes e verificação
 
 - Atualizar specs (13 arquivos `.spec.ts` do backend tocam `role`):
   - `users.service.spec` — updateAccess com `role`; rejeição do ativo migra para outro
     aprovado; switch de condomínio; filtro de `findAll` com `RESIDENT` vs `PLATFORM_ADMIN`.
+  - `users.service.spec` — `addMembership`/`removeMembership`; o fallback de escopo exclui o
+    vínculo em questão; `update` desativa sem mexer no escopo, promove soltando o condomínio,
+    rebaixa voltando para um vínculo aprovado e recusa prestador sem empresa.
+  - `dto/update-user.dto.spec` — o PATCH aceita `{ isActive: false }` e
+    `{ platformRole: null }`, e o create continua exigindo condomínio sem cargo global.
+  - `web: lib/admin-users.spec` — escopo global, status (inativo vence tudo, pendente sem
+    aprovado, ativo com pendente + aprovado), filtro por vínculo e não por ponteiro ativo,
+    rótulos e iniciais.
   - `condominium.service.spec` — join multi-condomínio; `findMembers` lendo `m.role`.
   - `auth` — buildAuthUser/jwt com role efetiva e memberships.
   - `request.service` — `ALLOWED_TRANSITIONS` re-tipada para `Record<EffectiveRole, ...>`,

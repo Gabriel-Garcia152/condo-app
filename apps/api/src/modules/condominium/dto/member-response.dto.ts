@@ -1,5 +1,5 @@
 import { ApiProperty } from '@nestjs/swagger';
-import { UserRole, MembershipStatus } from '@condo-app/shared-types';
+import { CondominiumRole, MembershipStatus } from '@condo-app/shared-types';
 
 export class MemberResponseDto {
   @ApiProperty()
@@ -11,8 +11,9 @@ export class MemberResponseDto {
   @ApiProperty()
   email!: string;
 
-  @ApiProperty({ enum: UserRole })
-  role!: UserRole;
+  /** Role do vínculo neste condomínio, não a global do usuário. */
+  @ApiProperty({ enum: CondominiumRole })
+  role!: CondominiumRole;
 
   @ApiProperty({ enum: MembershipStatus })
   status!: MembershipStatus;

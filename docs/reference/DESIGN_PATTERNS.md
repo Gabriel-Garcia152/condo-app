@@ -119,7 +119,7 @@ Dois guards encadeados controlam acesso:
 2. **RolesGuard** — autorização (verifica `@Roles()` decorator no handler)
 
 ```typescript
-@Roles(UserRole.ADMIN, UserRole.SYNDIC)
+@Roles(GlobalRole.PLATFORM_ADMIN, CondominiumRole.SYNDIC)
 @UseGuards(JwtAuthGuard, RolesGuard)
 @Post()
 create(@Body() dto: CreateCondominiumDto) { ... }
@@ -175,8 +175,13 @@ export class CondominiumResponseDto implements ICondominium {
 As transições de status de solicitação são modeladas como uma **matriz de adjacência** indexada por role. Cada role tem acesso explícito a quais status pode transitar:
 
 ```typescript
-const ALLOWED_TRANSITIONS: Record<UserRole, Record<RequestStatus, RequestStatus[]>> = {
-  [UserRole.ADMIN]: {
+// `EffectiveRole` é a união de `GlobalRole` e `CondominiumRole`: a matriz
+// indexa pelo papel efetivo devolvido em `req.user.role`, não por coluna.
+const ALLOWED_TRANSITIONS: Record<
+  EffectiveRole,
+  Record<RequestStatus, RequestStatus[]>
+> = {
+  [GlobalRole.PLATFORM_ADMIN]: {
     [RequestStatus.OPEN]: [RequestStatus.PENDING, RequestStatus.CANCELED],
     [RequestStatus.PENDING]: [RequestStatus.BUDGETING, RequestStatus.CANCELED],
     [RequestStatus.BUDGETING]: [RequestStatus.APPROVED, RequestStatus.OPEN],
@@ -187,16 +192,16 @@ const ALLOWED_TRANSITIONS: Record<UserRole, Record<RequestStatus, RequestStatus[
     [RequestStatus.COMPLETED]: [],
     [RequestStatus.CANCELED]: [],
   },
-  [UserRole.SYNDIC]: {
+  [CondominiumRole.SYNDIC]: {
     [RequestStatus.OPEN]: [RequestStatus.PENDING, RequestStatus.COMPLETED, RequestStatus.CANCELED],
     // SYNDIC pode resolver direto em qualquer etapa
   },
-  [UserRole.WORKER]: {
+  [GlobalRole.WORKER]: {
     [RequestStatus.APPROVED]: [RequestStatus.IN_PROGRESS],
     [RequestStatus.IN_PROGRESS]: [RequestStatus.VALIDATING],
     // WORKER só executa
   },
-  [UserRole.RESIDENT]: {
+  [CondominiumRole.RESIDENT]: {
     // RESIDENT apenas visualiza — sem transições
   },
 };
@@ -271,7 +276,15 @@ Tipos e interfaces são definidos em `packages/shared-types` e consumidos por am
 
 ```typescript
 // shared-types define
-export interface ICreateUserInput { name: string; email: string; password: string; role: UserRole; condominiumId: string; }
+// `platformRole` e `role` são mutuamente exclusivos: sem `platformRole`, a
+// pessoa é morador/síndico e `condominiumId` é obrigatório.
+export interface ICreateUserInput {
+  name: string; email: string; password: string;
+  platformRole?: GlobalRole;
+  role?: CondominiumRole;
+  condominiumId?: string;
+  companyId?: string;
+}
 
 // Backend implementa
 export class CreateUserDto implements ICreateUserInput { ... }

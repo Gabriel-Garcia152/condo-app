@@ -5,7 +5,13 @@ import {
   ForbiddenException,
   ConflictException,
 } from '@nestjs/common';
-import { RequestStatus, UserRole, ServiceArea } from '@condo-app/shared-types';
+import {
+  CondominiumRole,
+  EffectiveRole,
+  GlobalRole,
+  RequestStatus,
+  ServiceArea,
+} from '@condo-app/shared-types';
 import {
   assertApprovedMembership,
   assertCanAccessRequest,
@@ -20,10 +26,10 @@ import { FilterRequestDto } from './dto/filter-request.dto';
 import { RequestResponseDto } from './dto/request-response.dto';
 
 const ALLOWED_TRANSITIONS: Record<
-  UserRole,
+  EffectiveRole,
   Record<RequestStatus, RequestStatus[]>
 > = {
-  [UserRole.ADMIN]: {
+  [GlobalRole.PLATFORM_ADMIN]: {
     [RequestStatus.OPEN]: [RequestStatus.PENDING, RequestStatus.CANCELED],
     [RequestStatus.PENDING]: [RequestStatus.BUDGETING, RequestStatus.CANCELED],
     [RequestStatus.BUDGETING]: [RequestStatus.APPROVED, RequestStatus.OPEN],
@@ -40,7 +46,7 @@ const ALLOWED_TRANSITIONS: Record<
     [RequestStatus.COMPLETED]: [],
     [RequestStatus.CANCELED]: [],
   },
-  [UserRole.SYNDIC]: {
+  [CondominiumRole.SYNDIC]: {
     [RequestStatus.OPEN]: [
       RequestStatus.PENDING,
       RequestStatus.COMPLETED,
@@ -65,7 +71,7 @@ const ALLOWED_TRANSITIONS: Record<
     [RequestStatus.COMPLETED]: [],
     [RequestStatus.CANCELED]: [],
   },
-  [UserRole.WORKER]: {
+  [GlobalRole.WORKER]: {
     [RequestStatus.APPROVED]: [RequestStatus.IN_PROGRESS],
     [RequestStatus.IN_PROGRESS]: [RequestStatus.VALIDATING],
     [RequestStatus.OPEN]: [],
@@ -76,7 +82,7 @@ const ALLOWED_TRANSITIONS: Record<
     [RequestStatus.COMPLETED]: [],
     [RequestStatus.CANCELED]: [],
   },
-  [UserRole.RESIDENT]: {
+  [CondominiumRole.RESIDENT]: {
     [RequestStatus.OPEN]: [],
     [RequestStatus.PENDING]: [],
     [RequestStatus.BUDGETING]: [],
@@ -101,14 +107,14 @@ export class RequestService {
   ): Promise<RequestResponseDto> {
     assertApprovedMembership(user);
 
-    if (user.role === UserRole.RESIDENT && !user.condominiumId) {
+    if (user.role === CondominiumRole.RESIDENT && !user.condominiumId) {
       throw new ForbiddenException(
         'Aguarde a aprovação do seu cadastro no condomínio',
       );
     }
 
     if (
-      user.role !== UserRole.ADMIN &&
+      user.role !== GlobalRole.PLATFORM_ADMIN &&
       dto.condominiumId !== user.condominiumId
     ) {
       throw new ForbiddenException(
@@ -159,12 +165,12 @@ export class RequestService {
     if (filter.area) where.area = filter.area;
     if (filter.mine) where.requesterId = user.id;
 
-    if (user.role === UserRole.WORKER) {
+    if (user.role === GlobalRole.WORKER) {
       if (filter.status && !canWorkerAccessRequest(filter.status)) {
         return [];
       }
       where.status = filter.status ?? { not: RequestStatus.OPEN };
-    } else if (user.role === UserRole.ADMIN) {
+    } else if (user.role === GlobalRole.PLATFORM_ADMIN) {
       if (filter.status) where.status = filter.status;
       if (filter.condominiumId) where.condominiumId = filter.condominiumId;
     } else {
@@ -212,7 +218,10 @@ export class RequestService {
 
     this.validateAccess(request, user);
 
-    if (user.role !== UserRole.ADMIN && request.requesterId !== user.id) {
+    if (
+      user.role !== GlobalRole.PLATFORM_ADMIN &&
+      request.requesterId !== user.id
+    ) {
       throw new ForbiddenException(
         'Você só pode editar suas próprias solicitações',
       );

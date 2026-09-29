@@ -1,6 +1,6 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { IsEnum, IsOptional, IsUUID } from 'class-validator';
-import { MembershipStatus } from '@condo-app/shared-types';
+import { CondominiumRole, MembershipStatus } from '@condo-app/shared-types';
 import type { IUpdateUserAccessInput } from '@condo-app/shared-types';
 
 export class UpdateUserAccessDto implements IUpdateUserAccessInput {
@@ -9,9 +9,18 @@ export class UpdateUserAccessDto implements IUpdateUserAccessInput {
   status!: MembershipStatus;
 
   @ApiPropertyOptional({
-    description: 'Obrigatório para ADMIN; ignorado para SYNDIC',
+    description: 'Obrigatório para SYNDIC; opcional para PLATFORM_ADMIN',
   })
   @IsOptional()
   @IsUUID()
   condominiumId?: string;
+
+  @ApiPropertyOptional({
+    enum: CondominiumRole,
+    default: CondominiumRole.RESIDENT,
+    description: 'Role a gravar no vínculo ao aprovar',
+  })
+  @IsOptional()
+  @IsEnum(CondominiumRole)
+  role?: CondominiumRole;
 }

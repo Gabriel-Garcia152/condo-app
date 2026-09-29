@@ -31,7 +31,12 @@ import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
 import { Roles } from '../auth/decorators/roles.decorator';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
-import { UserRole, MembershipStatus } from '@condo-app/shared-types';
+import {
+  CondominiumRole,
+  EffectiveRole,
+  GlobalRole,
+  MembershipStatus,
+} from '@condo-app/shared-types';
 
 @ApiTags('condominium')
 @Controller('condominium')
@@ -40,7 +45,7 @@ export class CondominiumController {
 
   @Post()
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles(UserRole.ADMIN)
+  @Roles(GlobalRole.PLATFORM_ADMIN)
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Cria um novo condomínio' })
   @ApiResponse({ status: 201, type: CondominiumResponseDto })
@@ -64,7 +69,7 @@ export class CondominiumController {
 
   @Get(':id/members')
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles(UserRole.ADMIN, UserRole.SYNDIC)
+  @Roles(GlobalRole.PLATFORM_ADMIN, CondominiumRole.SYNDIC)
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Lista membros (e candidatos) de um condomínio' })
   @ApiResponse({ status: 200, type: [MemberResponseDto] })
@@ -74,7 +79,7 @@ export class CondominiumController {
     @CurrentUser()
     user: {
       id: string;
-      role: UserRole;
+      role: EffectiveRole;
       condominiumId: string | null;
     },
   ): Promise<MemberResponseDto[]> {
@@ -83,7 +88,7 @@ export class CondominiumController {
 
   @Get(':id/stats')
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles(UserRole.ADMIN, UserRole.SYNDIC)
+  @Roles(GlobalRole.PLATFORM_ADMIN, CondominiumRole.SYNDIC)
   @ApiBearerAuth()
   @ApiOperation({
     summary: 'Estatísticas de solicitações e usuários de um condomínio',
@@ -94,7 +99,7 @@ export class CondominiumController {
     @CurrentUser()
     user: {
       id: string;
-      role: UserRole;
+      role: EffectiveRole;
       condominiumId: string | null;
     },
   ): Promise<DashboardStatsDto> {
@@ -121,7 +126,7 @@ export class CondominiumController {
     @CurrentUser()
     user: {
       id: string;
-      role: UserRole;
+      role: EffectiveRole;
       condominiumId: string | null;
     },
   ): Promise<JoinCondominiumResponseDto> {
@@ -130,7 +135,7 @@ export class CondominiumController {
 
   @Patch(':id')
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles(UserRole.ADMIN, UserRole.SYNDIC)
+  @Roles(GlobalRole.PLATFORM_ADMIN, CondominiumRole.SYNDIC)
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Atualiza um condomínio' })
   @ApiResponse({ status: 200, type: CondominiumResponseDto })
@@ -140,7 +145,7 @@ export class CondominiumController {
     @CurrentUser()
     user: {
       id: string;
-      role: UserRole;
+      role: EffectiveRole;
       condominiumId: string | null;
       membershipStatus?: MembershipStatus;
     },
@@ -151,7 +156,7 @@ export class CondominiumController {
   @Delete(':id')
   @HttpCode(HttpStatus.NO_CONTENT)
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles(UserRole.ADMIN)
+  @Roles(GlobalRole.PLATFORM_ADMIN)
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Remove um condomínio' })
   @ApiResponse({ status: 204 })

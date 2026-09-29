@@ -1,7 +1,10 @@
 "use client";
 
 import type { IRequest, IStatusHistoryEntry } from "@condo-app/shared-types";
-import { RequestStatus, ServiceArea } from "@condo-app/shared-types";
+import {
+  RequestStatus,
+  ServiceArea,
+} from "@condo-app/shared-types";
 import { StatusActions } from "./status-actions";
 import {
   Card,

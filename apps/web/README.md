@@ -213,7 +213,6 @@ cobertura de componentes React. Testes de UI exigiriam adicionar o ambiente de D
 ## Não implementado (planejado)
 
 - **PWA** instalável com leitura offline — [`../../docs/plans/PWA_IMPLEMENTATION_PLAN.md`](../../docs/plans/PWA_IMPLEMENTATION_PLAN.md). Hoje não há `manifest.ts`, `sw.js` nem `next-pwa`.
-- **Troca de condomínio ativa / switcher** — [`../../docs/plans/MULTI_CONDOMINIUM_PLAN.md`](../../docs/plans/MULTI_CONDOMINIUM_PLAN.md). A aprovação de acesso existe; o switcher e a role por condomínio, não.
 - **Orçamento e avaliação** — os modelos `Budget` e `Rating` existem na API, mas sem endpoints nem UI.
 - **Error boundaries** — sem `error.tsx`/`not-found.tsx`/`loading.tsx`.
 - **Testes de componente** — `jest.config.ts` roda em ambiente `node`.

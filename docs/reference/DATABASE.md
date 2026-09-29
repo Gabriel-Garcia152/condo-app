@@ -42,7 +42,7 @@ erDiagram
         text id PK
         varchar(50) name
         varchar(255) email UK
-        UserRole role "default RESIDENT"
+        GlobalRole platformRole "nullable"
         boolean isActive "default true"
         boolean emailVerified "default false"
         text condominiumId FK "nullable"
@@ -55,6 +55,7 @@ erDiagram
         text userId FK
         text condominiumId FK
         MembershipStatus status "default PENDING"
+        CondominiumRole role "default RESIDENT"
         text approvedById "nullable"
         datetime approvedAt "nullable"
         datetime createdAt
@@ -121,14 +122,29 @@ erDiagram
 
 ## Enums
 
-### UserRole
+### GlobalRole
+
+Papel **global** do usuário, em `User.platformRole`. Nulo = sem papel global.
+Um usuário com `platformRole` não pertence a um condomínio: o papel efetivo
+dele é sempre o global, e o condomínio ativo não muda o que enxerga.
 
 | Valor | Descrição |
 |-------|-----------|
-| `ADMIN` | Administrador do sistema |
-| `SYNDIC` | Síndico (profissional ou morador) |
+| `PLATFORM_ADMIN` | Administrador da plataforma |
+| `WORKER` | Prestador de serviço (atende vários condomínios, tem `companyId`) |
+
+### CondominiumRole
+
+Papel do usuário **dentro de um condomínio**, em `CondominiumMembership.role`.
+Vale por vínculo: a mesma pessoa pode ser `SYNDIC` em um prédio e `RESIDENT` em outro.
+
+| Valor | Descrição |
+|-------|-----------|
 | `RESIDENT` | Morador |
-| `WORKER` | Prestador de serviço |
+| `SYNDIC` | Síndico (profissional ou morador) |
+
+> O papel efetivo devolvido pela API é `platformRole ?? role da membership ativa ?? RESIDENT` —
+> ver `resolveUserContext` em `apps/api/src/common/access/resolve-user-context.ts`.
 
 ### MembershipStatus
 
@@ -217,7 +233,7 @@ Usuário do sistema. Pode ser morador, síndico, prestador ou administrador. A s
 | `id` | `String (text, UUID)` | PK, auto | Identificador único (= `auth.users.id`) |
 | `name` | `String` | `VarChar(50)` | Nome completo |
 | `email` | `String` | `VarChar(255)`, unique | E-mail (usado como login) |
-| `role` | `UserRole` | default `RESIDENT` | Papel global do usuário |
+| `platformRole` | `GlobalRole` | nullable | Papel global. Nulo quando a pessoa só tem papel por condomínio |
 | `isActive` | `Boolean` | default `true` | Desativado rejeita o login no `JwtStrategy` |
 | `emailVerified` | `Boolean` | default `false` | Reflexo de `auth.users.email_confirmed_at`, sincronizado por trigger |
 | `condominiumId` | `String (text, UUID)` | FK → Condominium, **nullable** | Condomínio ativo |
@@ -243,6 +259,7 @@ Vínculo entre usuário e condomínio com estado de aprovação. É a base do co
 | `userId` | `String (text, UUID)` | FK → User, NOT NULL | Usuário do vínculo |
 | `condominiumId` | `String (text, UUID)` | FK → Condominium, NOT NULL | Condomínio solicitado |
 | `status` | `MembershipStatus` | default `PENDING` | Estado da aprovação |
+| `role` | `CondominiumRole` | default `RESIDENT` | Papel **dentro deste condomínio** |
 | `approvedById` | `String (text, UUID)` | nullable | Quem aprovou/recusou |
 | `approvedAt` | `DateTime` | nullable | Data da decisão |
 | `createdAt` | `DateTime` | default `now()` | Data de criação |
@@ -250,16 +267,26 @@ Vínculo entre usuário e condomínio com estado de aprovação. É a base do co
 
 **Constraints:** `@@unique([userId, condominiumId])` — um vínculo por par usuário/condomínio.
 
+**ON DELETE:** `userId` e `condominiumId` são `CASCADE` — remover usuário ou condomínio remove
+o vínculo. `Request.condominiumId` é `RESTRICT`, porque o histórico de solicitações não pode
+sumir junto com o condomínio.
+
 **Relacionamentos:**
 - `N:1` → `User` (quem solicita o acesso)
 - `N:1` → `Condominium` (condomínio solicitado)
 
 **Ciclo de vida:**
 - Trigger `public.handle_new_user()` cria o vínculo como `PENDING` no mesmo `signup` (a partir de `raw_user_meta_data->>'condominiumId'`), quando o condomínio é informado
-- `POST /condominium/:id/join` cria o vínculo como `PENDING` para usuários `RESIDENT` sem condomínio ativo
-- `PATCH /users/:id/access` transiciona para `APPROVED` ou `REJECTED`; ao aprovar, o serviço também define `User.condominiumId` como o condomínio ativo
+- `POST /condominium/:id/join` cria (ou reenvia) o vínculo como `PENDING` para usuários cujo papel efetivo é `RESIDENT` ou `SYNDIC`; quem já tem outro condomínio pode pedir entrada em mais um, e quem já está `APPROVED` naquele condomínio recebe `APPROVED` de volta sem alterar nada. O vínculo nasce sempre como `RESIDENT` — a promoção a `SYNDIC` é do condomínio receptor, na aprovação
+- `PATCH /users/:id/access` transiciona para `APPROVED` ou `REJECTED`; `User.condominiumId` só é preenchido se ainda estava vazio (aprovando o vínculo recém-aprovado ou o mais antigo em `APPROVED`), e ao rejeitar o condomínio ativo o ponteiro migra para outro vínculo aprovado, ou `null` se não restar nenhum
+- `POST /users/:id/memberships` (admin global) cria ou ajusta o vínculo já `APPROVED`, com o admin como aprovador. É `upsert` no par `(userId, condominiumId)`: um pedido pendente vira aprovação em vez de colidir com a chave única
+- `DELETE /users/:id/memberships/:condominiumId` (admin global) remove o vínculo; se o removido era o condomínio ativo, o ponteiro migra para outro aprovado, ou `null`. O condomínio a excluir entra no filtro da busca do fallback — sem isso a query devolveria o próprio vínculo que ainda está `APPROVED` no banco
 
-> **Limitação conhecida:** o vínculo não tem coluna de papel — `User.role` é global. O papel por condomínio está especificado em [`../plans/MULTI_CONDOMINIUM_PLAN.md`](../plans/MULTI_CONDOMINIUM_PLAN.md) (não iniciado).
+> **Papel por condomínio:** implementado. O papel vive no vínculo (`CondominiumMembership.role`) e o
+> global em `User.platformRole`; ver [`../plans/MULTI_CONDOMINIUM_PLAN.md`](../plans/MULTI_CONDOMINIUM_PLAN.md).
+>
+> **Limitação conhecida:** `WORKER` ainda não tem vínculo por condomínio (adiado na seção 4.1 do
+> plano), então `companyId` é a sua única âncora e o prestador enxerga todos os condomínios.
 
 ---
 

@@ -404,7 +404,12 @@
         {
           "name": "role",
           "value": "",
-          "description": "Filtro por papel (ADMIN|SYNDIC|RESIDENT|WORKER)"
+          "description": "Filtro por papel do vínculo (RESIDENT|SYNDIC)"
+        },
+        {
+          "name": "platformRole",
+          "value": "",
+          "description": "Filtro por papel global (PLATFORM_ADMIN|WORKER)"
         },
         {
           "name": "condominiumId",
@@ -419,7 +424,7 @@
         }
       ],
       "authentication": {},
-      "description": "\n\nRequer papel: ADMIN, SYNDIC."
+      "description": "Lista de usuários (admin). Cada item traz `memberships` (aprovados, para o seletor de condomínio) e `membershipsWithStatus` (todos, com status — é o que a tabela de administração filtra). O filtro da API não cobre 'usuário comum', que é `platformRole` nulo: a tela filtra no cliente."
     },
     {
       "_type": "request",
@@ -436,7 +441,7 @@
         }
       ],
       "authentication": {},
-      "description": "SYNDIC só enxerga usuários do próprio condomínio.\n\nRequer papel: ADMIN, SYNDIC."
+      "description": "SYNDIC só enxerga usuários do próprio condomínio.\n\nRequer papel: PLATFORM_ADMIN, SYNDIC."
     },
     {
       "_type": "request",
@@ -459,9 +464,9 @@
       "authentication": {},
       "body": {
         "mimeType": "application/json",
-        "text": "{\n  \"name\": \"Prestador Novo\",\n  \"email\": \"prestador2@condo.app\",\n  \"password\": \"SenhaSegura123\",\n  \"role\": \"WORKER\"\n}"
+        "text": "{\n  \"name\": \"Prestador Novo\",\n  \"email\": \"prestador2@condo.app\",\n  \"password\": \"SenhaSegura123\",\n  \"platformRole\": \"WORKER\",\n  \"companyId\": \"{{companyId}}\"\n}"
       },
-      "description": "\n\nRequer papel: ADMIN, SYNDIC."
+      "description": "\n\nRequer papel: PLATFORM_ADMIN, SYNDIC."
     },
     {
       "_type": "request",
@@ -486,7 +491,7 @@
         "mimeType": "application/json",
         "text": "{\n  \"name\": \"Nome Atualizado\"\n}"
       },
-      "description": "\n\nRequer papel: ADMIN."
+      "description": "\n\nRequer papel: PLATFORM_ADMIN."
     },
     {
       "_type": "request",
@@ -511,7 +516,7 @@
         "mimeType": "application/json",
         "text": "{\n  \"status\": \"APPROVED\",\n  \"condominiumId\": \"{{condominiumId}}\"\n}"
       },
-      "description": "Aprova/revoga accesso ao condomínio. condominiumId é obrigatório para ADMIN.\n\nRequer papel: ADMIN, SYNDIC."
+      "description": "Aprova/revoga accesso ao condomínio. condominiumId é obrigatório para PLATFORM_ADMIN.\n\nRequer papel: PLATFORM_ADMIN, SYNDIC."
     },
     {
       "_type": "request",
@@ -528,7 +533,7 @@
         }
       ],
       "authentication": {},
-      "description": "\n\nRequer papel: ADMIN.\n\nRetorna: 204 No Content."
+      "description": "\n\nRequer papel: PLATFORM_ADMIN.\n\nRetorna: 204 No Content."
     },
     {
       "_type": "request",
@@ -593,7 +598,7 @@
         "mimeType": "application/json",
         "text": "{\n  \"name\": \"Residencial Solar\",\n  \"cnpj\": \"33445566000199\",\n  \"address\": \"Rua A, 1 - Centro\"\n}"
       },
-      "description": "\n\nRequer papel: ADMIN."
+      "description": "\n\nRequer papel: PLATFORM_ADMIN."
     },
     {
       "_type": "request",
@@ -610,7 +615,7 @@
         }
       ],
       "authentication": {},
-      "description": "Solicita entrada no condomínio (membership PENDING)."
+      "description": "Solicita entrada no condomínio (membership PENDING, role RESIDENT). Aceita papel efetivo RESIDENT ou SYNDIC. Já APPROVED naquele condomínio retorna APPROVED sem alterar nada."
     },
     {
       "_type": "request",
@@ -635,7 +640,7 @@
         "mimeType": "application/json",
         "text": "{\n  \"name\": \"Residencial Solar Park\"\n}"
       },
-      "description": "\n\nRequer papel: ADMIN, SYNDIC."
+      "description": "\n\nRequer papel: PLATFORM_ADMIN, SYNDIC."
     },
     {
       "_type": "request",
@@ -652,7 +657,7 @@
         }
       ],
       "authentication": {},
-      "description": "\n\nRequer papel: ADMIN.\n\nRetorna: 204 No Content."
+      "description": "\n\nRequer papel: PLATFORM_ADMIN.\n\nRetorna: 204 No Content."
     },
     {
       "_type": "request",
@@ -675,7 +680,7 @@
         }
       ],
       "authentication": {},
-      "description": "\n\nRequer papel: ADMIN, SYNDIC."
+      "description": "\n\nRequer papel: PLATFORM_ADMIN, SYNDIC."
     },
     {
       "_type": "request",
@@ -700,7 +705,7 @@
         "mimeType": "application/json",
         "text": "{\n  \"title\": \"Vazamento na pia do banheiro\",\n  \"description\": \"A pia está vazando por baixo da torneira\",\n  \"area\": \"HYDRAULIC\",\n  \"condominiumId\": \"{{condominiumId}}\"\n}"
       },
-      "description": "\n\nRequer papel: RESIDENT, SYNDIC, ADMIN."
+      "description": "\n\nRequer papel: RESIDENT, SYNDIC, PLATFORM_ADMIN."
     },
     {
       "_type": "request",
@@ -780,7 +785,7 @@
         "mimeType": "application/json",
         "text": "{\n  \"title\": \"Vazamento na pia (editado)\",\n  \"description\": \"Descrição atualizada\"\n}"
       },
-      "description": "\n\nRequer papel: RESIDENT, SYNDIC, ADMIN."
+      "description": "\n\nRequer papel: RESIDENT, SYNDIC, PLATFORM_ADMIN."
     },
     {
       "_type": "request",
@@ -805,7 +810,7 @@
         "mimeType": "application/json",
         "text": "{\n  \"status\": \"PENDING\",\n  \"comment\": \"Conferindo prioridade\"\n}"
       },
-      "description": "Transições validadas pela máquina de estados por papel (ex.: OPEN→PENDING).\n\nRequer papel: ADMIN, SYNDIC, WORKER."
+      "description": "Transições validadas pela máquina de estados por papel (ex.: OPEN→PENDING).\n\nRequer papel: PLATFORM_ADMIN, SYNDIC, WORKER."
     },
     {
       "_type": "request",
@@ -822,7 +827,7 @@
         }
       ],
       "authentication": {},
-      "description": "\n\nRequer papel: ADMIN, SYNDIC.\n\nRetorna: 204 No Content."
+      "description": "\n\nRequer papel: PLATFORM_ADMIN, SYNDIC.\n\nRetorna: 204 No Content."
     },
     {
       "_type": "request",
@@ -867,7 +872,7 @@
           }
         ]
       },
-      "description": "\n\nRequer papel: RESIDENT, SYNDIC, ADMIN."
+      "description": "\n\nRequer papel: RESIDENT, SYNDIC, PLATFORM_ADMIN."
     },
     {
       "_type": "request",
@@ -901,7 +906,7 @@
         }
       ],
       "authentication": {},
-      "description": "\n\nRequer papel: RESIDENT, SYNDIC, ADMIN.\n\nRetorna: 204 No Content."
+      "description": "\n\nRequer papel: RESIDENT, SYNDIC, PLATFORM_ADMIN.\n\nRetorna: 204 No Content."
     },
     {
       "_type": "request",
@@ -919,6 +924,102 @@
       ],
       "authentication": {},
       "description": "Arquivo estático protegido por JWT (cookies). Precisa do cookie auth-token setado pelo login."
+    },
+    {
+      "_type": "request",
+      "_id": "e5f77596-b709-49ac-8b54-ce7ce35074ea",
+      "parentId": "e4f406b2-c48f-4873-8876-b93ca6744626",
+      "name": "GET /users/me/condominiums",
+      "method": "GET",
+      "url": "http://localhost:3000/users/me/condominiums",
+      "parameters": [],
+      "headers": [
+        {
+          "name": "Accept",
+          "value": "application/json"
+        },
+        {
+          "name": "Content-Type",
+          "value": "application/json"
+        }
+      ],
+      "authentication": {},
+      "description": "Vínculos aprovados do usuário logado, com nome do condomínio e papel local. É o que o menu da sidebar consome.",
+      "workspaceId": "0dc890b8-6948-40a3-83bf-b0401dc97339"
+    },
+    {
+      "_type": "request",
+      "_id": "9af8316b-502d-47e9-a369-1986a0edf92c",
+      "parentId": "e4f406b2-c48f-4873-8876-b93ca6744626",
+      "name": "PATCH /users/me/active-condominium",
+      "method": "PATCH",
+      "url": "http://localhost:3000/users/me/active-condominium",
+      "parameters": [],
+      "headers": [
+        {
+          "name": "Accept",
+          "value": "application/json"
+        },
+        {
+          "name": "Content-Type",
+          "value": "application/json"
+        }
+      ],
+      "authentication": {},
+      "body": {
+        "mimeType": "application/json",
+        "text": "{\n  \"condominiumId\": \"{{condominiumId}}\"\n}"
+      },
+      "description": "Troca o condomínio ativo. Só aceita vínculo APPROVED existente.",
+      "workspaceId": "0dc890b8-6948-40a3-83bf-b0401dc97339"
+    },
+    {
+      "_type": "request",
+      "_id": "5a2d0576-02a7-4b63-83cb-05c438a2f73e",
+      "parentId": "e4f406b2-c48f-4873-8876-b93ca6744626",
+      "name": "POST /users/:id/memberships",
+      "method": "POST",
+      "url": "http://localhost:3000/users/{{userId}}/memberships",
+      "parameters": [],
+      "headers": [
+        {
+          "name": "Accept",
+          "value": "application/json"
+        },
+        {
+          "name": "Content-Type",
+          "value": "application/json"
+        }
+      ],
+      "authentication": {},
+      "body": {
+        "mimeType": "application/json",
+        "text": "{\n  \"condominiumId\": \"{{condominiumId}}\",\n  \"role\": \"SYNDIC\"\n}"
+      },
+      "description": "Vincula o usuário a um condomínio já aprovado (admin global). Faz upsert do par (usuário, condomínio), então um pedido pendente vira aprovação. `role` é opcional, padrão RESIDENT.",
+      "workspaceId": "0dc890b8-6948-40a3-83bf-b0401dc97339"
+    },
+    {
+      "_type": "request",
+      "_id": "912d1705-3962-4e58-8914-4940c9ba54e8",
+      "parentId": "e4f406b2-c48f-4873-8876-b93ca6744626",
+      "name": "DELETE /users/:id/memberships/:condominiumId",
+      "method": "DELETE",
+      "url": "http://localhost:3000/users/{{userId}}/memberships/{{condominiumId}}",
+      "parameters": [],
+      "headers": [
+        {
+          "name": "Accept",
+          "value": "application/json"
+        },
+        {
+          "name": "Content-Type",
+          "value": "application/json"
+        }
+      ],
+      "authentication": {},
+      "description": "Remove o vínculo. Se o removido era o condomínio ativo, o escopo migra para outro aprovado ou para null. Retorna 204.",
+      "workspaceId": "0dc890b8-6948-40a3-83bf-b0401dc97339"
     }
   ]
 }

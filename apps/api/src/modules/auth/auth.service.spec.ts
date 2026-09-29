@@ -7,7 +7,7 @@ import {
   ConflictException,
   UnauthorizedException,
 } from '@nestjs/common';
-import { UserRole } from '@condo-app/shared-types';
+import { CondominiumRole, MembershipStatus } from '@condo-app/shared-types';
 import {
   SUPABASE_ANON_CLIENT,
   SUPABASE_ADMIN_CLIENT,
@@ -46,12 +46,19 @@ const mockUser = {
   id: '1',
   name: 'Test User',
   email: 'test@example.com',
-  role: UserRole.RESIDENT,
+  platformRole: null,
   condominiumId: 'condo1',
   companyId: null,
   avatarUrl: null,
   isActive: true,
-  memberships: [{ id: 'ms1', condominiumId: 'condo1', status: 'APPROVED' }],
+  memberships: [
+    {
+      condominiumId: 'condo1',
+      status: MembershipStatus.APPROVED,
+      role: CondominiumRole.RESIDENT,
+      condominium: { name: 'Condomínio A' },
+    },
+  ],
 };
 
 const mockSession = {
@@ -100,7 +107,7 @@ describe('AuthService', () => {
         name: 'Test User',
         email: 'test@example.com',
         password: 'Password123',
-        role: UserRole.RESIDENT,
+        role: CondominiumRole.RESIDENT,
         condominiumId: 'condo1',
         companyId: 'company1',
       };
@@ -135,7 +142,7 @@ describe('AuthService', () => {
         name: 'Test User',
         email: 'test@example.com',
         password: 'Password123',
-        role: UserRole.RESIDENT,
+        role: CondominiumRole.RESIDENT,
       });
 
       expect(anon.signUp).toHaveBeenCalledWith({
@@ -161,7 +168,7 @@ describe('AuthService', () => {
           name: 'Test User',
           email: 'test@example.com',
           password: 'Password123',
-          role: UserRole.RESIDENT,
+          role: CondominiumRole.RESIDENT,
         }),
       ).rejects.toThrow(ConflictException);
     });
@@ -176,7 +183,7 @@ describe('AuthService', () => {
         name: 'Test User',
         email: 'test@example.com',
         password: 'Password123',
-        role: UserRole.RESIDENT,
+        role: CondominiumRole.RESIDENT,
       });
 
       await expect(promise).rejects.toThrow(BadRequestException);
@@ -205,7 +212,12 @@ describe('AuthService', () => {
       });
       expect(prisma.user.findUnique).toHaveBeenCalledWith({
         where: { id: '1' },
-        include: { memberships: true },
+        include: {
+          memberships: {
+            include: { condominium: { select: { name: true } } },
+            orderBy: { createdAt: 'asc' },
+          },
+        },
       });
       expect(result).toEqual({
         access_token: 'access-token',
@@ -214,9 +226,18 @@ describe('AuthService', () => {
           id: '1',
           name: 'Test User',
           email: 'test@example.com',
-          role: UserRole.RESIDENT,
+          role: CondominiumRole.RESIDENT,
+          platformRole: null,
           condominiumId: 'condo1',
-          membershipStatus: 'APPROVED',
+          membershipStatus: MembershipStatus.APPROVED,
+          memberships: [
+            {
+              condominiumId: 'condo1',
+              condominiumName: 'Condomínio A',
+              role: CondominiumRole.RESIDENT,
+              status: MembershipStatus.APPROVED,
+            },
+          ],
           companyId: undefined,
           avatarUrl: undefined,
           isActive: true,

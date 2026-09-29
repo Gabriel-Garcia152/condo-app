@@ -1,4 +1,5 @@
 export type { ICreateUserInput } from './create-user.input.js'
+export type { ICreateUserMembershipInput } from './create-user-membership.input.js'
 export type { IUpdateUserInput } from './update-user.input.js'
 export type { ICreateCondominiumInput } from './create-condominium.input.js'
 export type { ICreateRequestInput } from './create-request.input.js'
