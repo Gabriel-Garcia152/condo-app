@@ -1,12 +1,15 @@
 import {
   getCondominium,
+  getCondominiumDetails,
   searchCondominiums,
+  createCondominium,
+  updateCondominium,
   joinCondominium,
 } from "./condominium";
 import { api } from "@/lib/axios";
 
 jest.mock("@/lib/axios", () => ({
-  api: { get: jest.fn(), post: jest.fn() },
+  api: { get: jest.fn(), post: jest.fn(), patch: jest.fn() },
 }));
 
 const mockedApi = api as jest.Mocked<typeof api>;
@@ -15,6 +18,11 @@ const mockCondominium = {
   id: "condo-1",
   name: "Condomínio Teste",
   address: "Rua das Flores, 100",
+};
+
+const mockCondominiumDetails = {
+  ...mockCondominium,
+  cnpj: "12345678000195",
 };
 
 describe("getCondominium", () => {
@@ -27,6 +35,51 @@ describe("getCondominium", () => {
 
     expect(mockedApi.get).toHaveBeenCalledWith("/condominium/condo-1");
     expect(result).toEqual(mockCondominium);
+  });
+});
+
+describe("getCondominiumDetails", () => {
+  beforeEach(() => jest.clearAllMocks());
+
+  it("busca os detalhes autenticados, incluindo o CNPJ", async () => {
+    mockedApi.get.mockResolvedValueOnce({ data: mockCondominiumDetails });
+
+    const result = await getCondominiumDetails("condo-1");
+
+    expect(mockedApi.get).toHaveBeenCalledWith("/condominium/condo-1/details");
+    expect(result).toEqual(mockCondominiumDetails);
+  });
+});
+
+describe("createCondominium", () => {
+  beforeEach(() => jest.clearAllMocks());
+
+  it("cadastra um condomínio", async () => {
+    mockedApi.post.mockResolvedValueOnce({ data: mockCondominium });
+    const input = {
+      name: "Condomínio Teste",
+      cnpj: "12345678000195",
+      address: "Rua das Flores, 100",
+    };
+
+    const result = await createCondominium(input);
+
+    expect(mockedApi.post).toHaveBeenCalledWith("/condominium", input);
+    expect(result).toEqual(mockCondominium);
+  });
+});
+
+describe("updateCondominium", () => {
+  beforeEach(() => jest.clearAllMocks());
+
+  it("atualiza as informações do condomínio via PATCH", async () => {
+    mockedApi.patch.mockResolvedValueOnce({ data: mockCondominiumDetails });
+    const input = { name: "Condomínio Renomeado" };
+
+    const result = await updateCondominium("condo-1", input);
+
+    expect(mockedApi.patch).toHaveBeenCalledWith("/condominium/condo-1", input);
+    expect(result).toEqual(mockCondominiumDetails);
   });
 });
 

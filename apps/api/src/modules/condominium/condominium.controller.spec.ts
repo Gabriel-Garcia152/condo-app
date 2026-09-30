@@ -15,6 +15,9 @@ const mockCondominiumService = {
   create: jest.fn().mockResolvedValue(mockCondominiumResponse),
   findAll: jest.fn().mockResolvedValue([mockCondominiumResponse]),
   findOne: jest.fn().mockResolvedValue(mockCondominiumResponse),
+  findDetails: jest
+    .fn()
+    .mockResolvedValue({ ...mockCondominiumResponse, cnpj: '12345678000195' }),
   join: jest.fn().mockResolvedValue({ status: 'PENDING' }),
   findMembers: jest.fn().mockResolvedValue([]),
   update: jest.fn().mockResolvedValue(mockCondominiumResponse),
@@ -103,6 +106,20 @@ describe('CondominiumController', () => {
       const result = await controller.findOne('condo1');
       expect(service.findOne).toHaveBeenCalledWith('condo1');
       expect(result).toEqual(mockCondominiumResponse);
+    });
+  });
+
+  describe('findDetails', () => {
+    it('should call CondominiumService.findDetails with the user and return the result', async () => {
+      const user = {
+        id: 'admin1',
+        role: GlobalRole.PLATFORM_ADMIN,
+        condominiumId: null,
+        membershipStatus: undefined,
+      };
+      const result = await controller.findDetails('condo1', user);
+      expect(service.findDetails).toHaveBeenCalledWith('condo1', user);
+      expect(result).toHaveProperty('cnpj');
     });
   });
 

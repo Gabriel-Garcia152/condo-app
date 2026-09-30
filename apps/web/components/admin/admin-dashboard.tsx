@@ -28,6 +28,8 @@ import type {
   IUserProspect,
 } from "@condo-app/shared-types";
 import { createCondominium, searchCondominiums } from "@/services/condominium";
+import { CondominiumEditDialog } from "@/components/admin/condominium-edit-dialog";
+import { formatCnpj, onlyDigits } from "@/lib/cnpj";
 import {
   listProspects,
   listUsers,
@@ -162,24 +164,13 @@ export function AdminDashboard({ currentUserId }: { currentUserId: string }) {
 
 /* ------------------------------ Condomínios ------------------------------ */
 
-function formatCnpj(digits: string): string {
-  const d = digits.replace(/\D/g, "").slice(0, 14);
-  if (d.length <= 2) return d;
-  if (d.length <= 5) return `${d.slice(0, 2)}.${d.slice(2)}`;
-  if (d.length <= 8) return `${d.slice(0, 2)}.${d.slice(2, 5)}.${d.slice(5)}`;
-  if (d.length <= 12)
-    return `${d.slice(0, 2)}.${d.slice(2, 5)}.${d.slice(5, 8)}/${d.slice(8)}`;
-  return `${d.slice(0, 2)}.${d.slice(2, 5)}.${d.slice(5, 8)}/${d.slice(
-    8,
-    12
-  )}-${d.slice(12)}`;
-}
-
 function CondominiumsTab() {
   const [condominiums, setCondominiums] = useState<ICondominium[]>([]);
   const [isLoadingList, setIsLoadingList] = useState(true);
   const [listError, setListError] = useState<string | null>(null);
   const [search, setSearch] = useState("");
+  const [editingCondominium, setEditingCondominium] =
+    useState<ICondominium | null>(null);
 
   const [name, setName] = useState("");
   const [cnpj, setCnpj] = useState("");
@@ -217,7 +208,7 @@ function CondominiumsTab() {
 
     const errors: typeof fieldErrors = {};
     if (name.trim().length < 3) errors.name = "Informe o nome do condomínio.";
-    if (cnpj.replace(/\D/g, "").length !== 14)
+    if (onlyDigits(cnpj).length !== 14)
       errors.cnpj = "CNPJ deve ter 14 dígitos.";
     if (!address.trim()) errors.address = "Informe o endereço.";
     setFieldErrors(errors);
@@ -227,7 +218,7 @@ function CondominiumsTab() {
     try {
       await createCondominium({
         name: name.trim(),
-        cnpj: cnpj.replace(/\D/g, ""),
+        cnpj: onlyDigits(cnpj),
         address: address.trim(),
       });
       setSuccess("Condomínio cadastrado com sucesso.");
@@ -357,23 +348,46 @@ function CondominiumsTab() {
 
           {!isLoadingList &&
             condominiums.map((condo) => (
-              <div
+              <button
                 key={condo.id}
-                className="flex items-start gap-3 rounded-xl border border-border p-3"
+                type="button"
+                onClick={() => setEditingCondominium(condo)}
+                aria-label={`Editar ${condo.name}`}
+                className="flex w-full cursor-pointer items-start gap-3 rounded-xl border border-border p-3 text-left transition-colors hover:border-blue-400 hover:bg-blue-50/40 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 dark:hover:border-blue-800 dark:hover:bg-blue-950/20"
               >
                 <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-blue-50 text-blue-600 dark:bg-blue-950/50 dark:text-blue-400">
                   <Buildings size={18} weight="duotone" />
                 </span>
-                <div className="min-w-0">
+                <div className="min-w-0 flex-1">
                   <p className="truncate text-sm font-medium">{condo.name}</p>
                   <p className="truncate text-xs text-muted-foreground">
                     {condo.address}
                   </p>
                 </div>
-              </div>
+                <PencilSimple
+                  size={16}
+                  className="mt-0.5 shrink-0 text-muted-foreground"
+                  aria-hidden="true"
+                />
+              </button>
             ))}
         </CardContent>
       </Card>
+
+      {editingCondominium ? (
+        <CondominiumEditDialog
+          condominium={editingCondominium}
+          open
+          onOpenChange={(next) => {
+            if (!next) setEditingCondominium(null);
+          }}
+          onSaved={(updated) =>
+            setCondominiums((prev) =>
+              prev.map((c) => (c.id === updated.id ? updated : c))
+            )
+          }
+        />
+      ) : null}
     </div>
   );
 }

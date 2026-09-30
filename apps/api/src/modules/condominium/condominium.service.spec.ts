@@ -386,12 +386,67 @@ describe('CondominiumService', () => {
         where: { id: 'condo1' },
       });
       expect(result.id).toEqual(mockCondominium.id);
+      // A projeção pública não expõe o CNPJ: a rota não tem guard.
+      expect(result).not.toHaveProperty('cnpj');
     });
 
     it('should throw NotFoundException if condominium not found', async () => {
       prisma.condominium.findUnique.mockResolvedValue(null);
 
       await expect(service.findOne('nonexistent')).rejects.toThrow(
+        NotFoundException,
+      );
+    });
+  });
+
+  describe('findDetails', () => {
+    const admin = {
+      id: 'admin1',
+      role: GlobalRole.PLATFORM_ADMIN,
+      condominiumId: null,
+    };
+
+    it('should return the CNPJ for a platform admin', async () => {
+      prisma.condominium.findUnique.mockResolvedValue(mockCondominium);
+
+      const result = await service.findDetails('condo1', admin);
+
+      expect(result).toEqual({
+        id: mockCondominium.id,
+        name: mockCondominium.name,
+        address: mockCondominium.address,
+        cnpj: mockCondominium.cnpj,
+      });
+    });
+
+    it('should allow a SYNDIC to read its own condominium', async () => {
+      prisma.condominium.findUnique.mockResolvedValue(mockCondominium);
+
+      const result = await service.findDetails('condo1', {
+        id: 'syndic1',
+        role: CondominiumRole.SYNDIC,
+        condominiumId: 'condo1',
+        membershipStatus: MembershipStatus.APPROVED,
+      });
+
+      expect(result.cnpj).toEqual(mockCondominium.cnpj);
+    });
+
+    it('should throw ForbiddenException when a SYNDIC reads another condominium', async () => {
+      await expect(
+        service.findDetails('condo2', {
+          id: 'syndic1',
+          role: CondominiumRole.SYNDIC,
+          condominiumId: 'condo1',
+          membershipStatus: MembershipStatus.APPROVED,
+        }),
+      ).rejects.toThrow(ForbiddenException);
+    });
+
+    it('should throw NotFoundException when the condominium does not exist', async () => {
+      prisma.condominium.findUnique.mockResolvedValue(null);
+
+      await expect(service.findDetails('nonexistent', admin)).rejects.toThrow(
         NotFoundException,
       );
     });
@@ -483,6 +538,36 @@ describe('CondominiumService', () => {
       await expect(
         service.update('condo1', { name: 'Invasão' }, pendingSyndic),
       ).rejects.toThrow(ForbiddenException);
+    });
+
+    it('should reject an update to a CNPJ already used by another condominium', async () => {
+      prisma.condominium.findUnique
+        .mockResolvedValueOnce(mockCondominium)
+        .mockResolvedValueOnce({ id: 'condo2' });
+
+      await expect(
+        service.update('condo1', { cnpj: '99999999000199' }, admin),
+      ).rejects.toThrow(ConflictException);
+      expect(prisma.condominium.update).not.toHaveBeenCalled();
+    });
+
+    it('should accept saving the same CNPJ (not a duplicate of itself)', async () => {
+      prisma.condominium.findUnique
+        .mockResolvedValueOnce(mockCondominium)
+        .mockResolvedValueOnce({ id: 'condo1' });
+      prisma.condominium.update.mockResolvedValue(mockCondominium);
+
+      const result = await service.update(
+        'condo1',
+        { cnpj: mockCondominium.cnpj },
+        admin,
+      );
+
+      expect(prisma.condominium.update).toHaveBeenCalledWith({
+        where: { id: 'condo1' },
+        data: { cnpj: mockCondominium.cnpj },
+      });
+      expect(result.cnpj).toEqual(mockCondominium.cnpj);
     });
   });
 

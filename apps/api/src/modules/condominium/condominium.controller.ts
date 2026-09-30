@@ -113,6 +113,27 @@ export class CondominiumController {
     return this.condominiumService.findOne(id);
   }
 
+  @Get(':id/details')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(GlobalRole.PLATFORM_ADMIN, CondominiumRole.SYNDIC)
+  @ApiBearerAuth()
+  @ApiOperation({
+    summary: 'Detalhes completos do condomínio, incluindo o CNPJ',
+  })
+  @ApiResponse({ status: 200, type: CondominiumResponseDto })
+  findDetails(
+    @Param('id') id: string,
+    @CurrentUser()
+    user: {
+      id: string;
+      role: EffectiveRole;
+      condominiumId: string | null;
+      membershipStatus?: MembershipStatus;
+    },
+  ): Promise<CondominiumResponseDto> {
+    return this.condominiumService.findDetails(id, user);
+  }
+
   @Post(':id/join')
   @UseGuards(JwtAuthGuard)
   @ApiBearerAuth()

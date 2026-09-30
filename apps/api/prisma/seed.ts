@@ -37,11 +37,17 @@ async function createCondominium(
   prisma: PrismaClient,
   data: { name: string; cnpj: string; address: string },
 ): Promise<Condominium> {
-  return prisma.condominium.upsert({
-    where: { cnpj: data.cnpj },
-    update: {},
-    create: data,
+  // Casa por CNPJ **ou** por nome, e não por CNPJ sozinho. O admin pode editar
+  // o CNPJ pela tela de administração; com uma chave só, o próximo seed não
+  // encontraria o registro e criaria um condomínio duplicado. O `update: {}`
+  // mantém a edição do admin intacta — o seed não sobrescreve dado de produção.
+  const existing = await prisma.condominium.findFirst({
+    where: { OR: [{ cnpj: data.cnpj }, { name: data.name }] },
   });
+  if (existing) {
+    return existing;
+  }
+  return prisma.condominium.create({ data });
 }
 
 async function createCompany(

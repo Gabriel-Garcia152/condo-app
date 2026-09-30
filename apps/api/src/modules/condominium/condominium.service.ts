@@ -280,11 +280,68 @@ export class CondominiumService {
     };
   }
 
+  /**
+   * Detalhes completos para quem administra o condomínio, incluindo o CNPJ.
+   * O `findOne` é público e por isso não devolve o documento; a tela de
+   * edição precisa dele, e essa tela é justamente a que exige autorização —
+   * daí a rota separada em vez de alargar a resposta pública.
+   */
+  async findDetails(
+    id: string,
+    user: AccessUser,
+  ): Promise<CondominiumResponseDto> {
+    const condo = await this.assertCanManage(id, user);
+    return this.toResponse(condo, { includeCnpj: true });
+  }
+
   async update(
     id: string,
     dto: UpdateCondominiumDto,
     user: AccessUser,
   ): Promise<CondominiumResponseDto> {
+    await this.assertCanManage(id, user);
+
+    if (dto.cnpj !== undefined) {
+      const owner = await this.prisma.condominium.findUnique({
+        where: { cnpj: dto.cnpj },
+        select: { id: true },
+      });
+      // A mesma checagem do `create`, que sem ela estoura P2002 e vira 500.
+      // Exclui o próprio registro: salvar o formulário sem mexer no CNPJ não
+      // pode ser recusado como duplicado de si mesmo.
+      if (owner && owner.id !== id) {
+        throw new ConflictException('CNPJ já cadastrado');
+      }
+    }
+
+    const condo = await this.prisma.condominium.update({
+      where: { id },
+      data: dto,
+    });
+    return this.toResponse(condo, { includeCnpj: true });
+  }
+
+  async remove(id: string): Promise<void> {
+    await this.findOne(id);
+    await this.prisma.condominium.delete({ where: { id } });
+  }
+
+  /**
+   * SYNDIC edita/consulta o próprio condomínio e precisa de vínculo aprovado;
+   * `PLATFORM_ADMIN` administra qualquer um sem vínculo (a policy faz
+   * early-return). O `update` e o `findDetails` compartilham a regra para não
+   * divergirem — um endpoint de leitura com autorização mais frouxa que a
+   * escrita vazaria o dado que a escrita protege.
+   */
+  private async assertCanManage(
+    id: string,
+    user: AccessUser,
+  ): Promise<{
+    id: string;
+    name: string;
+    cnpj: string;
+    address: string;
+  }> {
     if (user.role === CondominiumRole.SYNDIC) {
       assertApprovedMembership(user);
 
@@ -293,29 +350,31 @@ export class CondominiumService {
       }
     }
 
-    await this.findOne(id);
-    const condo = await this.prisma.condominium.update({
-      where: { id },
-      data: dto,
-    });
-    return this.toResponse(condo);
+    // Devolve o registro cru (com `cnpj`) em vez do `CondominiumResponseDto`,
+    // que é a projeção pública sem o documento. O `assertCanManage` é o único
+    // ponto que busca o condomínio para as rotas de administração, então a
+    // existência e a autorização são checadas juntas.
+    const condo = await this.prisma.condominium.findUnique({ where: { id } });
+    if (!condo) {
+      throw new NotFoundException(`Condomínio ${id} não encontrado`);
+    }
+    return condo;
   }
 
-  async remove(id: string): Promise<void> {
-    await this.findOne(id);
-    await this.prisma.condominium.delete({ where: { id } });
-  }
-
-  private toResponse(condo: {
-    id: string;
-    name: string;
-    cnpj: string;
-    address: string;
-  }): CondominiumResponseDto {
+  private toResponse(
+    condo: {
+      id: string;
+      name: string;
+      cnpj: string;
+      address: string;
+    },
+    options: { includeCnpj?: boolean } = {},
+  ): CondominiumResponseDto {
     return {
       id: condo.id,
       name: condo.name,
       address: condo.address,
+      ...(options.includeCnpj ? { cnpj: condo.cnpj } : {}),
     };
   }
 }
