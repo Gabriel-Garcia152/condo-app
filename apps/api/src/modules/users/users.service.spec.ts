@@ -757,9 +757,6 @@ describe('UsersService', () => {
           status: MembershipStatus.PENDING,
           role: CondominiumRole.RESIDENT,
         });
-      prisma.condominiumMembership.findFirst.mockResolvedValue({
-        condominiumId: 'condo1',
-      });
       prisma.$transaction.mockResolvedValue([]);
 
       const result = await service.updateAccess(
@@ -768,7 +765,15 @@ describe('UsersService', () => {
         actor,
       );
 
-      expect(prisma.$transaction).toHaveBeenCalled();
+      // Regressão: a aprovação procurava "outro vínculo aprovado" para
+      // preencher o vazio, e excluía justamente o que estava sendo aprovado.
+      // Como a pessoa não tinha condomínio nenhum, o ponteiro voltava `null`
+      // depois de aprovada e ela continuava trancada no painel.
+      expect(prisma.user.update).toHaveBeenCalledWith({
+        where: { id: '1' },
+        data: { condominiumId: 'condo1' },
+      });
+      expect(prisma.condominiumMembership.findFirst).not.toHaveBeenCalled();
       expect(result.condominiumId).toEqual('condo1');
     });
 
@@ -824,7 +829,6 @@ describe('UsersService', () => {
           status: MembershipStatus.PENDING,
           role: CondominiumRole.RESIDENT,
         });
-      prisma.condominiumMembership.findFirst.mockResolvedValue(null);
       prisma.$transaction.mockResolvedValue([]);
 
       const result = await service.updateAccess(
@@ -1064,16 +1068,23 @@ describe('UsersService', () => {
       ).rejects.toThrow(ForbiddenException);
     });
 
-    it('should throw ForbiddenException if SYNDIC targets a platform admin', async () => {
-      prisma.user.findUnique.mockResolvedValue({
-        ...mockUser,
-        platformRole: GlobalRole.PLATFORM_ADMIN,
-      });
+    it.each([GlobalRole.PLATFORM_ADMIN, GlobalRole.WORKER])(
+      'should throw ForbiddenException if SYNDIC targets a %s',
+      async (platformRole) => {
+        // Para o prestador o vínculo de condomínio é inerte — a permissão vem
+        // da empresa —, então o síndico não tem o que aprovar ali.
+        prisma.user.findUnique.mockResolvedValue({ ...mockUser, platformRole });
 
-      await expect(
-        service.updateAccess('1', { status: MembershipStatus.APPROVED }, actor),
-      ).rejects.toThrow(ForbiddenException);
-    });
+        await expect(
+          service.updateAccess(
+            '1',
+            { status: MembershipStatus.APPROVED },
+            actor,
+          ),
+        ).rejects.toThrow(ForbiddenException);
+        expect(prisma.$transaction).not.toHaveBeenCalled();
+      },
+    );
 
     it('should allow a platform admin to approve using a provided condominiumId', async () => {
       prisma.user.findUnique

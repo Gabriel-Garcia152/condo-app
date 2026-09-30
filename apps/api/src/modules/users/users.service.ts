@@ -312,9 +312,12 @@ export class UsersService {
         );
       }
 
-      if (target.platformRole === GlobalRole.PLATFORM_ADMIN) {
+      // Nenhum cargo global, não só admin: a permission de quem é prestador
+      // é dada pela empresa, e o vínculo de condomínio é inerte para ele — o
+      // síndico não tem o que aprovar ali, só o que confundir.
+      if (target.platformRole) {
         throw new ForbiddenException(
-          'Síndico não pode alterar o acesso de administradores',
+          'Síndico não pode alterar o acesso de usuários com cargo global',
         );
       }
 
@@ -352,12 +355,17 @@ export class UsersService {
 
     if (dto.status === MembershipStatus.APPROVED) {
       // Aprovar um vínculo **secundário** não pode roubar o escopo de quem já
-      // tem condomínio ativo: o ponteiro é o que a policy lê, e trocá-lo
-      //背后的 aprovação mudaria o que a pessoa enxerga sem ela pedir nada.
-      // Ela troca pelo switcher, ou o primeiro vínculo aprovado ocupa o vazio.
-      const nextActiveId =
-        target.condominiumId ??
-        (await this.firstApprovedCondominiumId(targetUserId, condominiumId));
+      // tem condomínio ativo: o ponteiro é o que a policy lê, e trocá-lo aqui
+      // mudaria o que a pessoa enxerga sem ela pedir nada — quem tem dois
+      // vínculos escolhe o ativo pelo menu.
+      //
+      // Vazio é o outro caso, e o oposto: a pessoa está esperando exatamente
+      // esta aprovação, então o condomínio aprovado é quem ocupa o ponteiro.
+      // Buscar "outro aprovado" aqui — além de não haver outro, já que ela não
+      // tem condomínio nenhum — deixaria o ponteiro `null` depois de um pedido
+      // recém-aprovado, e a pessoa continuaria trancada no painel sem nenhuma
+      // forma de sair disso.
+      const nextActiveId = target.condominiumId ?? condominiumId;
 
       await this.prisma.$transaction([
         this.prisma.condominiumMembership.update({

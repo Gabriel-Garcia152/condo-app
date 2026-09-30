@@ -278,7 +278,12 @@ sumir junto com o condomínio.
 **Ciclo de vida:**
 - Trigger `public.handle_new_user()` cria o vínculo como `PENDING` no mesmo `signup` (a partir de `raw_user_meta_data->>'condominiumId'`), quando o condomínio é informado
 - `POST /condominium/:id/join` cria (ou reenvia) o vínculo como `PENDING` para usuários cujo papel efetivo é `RESIDENT` ou `SYNDIC`; quem já tem outro condomínio pode pedir entrada em mais um, e quem já está `APPROVED` naquele condomínio recebe `APPROVED` de volta sem alterar nada. O vínculo nasce sempre como `RESIDENT` — a promoção a `SYNDIC` é do condomínio receptor, na aprovação
-- `PATCH /users/:id/access` transiciona para `APPROVED` ou `REJECTED`; `User.condominiumId` só é preenchido se ainda estava vazio (aprovando o vínculo recém-aprovado ou o mais antigo em `APPROVED`), e ao rejeitar o condomínio ativo o ponteiro migra para outro vínculo aprovado, ou `null` se não restar nenhum
+- `PATCH /users/:id/access` transiciona para `APPROVED` ou `REJECTED`. `User.condominiumId` só muda
+  quando está vazio, e nessa caso passa a ser o **condomínio recém-aprovado** — é o que a pessoa
+  estava esperando, e é o único aprovado quando ela não tinha condomínio nenhum antes. Aprovar um
+  vínculo secundário nunca mexe no ponteiro de quem já tem escopo. Ao rejeitar ou remover o
+  condomínio ativo, o ponteiro migra para outro vínculo aprovado (excluindo o que está saindo) ou
+  fica `null`
 - `POST /users/:id/memberships` (admin global) cria ou ajusta o vínculo já `APPROVED`, com o admin como aprovador. É `upsert` no par `(userId, condominiumId)`: um pedido pendente vira aprovação em vez de colidir com a chave única
 - `DELETE /users/:id/memberships/:condominiumId` (admin global) remove o vínculo; se o removido era o condomínio ativo, o ponteiro migra para outro aprovado, ou `null`. O condomínio a excluir entra no filtro da busca do fallback — sem isso a query devolveria o próprio vínculo que ainda está `APPROVED` no banco
 

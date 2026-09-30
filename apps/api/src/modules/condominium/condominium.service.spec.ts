@@ -297,14 +297,16 @@ describe('CondominiumService', () => {
       membershipStatus: MembershipStatus.APPROVED,
     };
 
+    // A role mora na membership: o mock da linha reproduz o shape que a query
+    // devolve, com `role` fora de `user`.
     const membershipRow = {
       user: {
         id: 'user1',
         name: 'João',
         email: 'joao@example.com',
-        role: 'RESIDENT',
       },
-      status: 'PENDING',
+      role: CondominiumRole.RESIDENT,
+      status: MembershipStatus.PENDING,
       createdAt: new Date('2026-01-01'),
       approvedAt: null,
     };
@@ -317,13 +319,17 @@ describe('CondominiumService', () => {
       expect(prisma.condominiumMembership.findMany).toHaveBeenCalledWith({
         where: { condominiumId: 'condo1' },
         include: {
-          user: { select: { id: true, name: true, email: true, role: true } },
+          user: { select: { id: true, name: true, email: true } },
         },
         orderBy: { createdAt: 'asc' },
       });
       expect(result).toHaveLength(1);
       expect(result[0].id).toEqual('user1');
-      expect(result[0].status).toEqual('PENDING');
+      expect(result[0].status).toEqual(MembershipStatus.PENDING);
+      // Regressão: a query lia `user.role`, coluna que não existe mais desde a
+      // divisão do enum, e o Prisma derrubava a chamada inteira — a aba
+      // Moradores falhava com 500 justamente para o síndico.
+      expect(result[0].role).toEqual(CondominiumRole.RESIDENT);
     });
 
     it('should filter by status when provided', async () => {
@@ -334,7 +340,7 @@ describe('CondominiumService', () => {
       expect(prisma.condominiumMembership.findMany).toHaveBeenCalledWith({
         where: { condominiumId: 'condo1', status: 'PENDING' },
         include: {
-          user: { select: { id: true, name: true, email: true, role: true } },
+          user: { select: { id: true, name: true, email: true } },
         },
         orderBy: { createdAt: 'asc' },
       });

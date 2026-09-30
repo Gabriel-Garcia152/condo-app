@@ -536,7 +536,9 @@ service. E, como trocar o nível global mexe no escopo por definição, o servic
 **Armadilha do fallback de escopo.** `firstApprovedCondominiumId` recebe o condomínio a
 excluir. O vínculo rejeitado ou removido continua `APPROVED` no banco enquanto a query roda, e
 sem o `not` o fallback devolveria o próprio condomínio que estava sendo abandonado — o ponteiro
-"migraria" para ele e o usuário ficaria preso no escopo que o admin acabou de tirar.
+"migraria" para ele e o usuário ficaria preso no escopo que o admin acabou de tirar. O caminho
+inverso também tem regra: **aprovar** não usa fallback nenhum, porque quem não tem condomínio
+ativo não tem outro vínculo aprovado para onde cair — o vínculo recém-aprovado é o escopo.
 
 ## 7. Testes e verificação
 

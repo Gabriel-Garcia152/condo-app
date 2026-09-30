@@ -163,7 +163,14 @@ export class CondominiumService {
         ...(status ? { status } : {}),
       },
       include: {
-        user: { select: { id: true, name: true, email: true, role: true } },
+        // A role vem da **membership**, não de `User.role` — a coluna nem
+        // existe mais desde a divisão do enum. Ler de `user` fazia o Prisma
+        // rejeitar a query inteira ("Unknown field `role` for select
+        // statement on model `User`"), o que derrubava a aba Moradores com
+        // 500 para o síndico — justamente o usuário que precisa aprovar
+        // entrada. E seria o campo errado mesmo se existisse: o cargo é por
+        // condomínio, então tem de sair da linha do vínculo.
+        user: { select: { id: true, name: true, email: true } },
       },
       orderBy: { createdAt: 'asc' },
     });
@@ -172,7 +179,7 @@ export class CondominiumService {
       id: m.user.id,
       name: m.user.name,
       email: m.user.email,
-      role: m.user.role,
+      role: m.role,
       status: m.status,
       createdAt: m.createdAt,
       approvedAt: m.approvedAt,
