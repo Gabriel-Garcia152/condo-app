@@ -1,5 +1,5 @@
 import { Test, TestingModule } from '@nestjs/testing';
-import { RequestService } from './request.service';
+import { RequestService, ALLOWED_TRANSITIONS } from './request.service';
 import { PrismaService } from '../prisma/prisma.service';
 import {
   NotFoundException,
@@ -10,6 +10,7 @@ import {
   CondominiumRole,
   GlobalRole,
   MembershipStatus,
+  RequestStatus,
 } from '@condo-app/shared-types';
 
 type RequestPrismaMock = {
@@ -117,6 +118,65 @@ const workerUser = {
   role: GlobalRole.WORKER,
   condominiumId: null,
 };
+
+describe('ALLOWED_TRANSITIONS', () => {
+  const ALL_STATUSES = Object.values(RequestStatus);
+
+  it('should keep a rule for every role and every status', () => {
+    // A divisão do enum re-tipou a tabela para `Record<EffectiveRole, ...>`, e o
+    // compilador garante as 4 chaves de role. O que ele não garante é a chave
+    // interna: um status novo que ninguém listasse viraria `undefined` no
+    // lookup e o `?.includes` cairia para `allowed = undefined`, recusando
+    // qualquer transição daquele status.
+    expect(Object.keys(ALLOWED_TRANSITIONS).sort()).toEqual(
+      [
+        CondominiumRole.RESIDENT,
+        CondominiumRole.SYNDIC,
+        GlobalRole.PLATFORM_ADMIN,
+        GlobalRole.WORKER,
+      ].sort(),
+    );
+
+    for (const role of Object.keys(ALLOWED_TRANSITIONS)) {
+      expect(
+        Object.keys(
+          ALLOWED_TRANSITIONS[role as keyof typeof ALLOWED_TRANSITIONS],
+        ).sort(),
+      ).toEqual([...ALL_STATUSES].sort());
+    }
+  });
+
+  it('should never transition a request to itself', () => {
+    for (const byStatus of Object.values(ALLOWED_TRANSITIONS)) {
+      for (const [from, to] of Object.entries(byStatus)) {
+        expect(to).not.toContain(from);
+      }
+    }
+  });
+
+  it('should leave the request lifecycle to the platform admin and the syndic', () => {
+    // Âncoras que o resto do sistema pressupõe: o prestador só executa o
+    // que já foi aprovado, o morador não move status nenhum, e quem opera o
+    // dia a dia é o síndico.
+    const admin = ALLOWED_TRANSITIONS[GlobalRole.PLATFORM_ADMIN];
+    expect(admin[RequestStatus.OPEN]).toContain(RequestStatus.PENDING);
+    expect(admin[RequestStatus.OPEN]).toContain(RequestStatus.CANCELED);
+    expect(admin[RequestStatus.APPROVED]).toContain(RequestStatus.IN_PROGRESS);
+
+    const syndic = ALLOWED_TRANSITIONS[CondominiumRole.SYNDIC];
+    expect(syndic[RequestStatus.OPEN]).toContain(RequestStatus.COMPLETED);
+    expect(syndic[RequestStatus.BUDGETING]).toContain(RequestStatus.APPROVED);
+
+    const worker = ALLOWED_TRANSITIONS[GlobalRole.WORKER];
+    expect(worker[RequestStatus.APPROVED]).toEqual([RequestStatus.IN_PROGRESS]);
+    expect(worker[RequestStatus.OPEN]).toEqual([]);
+
+    const resident = ALLOWED_TRANSITIONS[CondominiumRole.RESIDENT];
+    expect(Object.values(resident).every((next) => next.length === 0)).toBe(
+      true,
+    );
+  });
+});
 
 describe('RequestService', () => {
   let service: RequestService;

@@ -284,14 +284,23 @@ sumir junto com o condomínio.
   vínculo secundário nunca mexe no ponteiro de quem já tem escopo. Ao rejeitar ou remover o
   condomínio ativo, o ponteiro migra para outro vínculo aprovado (excluindo o que está saindo) ou
   fica `null`
-- `POST /users/:id/memberships` (admin global) cria ou ajusta o vínculo já `APPROVED`, com o admin como aprovador. É `upsert` no par `(userId, condominiumId)`: um pedido pendente vira aprovação em vez de colidir com a chave única
+- `POST /users/:id/memberships` (admin global) cria ou ajusta o vínculo já `APPROVED`, com o admin como aprovador. É `upsert` no par `(userId, condominiumId)`: um pedido pendente vira aprovação em vez de colidir com a chave única. Alvo com `platformRole` é recusado com 400
 - `DELETE /users/:id/memberships/:condominiumId` (admin global) remove o vínculo; se o removido era o condomínio ativo, o ponteiro migra para outro aprovado, ou `null`. O condomínio a excluir entra no filtro da busca do fallback — sem isso a query devolveria o próprio vínculo que ainda está `APPROVED` no banco
+
+**Invariante:** nenhum usuário com `User.platformRole` (`PLATFORM_ADMIN` ou `WORKER`) tem
+membership de condomínio, e `User.condominiumId` fica `null` para esses usuários. Ela é imposta em
+`POST /users` (DTO), `join()` (gate de role), `addMembership` (400) e `PATCH /users/:id` (recusa
+promover a cargo global enquanto houver vínculo, e recusa `platformRole` + `condominiumId` no
+mesmo body). `getStats` também exclui quem tem `platformRole` das contagens por role, para uma
+membership legada não virar morador fictício nas estatísticas.
 
 > **Papel por condomínio:** implementado. O papel vive no vínculo (`CondominiumMembership.role`) e o
 > global em `User.platformRole`; ver [`../plans/MULTI_CONDOMINIUM_PLAN.md`](../plans/MULTI_CONDOMINIUM_PLAN.md).
 >
-> **Limitação conhecida:** `WORKER` ainda não tem vínculo por condomínio (adiado na seção 4.1 do
-> plano), então `companyId` é a sua única âncora e o prestador enxerga todos os condomínios.
+> **Limitação conhecida:** a exigência de `companyId` para `WORKER` no cadastro está adiada na
+> seção 4.1 do plano (falta a tabela de vínculo empresa↔prestador, e hoje `companyId` é um ponteiro
+> solto em `User`, sem contrato que permita conferir a empresa). Não é pendência sobre condomínio:
+> prestador não tem vínculo de condomínio, e por isso enxerga todos eles.
 
 ---
 

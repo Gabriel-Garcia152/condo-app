@@ -232,7 +232,14 @@ export class CondominiumService {
       }),
       this.prisma.condominiumMembership.groupBy({
         by: ['role'],
-        where: { condominiumId },
+        // A role contada é sempre a **do vínculo**, nunca a global do usuário:
+        // um `PLATFORM_ADMIN` com vínculo aqui não pode virar morador na
+        // estatística. Os caminhos de escrita já recusam a combinação
+        // (`create`, `update`, `addMembership`), mas o filtro protege a
+        // leitura: se um dado inconsistente entrar por migration ou ajuste
+        // manual, ele não aparece como morador — e a checagem pós-migration da
+        // §7 do plano é que denuncia a invasão.
+        where: { condominiumId, user: { platformRole: null } },
         _count: { _all: true },
       }),
     ]);

@@ -11,21 +11,32 @@ import {
 } from 'class-validator';
 import { CondominiumRole, GlobalRole } from '@condo-app/shared-types';
 import type { ICreateUserInput } from '@condo-app/shared-types';
+import { ValidateCondominiumScope } from '../../../common/validators/condominium-scope.validator';
 
 const PASSWORD_REGEX = /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d).{8,}$/;
 
 /**
- * `platformRole` e `role` são mutuamente exclusivos (ver
+ * `platformRole` e `condominiumId` são mutuamente exclusivos (ver
  * `docs/plans/MULTI_CONDOMINIUM_PLAN.md` §4):
  *
- * - `WORKER` exige `companyId` e proíbe `condominiumId` — prestador atende
- *   vários condomínios e não é morador de nenhum
- * - `PLATFORM_ADMIN` proíbe `condominiumId` (decisão 4.1)
+ * - `PLATFORM_ADMIN` e `WORKER` proíbem `condominiumId` (decisão 4.1)
  * - sem `platformRole`, `condominiumId` é obrigatório e `role` (default
  *   `RESIDENT`) vai para o vínculo
  *
  * Validado aqui, no DTO, e não no service: o erro chega ao cliente como 400
  * em vez de virar regra espalhada por dois lugares.
+ *
+ * `condominiumId` tem a regra inteira num validador só — ver
+ * `ValidateCondominiumScope` para por que `@ValidateIf` não dá conta.
+ *
+ * `companyId` do `WORKER` segue **sem obrigatoriedade** aqui: exigir empresa do
+ * prestador depende da tabela de membrosia empresa↔prestador, que não existe
+ * ainda (seção 4.1). O `update` já cobra, o `create` não — dívida conhecida.
+ * O `@ValidateIf` abaixo também está invertido desde antes da divisão do enum:
+ * ele só checa o formato de `companyId` quando o usuário **não** é `WORKER`.
+ * Inofensivo enquanto a obrigatoriedade está adiada (o campo simplesmente não é
+ * exigido de ninguém), mas o `WORKER` hoje escapa da validação de UUID — corrigir
+ * junto com a regra de empresa, não antes.
  */
 export class CreateUserDto implements ICreateUserInput {
   @ApiProperty({ example: 'John Doe' })
@@ -68,8 +79,7 @@ export class CreateUserDto implements ICreateUserInput {
   role?: CondominiumRole;
 
   @ApiPropertyOptional({ example: 'uuid-v4-condominium-id' })
-  @ValidateIf((o: CreateUserDto) => !o.platformRole)
-  @IsUUID()
+  @ValidateCondominiumScope()
   condominiumId?: string;
 
   @ApiPropertyOptional({ example: 'uuid-v4-company-id' })

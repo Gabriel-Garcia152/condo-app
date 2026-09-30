@@ -182,7 +182,18 @@ export class UsersService {
       }
     }
 
-    return this.toResponse(user);
+    // Mesma resposta que `findAll`: a rota é compartilhada com o síndico, e sem
+    // o corte ele leria em que outros condomínios o morador da própria portaria
+    // está vinculado. `membershipsWithStatus` continua exclusivo do admin
+    // global, que precisa ver pendente e recusado para administrar.
+    const isPlatformAdmin = actor?.role === GlobalRole.PLATFORM_ADMIN;
+
+    return this.toResponse(user, {
+      includeAllMemberships: isPlatformAdmin,
+      ...(isPlatformAdmin
+        ? {}
+        : { visibleCondominiumId: actor?.condominiumId ?? undefined }),
+    });
   }
 
   async update(id: string, dto: UpdateUserDto): Promise<UserResponseDto> {
@@ -201,8 +212,32 @@ export class UsersService {
           'Prestador de serviços precisa estar vinculado a uma empresa',
         );
       }
-      if (dto.condominiumId === undefined && current.condominiumId) {
-        dto = { ...dto, condominiumId: null };
+      // Cargo global não convive com vínculo de condomínio (§4.1). Antes disto
+      // a promoção zerava só o ponteiro e os vínculos sobreviviam: o aprovado
+      // continuava na roster e nas estatísticas, e o pendente continuava
+      // aparecendo como pedido de entrada, para alguém cujo cargo é global e
+      // cuja membership é inerte. Apagar os vínculos aqui seria mais curto, mas
+      // o admin não teria como saber que o histórico dele sumiu — recusar
+      // devolve o problema para quem decide. O filtro de `getStats` cobre o
+      // resto: um dado inconsistente que entre por fora não vira morador na
+      // estatística.
+      const link = await this.prisma.condominiumMembership.findFirst({
+        where: { userId: id },
+        select: { id: true },
+      });
+      if (link) {
+        throw new BadRequestException(
+          'Remova os vínculos de condomínio antes de dar um cargo global',
+        );
+      }
+      // O mesmo PATCH não pode reconectar o que a recusa acima proíbe, senão
+      // bastaria mandar `condominiumId` junto para furar a regra. Não é preciso
+      // soltar o ponteiro aqui: sem vínculo nenhum, `resolveUserContext` já o
+      // devolve como `null` (ponteiro pendurado), então ele nasce zerado.
+      if (dto.condominiumId) {
+        throw new BadRequestException(
+          'Usuário com cargo global não pode ter vínculo de condomínio',
+        );
       }
     }
     if (globalRoleChanging && dto.platformRole === null) {
@@ -483,10 +518,23 @@ export class UsersService {
   ): Promise<UserResponseDto> {
     const target = await this.prisma.user.findUnique({
       where: { id: targetUserId },
-      select: { id: true, condominiumId: true },
+      select: { id: true, condominiumId: true, platformRole: true },
     });
     if (!target) {
       throw new NotFoundException(`Usuário ${targetUserId} não encontrado`);
+    }
+
+    // Cargo global é escopo da plataforma (ou da empresa de serviços): quem
+    // tem um não pertence a condomínio nenhum. O vínculo seria inerte — a
+    // policy faz early-return para cargo global — então ele só entraria na
+    // roster e nas estatísticas como um morador que não existe. Vale para os
+    // dois cargos, e a promoção recusa o mesmo combo (ver `update`), senão o
+    // admin criaria por um caminho o que o outro proíbe. Remover vínculo, ao
+    // contrário, segue liberado: é por aqui que um combo legado se limpa.
+    if (target.platformRole) {
+      throw new BadRequestException(
+        'Usuário com cargo global não pode ter vínculo de condomínio',
+      );
     }
 
     if (

@@ -535,6 +535,23 @@ describe('CondominiumService', () => {
       });
     });
 
+    it('should not count a global role as a resident', async () => {
+      mockGroups();
+
+      await service.getStats('condo1', syndic);
+
+      // Quem tem cargo global não pertence ao condomínio, então a contagem por
+      // cargo sai fora. `create`, `update` e `addMembership` já recusam a
+      // combinação; este filtro é a rede de proteção da leitura, para um dado
+      // inconsistente que entre por migration ou ajuste manual não virar
+      // morador na estatística.
+      expect(prisma.condominiumMembership.groupBy).toHaveBeenNthCalledWith(2, {
+        by: ['role'],
+        where: { condominiumId: 'condo1', user: { platformRole: null } },
+        _count: { _all: true },
+      });
+    });
+
     it('should throw ForbiddenException for a syndic of another condominium', async () => {
       await expect(service.getStats('condo2', syndic)).rejects.toThrow(
         ForbiddenException,

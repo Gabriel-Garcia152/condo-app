@@ -483,6 +483,66 @@ describe('UsersService', () => {
       expect(result.membershipStatus).toBeUndefined();
     });
 
+    it('should not reveal the other condominiums to a SYNDIC', async () => {
+      // A rota é compartilhada com o síndico. O `findAll` corta a lista no
+      // condomínio de quem perguntou; o `findOne` chamava `toResponse` sem
+      // opção nenhuma, então o síndico lia em que outros condomínios o morador
+      // da própria portaria está vinculado.
+      prisma.user.findUnique.mockResolvedValue({
+        ...mockUser,
+        memberships: [
+          {
+            condominiumId: 'condo1',
+            status: MembershipStatus.APPROVED,
+            role: CondominiumRole.RESIDENT,
+            condominium: { name: 'Condomínio A' },
+          },
+          {
+            condominiumId: 'condo2',
+            status: MembershipStatus.APPROVED,
+            role: CondominiumRole.SYNDIC,
+            condominium: { name: 'Condomínio B' },
+          },
+        ],
+      });
+
+      const result = await service.findOne('1', {
+        role: CondominiumRole.SYNDIC,
+        condominiumId: 'condo1',
+      });
+
+      expect(result.memberships).toEqual([
+        {
+          condominiumId: 'condo1',
+          condominiumName: 'Condomínio A',
+          role: CondominiumRole.RESIDENT,
+          status: MembershipStatus.APPROVED,
+        },
+      ]);
+      expect(result.membershipsWithStatus).toBeUndefined();
+    });
+
+    it('should show every condominium to a platform admin', async () => {
+      prisma.user.findUnique.mockResolvedValue(mockUser);
+
+      const result = await service.findOne('1', {
+        role: GlobalRole.PLATFORM_ADMIN,
+        condominiumId: null,
+      });
+
+      // O admin precisa enxergar pendente e recusado para administrar, então
+      // para ele o corte não vale — e `membershipsWithStatus` é o campo dele.
+      expect(result.memberships).toHaveLength(1);
+      expect(result.membershipsWithStatus).toEqual([
+        {
+          condominiumId: 'condo1',
+          condominiumName: 'Condomínio A',
+          role: CondominiumRole.RESIDENT,
+          status: MembershipStatus.APPROVED,
+        },
+      ]);
+    });
+
     it('should throw NotFoundException if user not found', async () => {
       prisma.user.findUnique.mockResolvedValue(null);
 
@@ -567,11 +627,20 @@ describe('UsersService', () => {
       expect(result.isActive).toEqual(false);
     });
 
-    it('should clear the active condominium when promoting to a global role', async () => {
-      prisma.user.findUnique.mockResolvedValue(mockUser);
+    it('should promote to a global role when no link is left', async () => {
+      // Sem nenhum vínculo, o `resolveUserContext` já devolve o ponteiro como
+      // `null` (ele está pendurado), então a promoção não precisa soltar nada:
+      // basta gravar o cargo.
+      prisma.user.findUnique.mockResolvedValue({
+        ...mockUser,
+        condominiumId: null,
+        memberships: [],
+      });
+      prisma.condominiumMembership.findFirst.mockResolvedValue(null);
       prisma.user.update.mockResolvedValue({
         ...mockUser,
         platformRole: GlobalRole.PLATFORM_ADMIN,
+        condominiumId: null,
       });
       prisma.user.findUniqueOrThrow.mockResolvedValue({
         ...mockUser,
@@ -581,15 +650,67 @@ describe('UsersService', () => {
 
       await service.update('1', { platformRole: GlobalRole.PLATFORM_ADMIN });
 
-      // Admin global não pertence a condomínio: manter o ponteiro deixaria um
-      // registro que a tela de permissões não consegue explicar.
       expect(prisma.user.update).toHaveBeenCalledWith({
         where: { id: '1' },
-        data: {
-          platformRole: GlobalRole.PLATFORM_ADMIN,
-          condominium: { disconnect: true },
-        },
+        data: { platformRole: GlobalRole.PLATFORM_ADMIN },
       });
+    });
+
+    it('should refuse promoting while the same patch links a condominium', async () => {
+      // Recusar os vínculos existentes não bastaria: o mesmo PATCH poderia
+      // reconectar o que a regra proíbe, se o admin mandasse `condominiumId`
+      // junto com a promoção.
+      prisma.user.findUnique.mockResolvedValue({
+        ...mockUser,
+        memberships: [],
+      });
+      prisma.condominiumMembership.findFirst.mockResolvedValue(null);
+
+      await expect(
+        service.update('1', {
+          platformRole: GlobalRole.PLATFORM_ADMIN,
+          condominiumId: 'condo9',
+        }),
+      ).rejects.toThrow(BadRequestException);
+      expect(prisma.user.update).not.toHaveBeenCalled();
+    });
+
+    it.each([MembershipStatus.APPROVED, MembershipStatus.PENDING])(
+      'should refuse promoting to a global role while a %s link exists',
+      async (status) => {
+        // Regressão: a promoção zerava só o ponteiro e os vínculos sobraram.
+        // O aprovado continuava na roster e na estatística; o pendente
+        // continuava sendo conta como pedido de entrada — para alguém cujo
+        // cargo é global e cuja membership é inerte.
+        prisma.user.findUnique.mockResolvedValue(mockUser);
+        prisma.condominiumMembership.findFirst.mockResolvedValue({
+          id: 'membership1',
+          status,
+        });
+
+        await expect(
+          service.update('1', { platformRole: GlobalRole.PLATFORM_ADMIN }),
+        ).rejects.toThrow(BadRequestException);
+        expect(prisma.user.update).not.toHaveBeenCalled();
+      },
+    );
+
+    it('should refuse giving a provider a condominium link', async () => {
+      // O mesmo vale para WORKER: a separação cargo global × vínculo é o
+      // mesmo eixo, e o cargo do prestador também não convive com moradia.
+      prisma.user.findUnique.mockResolvedValue(mockUser);
+      prisma.condominiumMembership.findFirst.mockResolvedValue({
+        id: 'membership1',
+        status: MembershipStatus.APPROVED,
+      });
+
+      await expect(
+        service.update('1', {
+          platformRole: GlobalRole.WORKER,
+          companyId: 'c1',
+        }),
+      ).rejects.toThrow(BadRequestException);
+      expect(prisma.user.update).not.toHaveBeenCalled();
     });
 
     it('should restore a condominium scope when clearing the global role', async () => {
@@ -1136,10 +1257,31 @@ describe('UsersService', () => {
   describe('addMembership', () => {
     const admin = { id: 'admin1', role: GlobalRole.PLATFORM_ADMIN };
 
+    it.each([GlobalRole.PLATFORM_ADMIN, GlobalRole.WORKER])(
+      'should refuse linking a %s to a condominium',
+      async (platformRole) => {
+        // O vínculo de cargo global é inerte, então aceitá-lo só colocaria uma
+        // conta de plataforma na roster do prédio e nas estatísticas de
+        // morador. A promoção recusa o mesmo combo; se este caminho aceitasse,
+        // o admin recriaria por aqui o que a promoção não deixa passar.
+        prisma.user.findUnique.mockResolvedValue({
+          id: '1',
+          condominiumId: null,
+          platformRole,
+        });
+
+        await expect(
+          service.addMembership('1', { condominiumId: 'condo9' }, admin),
+        ).rejects.toThrow(BadRequestException);
+        expect(prisma.condominiumMembership.upsert).not.toHaveBeenCalled();
+      },
+    );
+
     it('should create an APPROVED membership with the given role', async () => {
       prisma.user.findUnique.mockResolvedValue({
         id: '1',
         condominiumId: null,
+        platformRole: null,
       });
       prisma.condominium.findUnique.mockResolvedValue({ id: 'condo9' });
       prisma.condominiumMembership.upsert.mockResolvedValue({});

@@ -10,10 +10,15 @@
 -- `PLATFORM_ADMIN` e `WORKER` o `assertCanAccessRequest` faz early-return e o
 -- condomínio ativo não muda o que essa pessoa enxerga.
 --
--- Memberships de quem tem `platformRole` NÃO são removidas aqui: a seção 4.1 do
--- plano tolera platform admin com vínculo aprovado (a roster de `findMembers`
--- continua listando quem é legitimamente morador do prédio) e vínculo
--- `PENDING` é inerte.
+-- Memberships de quem tem `platformRole` NÃO são removidas aqui: na data desta
+-- migração (2026-09-28) a seção 4.1 do plano tolerava platform admin com
+-- vínculo aprovado (a roster de `findMembers` continuava listando quem é
+-- legitimamente morador do prédio) e vínculo `PENDING` é inerte.
+--
+-- ATUALIZADO em 2026-09-30: essa tolerância foi revista. Nenhum cargo global tem
+-- vínculo de condomínio, e a limpeza da membership legada de `admin@condo.app`
+-- (Villa Verde) foi feita à mão no banco de desenvolvimento. O SQL acima não
+-- muda.
 
 UPDATE "User"
 SET "condominiumId" = NULL

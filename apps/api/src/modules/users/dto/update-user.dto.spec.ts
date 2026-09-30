@@ -61,6 +61,7 @@ describe('CreateUserDto', () => {
     email: 'test@example.com',
     password: 'S3nh@Forte',
   };
+  const uuid = '11111111-1111-4111-8111-111111111111';
 
   it('still requires a condominium when there is no global role', async () => {
     // O opposite do update: na criação o destino é obrigatório, senão o
@@ -74,5 +75,37 @@ describe('CreateUserDto', () => {
     await expect(
       errorsOf({ ...base, platformRole: GlobalRole.PLATFORM_ADMIN }),
     ).resolves.toEqual([]);
+  });
+
+  it.each([GlobalRole.PLATFORM_ADMIN, GlobalRole.WORKER])(
+    'rejects a condominium for a %s',
+    async (platformRole) => {
+      // Regressão: a propriedade tinha um `@ValidateIf` só, e com cargo global
+      // a validação era pulada inteira — o cadastro nascia com o admin já
+      // vinculado a um condomínio, que é a combinação que a §4.1 proíbe.
+      // `POST /users` é aberto a síndico também, então o buraco não era só do
+      // admin global.
+      const errors = await errorsOf({
+        ...base,
+        platformRole,
+        companyId: uuid,
+        condominiumId: uuid,
+      });
+      expect(errors).toHaveLength(1);
+      expect(errors[0]).toContain('condominiumId');
+    },
+  );
+
+  it('rejects a provider that also claims a condominium', async () => {
+    // A regra vale para os dois cargos: prestador não mora em condomínio
+    // nenhum. Só o `WORKER` que exige `companyId` continua adiado, para quando
+    // existir a tabela de membresia empresa↔prestador.
+    const errors = await errorsOf({
+      ...base,
+      platformRole: GlobalRole.WORKER,
+      condominiumId: uuid,
+    });
+    expect(errors).toHaveLength(1);
+    expect(errors[0]).toContain('condominiumId');
   });
 });

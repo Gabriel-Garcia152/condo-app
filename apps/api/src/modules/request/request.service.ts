@@ -25,7 +25,13 @@ import { UpdateStatusDto } from './dto/update-status.dto';
 import { FilterRequestDto } from './dto/filter-request.dto';
 import { RequestResponseDto } from './dto/request-response.dto';
 
-const ALLOWED_TRANSITIONS: Record<
+/**
+ * Exportada só para o spec. A divisão do enum re-tipou esta tabela para
+ * `Record<EffectiveRole, ...>`, e o compilador garante que as quatro chaves
+ * existam — mas não que o *conteúdo* de cada uma não mudou. O teste fixa as
+ * âncoras que o código depende.
+ */
+export const ALLOWED_TRANSITIONS: Record<
   EffectiveRole,
   Record<RequestStatus, RequestStatus[]>
 > = {
