@@ -80,3 +80,34 @@ jobs:
 
       - name: Build
         run: npm run build
+
+  audit:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: ./.github/actions/setup
+
+      # Gate de dependências de PRODUÇÃO (--omit=dev). O allowlist cobre os
+      # avisos residuais do CLI do prisma 7.x (fix oficial ainda em 6.19.3),
+      # que nem chegam ao container prod (`npm ci --omit=dev` não instala o
+      # CLI). Qualquer advisory novo em nível alto/crítico fora da lista
+      # quebra o PR.
+      - name: Audit production dependencies
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm audit --omit=dev --json > /tmp/audit.json || true
+          node -e '
+            const allow = new Set(require("./.github/dependency-audit-allowlist.json"));
+            const d = require("/tmp/audit.json");
+            const bad = Object.entries(d.vulnerabilities || {})
+              .filter(([name, v]) => ["high", "critical"].includes(v.severity) && !allow.has(name))
+              .map(([name, v]) => `${name} [${v.severity}]`);
+            if (bad.length) {
+              console.error("Auditoria reprovada:", bad);
+              process.exit(1);
+            }
+            console.log(`Auditoria prod OK (${Object.keys(d.vulnerabilities || {}).length} avisos, nenhum alto/crítico fora do allowlist)`);
+          '
