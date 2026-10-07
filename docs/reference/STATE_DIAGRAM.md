@@ -103,7 +103,7 @@ stateDiagram-v2
     CANCELED --> [*]
 ```
 
-### WORKER — Execução e validação
+### WORKER — Execução
 
 ```mermaid
 stateDiagram-v2
@@ -116,7 +116,9 @@ stateDiagram-v2
     VALIDATING --> [*]
 ```
 
-### RESIDENT — Somente leitura
+> `VALIDATING` é **terminal para o prestador**: ele não transiciona mais. A saída de `VALIDATING` (para `COMPLETED` ou `ADJUSTING`) é exclusiva de `ADMIN`/`SYNDIC`. No diagrama acima o `[*]` representa a entrega de turno do prestador, não o fim da solicitação — o ciclo continua nos diagramas de `ADMIN` e `SYNDIC`.
+
+### RESIDENT — Sem transições
 
 ```mermaid
 stateDiagram-v2
@@ -124,6 +126,8 @@ stateDiagram-v2
 
     OPEN --> [*]
 ```
+
+> O `RESIDENT` abre solicitações (criação) e gerencia anexos, mas não altera status. A matriz vive em `ALLOWED_TRANSITIONS`, em `apps/api/src/modules/request/request.service.ts`.
 
 ---
 
@@ -139,8 +143,8 @@ Política centralizada em `apps/api/src/common/access/request-access.policy.ts`.
 | `WORKER` | Todos os condomínios | **Nunca** vê solicitações `OPEN` (nem na listagem, nem no detalhe/anexos) |
 
 - A política é aplicada em `RequestService` (listagem, detalhe, edição, transição e remoção) e em `AttachmentService` (criação, listagem e remoção).
-- Membros com cadastro `PENDING`/`REJECTED` podem autenticar (para consultar o próprio `/users/me`), mas recebem `403 Forbidden` ao acessar recursos que exigem aprovação.
-- `GET /users/me` e o fluxo de "entrada em aprovação" não são bloqueados por `JwtStrategy`; a validação de membership acontece na camada de recursos.
+- Membros com cadastro `PENDING`/`REJECTED` autenticam e consultam o próprio `/users/me`, mas recebem `403 Forbidden` nos recursos que exigem aprovação.
+- **O que o `JwtStrategy` faz e o que a política faz:** o `JwtStrategy` roda em *toda* requisição autenticada (inclusive `GET /users/me`) e resolve `membershipStatus` a cada request. O que **não** exige `APPROVED` é a camada de recursos — a checagem vive em `request-access.policy.ts` (`assertApprovedMembership`), e é ela que devolve o `403`.
 
 ---
 

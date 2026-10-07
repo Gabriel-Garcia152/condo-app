@@ -1,12 +1,17 @@
 import { Test, TestingModule } from '@nestjs/testing';
-import { RequestService } from './request.service';
+import { RequestService, ALLOWED_TRANSITIONS } from './request.service';
 import { PrismaService } from '../prisma/prisma.service';
 import {
   NotFoundException,
   ForbiddenException,
   ConflictException,
 } from '@nestjs/common';
-import { UserRole, MembershipStatus } from '@condo-app/shared-types';
+import {
+  CondominiumRole,
+  GlobalRole,
+  MembershipStatus,
+  RequestStatus,
+} from '@condo-app/shared-types';
 
 type RequestPrismaMock = {
   request: {
@@ -81,38 +86,97 @@ const mockHistory = [
 
 const adminUser = {
   id: 'admin1',
-  role: UserRole.ADMIN,
+  role: GlobalRole.PLATFORM_ADMIN,
   condominiumId: 'condo1',
 };
 const syndicUser = {
   id: 'syndic1',
-  role: UserRole.SYNDIC,
+  role: CondominiumRole.SYNDIC,
   condominiumId: 'condo1',
   membershipStatus: MembershipStatus.APPROVED,
 };
 const residentUser = {
   id: 'user1',
-  role: UserRole.RESIDENT,
+  role: CondominiumRole.RESIDENT,
   condominiumId: 'condo1',
   membershipStatus: MembershipStatus.APPROVED,
 };
 const otherResident = {
   id: 'user2',
-  role: UserRole.RESIDENT,
+  role: CondominiumRole.RESIDENT,
   condominiumId: 'condo2',
   membershipStatus: MembershipStatus.APPROVED,
 };
 const otherSyndic = {
   id: 'syndic2',
-  role: UserRole.SYNDIC,
+  role: CondominiumRole.SYNDIC,
   condominiumId: 'condo2',
   membershipStatus: MembershipStatus.APPROVED,
 };
 const workerUser = {
   id: 'worker1',
-  role: UserRole.WORKER,
+  role: GlobalRole.WORKER,
   condominiumId: null,
 };
+
+describe('ALLOWED_TRANSITIONS', () => {
+  const ALL_STATUSES = Object.values(RequestStatus);
+
+  it('should keep a rule for every role and every status', () => {
+    // A divisão do enum re-tipou a tabela para `Record<EffectiveRole, ...>`, e o
+    // compilador garante as 4 chaves de role. O que ele não garante é a chave
+    // interna: um status novo que ninguém listasse viraria `undefined` no
+    // lookup e o `?.includes` cairia para `allowed = undefined`, recusando
+    // qualquer transição daquele status.
+    expect(Object.keys(ALLOWED_TRANSITIONS).sort()).toEqual(
+      [
+        CondominiumRole.RESIDENT,
+        CondominiumRole.SYNDIC,
+        GlobalRole.PLATFORM_ADMIN,
+        GlobalRole.WORKER,
+      ].sort(),
+    );
+
+    for (const role of Object.keys(ALLOWED_TRANSITIONS)) {
+      expect(
+        Object.keys(
+          ALLOWED_TRANSITIONS[role as keyof typeof ALLOWED_TRANSITIONS],
+        ).sort(),
+      ).toEqual([...ALL_STATUSES].sort());
+    }
+  });
+
+  it('should never transition a request to itself', () => {
+    for (const byStatus of Object.values(ALLOWED_TRANSITIONS)) {
+      for (const [from, to] of Object.entries(byStatus)) {
+        expect(to).not.toContain(from);
+      }
+    }
+  });
+
+  it('should leave the request lifecycle to the platform admin and the syndic', () => {
+    // Âncoras que o resto do sistema pressupõe: o prestador só executa o
+    // que já foi aprovado, o morador não move status nenhum, e quem opera o
+    // dia a dia é o síndico.
+    const admin = ALLOWED_TRANSITIONS[GlobalRole.PLATFORM_ADMIN];
+    expect(admin[RequestStatus.OPEN]).toContain(RequestStatus.PENDING);
+    expect(admin[RequestStatus.OPEN]).toContain(RequestStatus.CANCELED);
+    expect(admin[RequestStatus.APPROVED]).toContain(RequestStatus.IN_PROGRESS);
+
+    const syndic = ALLOWED_TRANSITIONS[CondominiumRole.SYNDIC];
+    expect(syndic[RequestStatus.OPEN]).toContain(RequestStatus.COMPLETED);
+    expect(syndic[RequestStatus.BUDGETING]).toContain(RequestStatus.APPROVED);
+
+    const worker = ALLOWED_TRANSITIONS[GlobalRole.WORKER];
+    expect(worker[RequestStatus.APPROVED]).toEqual([RequestStatus.IN_PROGRESS]);
+    expect(worker[RequestStatus.OPEN]).toEqual([]);
+
+    const resident = ALLOWED_TRANSITIONS[CondominiumRole.RESIDENT];
+    expect(Object.values(resident).every((next) => next.length === 0)).toBe(
+      true,
+    );
+  });
+});
 
 describe('RequestService', () => {
   let service: RequestService;
@@ -191,7 +255,7 @@ describe('RequestService', () => {
       await expect(
         service.create(dto, {
           id: 'user1',
-          role: UserRole.RESIDENT,
+          role: CondominiumRole.RESIDENT,
           condominiumId: null,
           membershipStatus: MembershipStatus.APPROVED,
         }),
@@ -209,7 +273,7 @@ describe('RequestService', () => {
       await expect(
         service.create(dto, {
           id: 'user1',
-          role: UserRole.RESIDENT,
+          role: CondominiumRole.RESIDENT,
           condominiumId: 'condo1',
           membershipStatus: MembershipStatus.PENDING,
         }),
@@ -505,7 +569,7 @@ describe('RequestService', () => {
 
       const otherResidentSameCondo = {
         id: 'userX',
-        role: UserRole.RESIDENT,
+        role: CondominiumRole.RESIDENT,
         condominiumId: 'condo1',
       };
 

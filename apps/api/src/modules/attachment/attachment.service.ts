@@ -5,9 +5,10 @@ import {
   BadRequestException,
 } from '@nestjs/common';
 import {
-  RequestStatus,
-  UserRole,
   AttachmentType,
+  CondominiumRole,
+  GlobalRole,
+  RequestStatus,
 } from '@condo-app/shared-types';
 import type { IAttachment } from '@condo-app/shared-types';
 import { PrismaService } from '../prisma/prisma.service';
@@ -45,7 +46,7 @@ export class AttachmentService {
     this.validateAccess(request, user);
 
     if (
-      user.role === UserRole.RESIDENT &&
+      user.role === CondominiumRole.RESIDENT &&
       dto.type !== AttachmentType.ISSUE_EVIDENCE
     ) {
       throw new ForbiddenException(
@@ -130,10 +131,11 @@ export class AttachmentService {
     },
     user: AccessUser,
   ): void {
-    if (user.role === UserRole.ADMIN) return;
+    if (user.role === GlobalRole.PLATFORM_ADMIN) return;
 
     if (
-      (user.role === UserRole.RESIDENT || user.role === UserRole.SYNDIC) &&
+      (user.role === CondominiumRole.RESIDENT ||
+        user.role === CondominiumRole.SYNDIC) &&
       request.condominiumId !== user.condominiumId
     ) {
       throw new ForbiddenException(
@@ -142,7 +144,7 @@ export class AttachmentService {
     }
 
     if (
-      user.role === UserRole.RESIDENT &&
+      user.role === CondominiumRole.RESIDENT &&
       (request.requesterId !== user.id || request.status !== RequestStatus.OPEN)
     ) {
       throw new ForbiddenException(

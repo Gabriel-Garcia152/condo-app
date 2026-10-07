@@ -21,15 +21,17 @@ condo-app/
 
 | Camada | Tecnologia |
 |---|---|
-| Runtime | Node.js |
+| Runtime | Node.js 22 (pino nos Dockerfiles e no CI) |
 | Framework | NestJS 11 |
-| ORM | Prisma 7 |
-| Banco | PostgreSQL 15 |
+| ORM | Prisma 7 (config em `prisma.config.ts`, datasource sem `url` no schema) |
+| Banco | PostgreSQL 17 (Supabase local ou Cloud) |
 | Storage | MinIO (S3) ou local (Strategy pattern) |
-| Autenticação | JWT (passport-jwt) |
+| Autenticação | Supabase Auth (GoTrue) como fonte de identidade + `passport-jwt` para verificação (JWKS com fallback HS256) |
 | Validação | class-validator + class-transformer |
-| Documentação | Swagger (@nestjs/swagger) |
+| Documentação | Swagger (@nestjs/swagger), apenas com `SWAGGER_ENABLED=true` |
 | Upload | Multer (via @nestjs/platform-express) |
+
+> **Rotas sem prefixo global e sem versionamento:** `app.setGlobalPrefix()` não é chamado. Os controllers declaram os caminhos diretamente (`auth`, `users`, `condominium`, `request`, `attachments`). Atenção: `request` e `condominium` são **singulares** no código — as rotas reais são `/request` e `/condominium`.
 
 ### Organização Modular
 
@@ -37,25 +39,27 @@ O backend segue o padrão de **módulos NestJS**:
 
 ```
 src/
+  common/
+    access/request-access.policy.ts   # Política de acesso por papel (fonte única)
+    filters/all-exceptions.filter.ts  # Filtro global de erros
+    utils/file-type.util.ts           # Validação por magic bytes
   modules/
     prisma/        # Módulo global — expõe PrismaService
-    password/      # Módulo global — bcrypt hash/compare
     storage/       # Módulo global — StorageServiceFacade (S3/Local)
-    auth/          # Autenticação JWT + autorização por roles
-    users/         # CRUD de usuários + avatar + perfil (/me)
-    condominium/   # CRUD de condomínios
-    request/       # CRUD de solicitações + máquina de estados
+    auth/          # Supabase Auth + verificação JWT + guards de roles
+    users/         # CRUD de usuários + avatar + perfil (/me) + prospects + acesso
+    condominium/   # CRUD de condomínios + membros + estatísticas + join
+    request/       # CRUD de solicitações + máquina de estados + cron de limpeza
     attachment/    # Upload e gerenciamento de anexos
 ```
 
-Cada módulo encapsula: **controller**, **service**, **DTOs** e, quando necessário, **guards** e **decorators**.
+Cada módulo encapsula: **controller**, **service**, **DTOs** e, quando necessário, **guards** e **decorators**. Não há camada de repositório separada — o Prisma é a abstração de persistência.
 
 ### Módulos Globais
 
-Três módulos são declarados `@Global()` para injeção em qualquer módulo sem reimportação:
+**Dois** módulos são declarados `@Global()` para injeção em qualquer módulo sem reimportação:
 
-- **PrismaModule** — expõe `PrismaService` (acesso ao banco)
-- **PasswordModule** — expõe `PasswordService` (hash/compare com bcrypt)
+- **PrismaModule** — expõe `PrismaService` (acesso ao banco, via `@prisma/adapter-pg` + `pg.Pool`)
 - **StorageModule** — expõe `StorageServiceFacade` (upload/delete de arquivos)
 
 ### Fluxo de Requisição
@@ -80,9 +84,12 @@ StorageServiceFacade (fachada)
 ```
 
 - **Interface**: `StorageService` — `upload()`, `delete()`, `getPublicUrl()`
-- **Upload**: anexos de solicitações (`POST /attachments`) e avatares (`PATCH /users/me/avatar`)
-- **Delete**: exclusão em cascade e limpeza de arquivos antigos (avatars)
+- **Upload**: anexos de solicitações (`POST /attachments`, pasta `requests/`) e avatares (`PATCH /users/me/avatar`, pasta `avatars/`)
+- **Delete**: limpeza de avatares antigos e de anexos removidos
 - **URL pública**: cada driver gera URLs via `getPublicUrl()` — MinIO usa `S3_PUBLIC_URL`, local usa `LOCAL_PUBLIC_URL`
+- **Chave do objeto**: `${pasta}/${Date.now()}-${nome-sanitizado}`; o `S3Client` usa `forcePathStyle: true` para compatibilidade com MinIO
+
+> As URLs retornadas são **absolutas e cross-origin** em relação ao frontend (ex.: `http://localhost:9000/condo-app/...`). Isso importa para o SW do PWA — ver [`../plans/PWA_IMPLEMENTATION_PLAN.md`](../plans/PWA_IMPLEMENTATION_PLAN.md).
 
 ### Máquina de Estados (Solicitações)
 
@@ -132,61 +139,120 @@ Cada transição gera um registro em `StatusHistory`, garantindo rastreabilidade
 
 ```
 src/app/
-  page.tsx                        # Landing page (pública)
+  page.tsx                          # Landing page (pública)
+  layout.tsx                        # Layout raiz (Providers, fontes Geist, globals.css)
   (auth)/
-    login/page.tsx                # Login
-    register/page.tsx             # Registro
+    login/page.tsx                  # Login
+    register/page.tsx               # Registro
+    forgot-password/page.tsx        # Recuperação de senha
+    reset-password/page.tsx         # Redefinição (await searchParams: token, email)
+  auth/callback/
+    page.tsx                        # Confirmação de e-mail
+    callback-content.tsx            # Client component ( Suspense) que chama a API
   dashboard/
-    page.tsx                      # Painel principal (protegida)
-    profile/page.tsx              # Perfil do usuário (protegida)
+    layout.tsx                      # Layout do dashboard (server) → <DashboardShell>
+    page.tsx                        # Painel principal
     requests/
-      page.tsx                    # Lista de solicitações com filtro
-      [id]/page.tsx               # Detalhes + timeline + anexos + ações
-      new/page.tsx                # Criar nova solicitação (com upload)
+      page.tsx                      # Lista de solicitações com filtro
+      new/page.tsx                  # Criar nova solicitação (com upload)
+      [id]/page.tsx                 # Detalhes + timeline + anexos + ações
+    moradores/page.tsx               # Gestão de moradores (SYNDIC, ADMIN)
+    estatisticas/page.tsx           # Estatísticas do condomínio (SYNDIC)
+    admin/page.tsx                  # Área administrativa (ADMIN, checagem client-side)
+    profile/page.tsx                # Perfil do usuário (nome + avatar)
 ```
+
+O grupo `(auth)` não contribui segmento de URL. **Não existem** `error.tsx`, `not-found.tsx`, `loading.tsx` nem route handlers (`src/app/api/`) — são lacunas conhecidas.
+
+A navegação do `DashboardShell` é filtrada por papel: `requests` (todos), `moradores` (`SYNDIC`, `ADMIN`), `estatisticas` (`SYNDIC`), `admin` (`ADMIN`), `profile` (todos).
 
 ### Componentes
 
 ```
 components/
+  admin/
+    admin-dashboard.tsx             # Painel administrativo com abas
+    user-permissions-dialog.tsx     # Modal: cargo global + vínculos por condomínio
   auth/
-    LoginForm.tsx                 # Formulário de login
-    RegisterForm.tsx              # Formulário de cadastro
-    AvatarUpload.tsx              # Upload de avatar com preview circular
+    login-form.tsx                  # Formulário de login
+    register-form.tsx               # Formulário de cadastro
+    forgot-password-form.tsx        # Solicitação de link de recuperação
+    reset-password-form.tsx         # Definição da nova senha
+    avatar-upload.tsx               # Upload de avatar com preview circular
+  condominium/
+    condominium-search.tsx          # Busca de condomínio para join
+    pending-approval.tsx            # Estado "aguardando aprovação" (membership PENDING)
+    join-condominium-dialog.tsx     # Diálogo de pedido de entrada (abre o menu da sidebar)
+  landing/
+    backdrop.tsx, logo.tsx
+    landing-header.tsx, landing-hero.tsx, landing-features.tsx,
+    landing-how-it-works.tsx, landing-audience.tsx, landing-cta.tsx,
+    landing-footer.tsx              # Landing page pública
+  navigation/
+    dashboard-shell.tsx             # Sidebar + header + conteúdo (navegação por papel)
+    condominium-select-menu.tsx     # Menu de condomínio: troca + adicionar (sidebar)
   requests/
-    request-form.tsx              # Criação com upload de imagens
-    request-detail.tsx            # Detalhes + status actions + delete
-    request-attachments.tsx       # Grid de anexos com preview de imagens
-    status-actions.tsx            # Botões de transição por papel
-    request-card.tsx              # Card de listagem
-  ui/
-    button.tsx, input.tsx, card.tsx, dialog.tsx, table.tsx  # shadcn/ui
+    request-form.tsx                # Criação com upload de imagens
+    request-detail.tsx              # Detalhes + status actions + delete
+    request-attachments.tsx         # Grid de anexos com preview de imagens
+    request-edit-dialog.tsx         # Edição de solicitação
+    status-actions.tsx              # Botões de transição por papel
+    request-card.tsx                # Card de listagem
+  ui/                               # shadcn/ui (Radix UI + CVA)
+    avatar, badge, button, card, dialog, dropdown-menu, input, label,
+    popover, select, separator, sheet, table, textarea
 ```
+
+> A nomenclatura real é **kebab-case** (`request-form.tsx`), não PascalCase.
 
 ### Serviços
 
+Camada de acesso à API (todos usam a instância `api` do Axios, `baseURL: "/api"`):
+
 ```
 services/
-  auth.ts          # loginService, registerService, getMeService, logoutService
-  users.ts         # getMe, updateMe
-  requests.ts      # listRequests, createRequest, getRequest, updateRequest, deleteRequest
+  auth.ts          # login, register, verifyEmail, forgotPassword, resetPassword,
+                   # resendConfirmation, getMeService (/users/me), logoutService
+  users.ts         # getMe, updateMe, listUsers, updateUser, listProspects,
+                   # listMembers, updateUserAccess, addUserMembership,
+                   # removeUserMembership
+  requests.ts      # listRequests, getRequest, createRequest, updateRequest,
+                   # updateRequestStatus, deleteRequest
   attachments.ts   # uploadAttachment, getAttachmentsByRequest, deleteAttachment, uploadAvatar
-  condominium.ts   # CRUD de condomínios
+  condominium.ts   # getCondominium, searchCondominiums, createCondominium,
+                   # getDashboardStats, joinCondominium
 ```
+
+`lib/` contém apenas módulos de decisão pura, sem I/O: `axios.ts` (instâncias + interceptor de refresh), `error-handler.ts` (mensagens por código HTTP), `utils.ts` (`cn()`), `condominium-link.ts` (o seletor de condomínio mostra o quê) e `admin-users.ts` (rótulos, status e filtros da tabela de usuários). **Não há** wrapper `fetch` alternativo — todo o tráfego HTTP passa pelo Axios.
+
+As regras de negócio ficam fora do componente de propósito: o ambiente de teste do web é `node` (`jest.config.ts`), sem React, então é assim que "usuário pendente não pode ser considerado ativo" e "filtro de condomínio é por vínculo, não pelo ponteiro ativo" viram teste de verdade, e não uma asserção sobre um snapshot de árvore.
+
+### Estado
+
+Sem Redux/Zustand/Jotai/TanStack Query. O estado global é React Context:
+
+- **`providers/index.tsx`** — `ThemeProvider` (`next-themes`, `attribute="class"`, `defaultTheme="dark"`, `enableSystem={false}`) envolvendo o `AuthProvider`
+- **`providers/auth-context.tsx`** — expõe `{ user, isAuthenticated, isLoading, login, register, verifyEmail, logout, updateUser }`. No mount chama `GET /users/me` para restaurar a sessão a partir do cookie
 
 ### Proteção de Rotas
 
-- **Middleware** (`middleware.ts`): verifica cookie `auth-token` para rotas protegidas (`/dashboard`). Redireciona não autenticados para `/login` e autenticados para `/dashboard` quando acessam `/login` ou `/register`.
-- **AuthProvider** (`providers/auth-context.tsx`): gerencia estado de autenticação no cliente (`user`, `token`, `isAuthenticated`, `isLoading`, `login()`, `logout()`, `updateUser()`). Restaura sessão do `localStorage` ao montar.
+- **Middleware** (`middleware.ts`): verifica o cookie `auth-token`. `protectedRoutes = ["/dashboard"]` → sem cookie, redireciona para `/login?redirect=<pathname>`. `authRoutes = ["/login", "/register", "/forgot-password", "/reset-password"]` → com cookie, redireciona para `/dashboard`.
+- **Roles**: o middleware **não** aplica autorização por papel — a checagem de papel acontece no client (renderização condicional no `DashboardShell`) e **no servidor, no `RolesGuard` da API**, que é a fronteira de segurança real.
 
 ### Comunicação com API
 
-Duas estratégias coexistem:
+Estratégia única: **same-origin via rewrite do Next.js**.
 
-1. **Axios** (`lib/axios.ts`): instância principal com interceptors que injetam Bearer token e redirecionam ao receber 401.
-2. **API Client** (`lib/api-client.ts`): wrapper genérico baseado em `fetch` com tratamento de erros.
+```
+Browser → POST /api/auth/login  (mesma origem)
+        → next.config.ts rewrites: /api/:path*  →  ${API_URL}/:path*
+        → NestJS
+```
 
-Todos os serviços atuais usam o Axios. O `api-client` está disponível para uso alternativo.
+`API_URL` é a **única** variável de ambiente do frontend e é avaliada em build time (também é `build arg` no Dockerfile). Sem ela, o rewrite é desativado com um warning no boot do Next.
+
+- `lib/axios.ts` usa `withCredentials: true` (os cookies viajam sozinhos — **nenhum token é injetado em header**)
+- No `401`, o interceptor chama `POST /auth/refresh` uma única vez sob um *promise lock*, replaya a requisição original e, se o refresh falhar, chama `POST /auth/logout` e redireciona para `/login`
 
 ---
 
@@ -194,11 +260,11 @@ Todos os serviços atuais usam o Axios. O `api-client` está disponível para us
 
 Contém definições de tipos que transitam entre frontend e backend:
 
-- **Enums** (`UserRole`, `RequestStatus`, `ServiceArea`, `AttachmentType`) — declarados como `const` + type export
-- **Interfaces** (`IUser`, `ICondominium`, `IRequest`, `IAttachment`, `IAuthResponse`, etc.)
-- **Inputs** (`ICreateUserInput`, `ICreateRequestInput`, `ICreateAttachmentInput`, `ILoginInput`, etc.)
+- **6 Enums** — `GlobalRole`, `CondominiumRole`, `EffectiveRole`, `MembershipStatus`, `RequestStatus`, `ServiceArea`, `AttachmentType` — declarados como `const` + type export (padrão compatível com Prisma 7). O `UserRole` monolítico foi dividido em `GlobalRole` (papel global, em `User.platformRole`) e `CondominiumRole` (papel por vínculo, em `CondominiumMembership.role`); `EffectiveRole` é a união dos dois, devolvida como `req.user.role`
+- **16 Interfaces** — `IUser`, `ICondominium`, `IMember`, `IRequest`, `IStatusHistoryEntry`, `IAttachment`, `IJwtPayload`, `ICurrentUser`, `IAuthResponse`, `IRegisterResult`, `IUserProspect`, `IDashboardStats`, `IRequestStats`, `IUserStats`, entre outras
+- **16 Inputs** — `ICreateUserInput`, `ICreateRequestInput`, `ICreateAttachmentInput`, `ILoginInput`, `IJoinCondominiumInput`, `IUpdateUserAccessInput`, entre outros
 
-O frontend consome via `transpilePackages` no `next.config.ts`; o backend implementa essas interfaces nos DTOs.
+O frontend consome via `transpilePackages` no `next.config.ts`; o backend implementa essas interfaces nos DTOs. Build com `tsc` (`dist/`), consumido por ambos os apps.
 
 ---
 
@@ -238,7 +304,20 @@ A interface adota uma abordagem **mobile-first**: todas as telas são projetadas
 
 ## Infraestrutura
 
-- **Banco**: PostgreSQL 15 via Docker Compose (`docker-compose.yaml`)
+- **Banco**: PostgreSQL 17. Não há serviço `postgres` no `docker-compose.yaml` — em dev vem da stack Supabase local (`supabase start`, porta 54322, alcançada via `host.docker.internal`); em produção, do Supabase Cloud
 - **Storage**: MinIO (portas 9000/9001) via Docker Compose com bucket `condo-app` criado automaticamente pelo container `minio-init`
-- **Task Pipeline**: Turborepo define dependências entre builds, testes e typecheck
-- **Testes**: Jest (backend: 12 suites / 89 testes)
+- **Serviços Compose**: `minio`, `minio-init`, `migrate` (roda `prisma migrate deploy`), `api`, `web`. O `api` depende de `migrate` (concluído com sucesso) e de `minio` (healthy)
+- **Task Pipeline**: Turborepo (`turbo.json`, chave `tasks`) define dependências entre `build`, `test`, `typecheck`, `lint`, `dev` e `docker`
+- **CI**: `.github/workflows/ci.yml` com 3 jobs (`lint`, `test`, `build`) em Node 22. O job `test` sobe a stack Supabase local, extrai `DATABASE_URL`/`SUPABASE_*` de `supabase status -o env` e roda a suíte contra o banco migrado
+- **Dockerfiles**: multi-stage em `node:22-alpine`, usuário não-root `appuser` (uid 1001)
+
+### Testes
+
+| Workspace | Suites | Testes | Comando |
+|-----------|--------|--------|---------|
+| `apps/api` | 22 | 243 | `npm run test -w @condo-app/api` |
+| `apps/web` | 8 | 76 | `npm run test -w web` |
+
+*Verificado em 2026-09-27. `apps/api` também tem 1 spec e2e (`test/app.e2e-spec.ts`), executado à parte via `npm run test:e2e -w @condo-app/api`.*
+
+> Os números podem derivar conforme a suíte cresce. Para recontar: `npm run test -w @condo-app/api` e `npm run test -w web`.

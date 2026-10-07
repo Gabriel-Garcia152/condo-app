@@ -14,7 +14,7 @@ import {
   MembershipStatus,
   RequestStatus,
   ServiceArea,
-  UserRole,
+  CondominiumRole,
 } from "@condo-app/shared-types";
 import type { IDashboardStats } from "@condo-app/shared-types";
 import { useAuth } from "@/providers/auth-context";
@@ -59,11 +59,14 @@ const MEMBERSHIP_ORDER: {
   { key: MembershipStatus.REJECTED, label: "Recusados", color: "#ef4444" },
 ];
 
-const ROLE_ORDER: { key: UserRole; label: string; color: string }[] = [
-  { key: UserRole.SYNDIC, label: "Síndico", color: "#8b5cf6" },
-  { key: UserRole.RESIDENT, label: "Morador", color: "#3b82f6" },
-  { key: UserRole.WORKER, label: "Prestador", color: "#f97316" },
-  { key: UserRole.ADMIN, label: "Admin", color: "#71717a" },
+/**
+ * Este gráfico é por role **de vínculo**. Roles globais (`WORKER`,
+ * `PLATFORM_ADMIN`) não aparecem aqui: elas não são moradores nem síndicos
+ * deste condomínio.
+ */
+const ROLE_ORDER: { key: CondominiumRole; label: string; color: string }[] = [
+  { key: CondominiumRole.SYNDIC, label: "Síndico", color: "#8b5cf6" },
+  { key: CondominiumRole.RESIDENT, label: "Morador", color: "#3b82f6" },
 ];
 
 interface BarDatum {
@@ -210,7 +213,7 @@ export default function EstatisticasPage() {
 
   if (!user) return null;
 
-  if (user.role !== UserRole.SYNDIC || !user.condominiumId) {
+  if (user.role !== CondominiumRole.SYNDIC || !user.condominiumId) {
     return (
       <div className="text-center py-20">
         <div className="flex justify-center mb-4 text-muted-foreground">
@@ -259,7 +262,7 @@ export default function EstatisticasPage() {
   const roleData = ROLE_ORDER.map((o) => ({
     label: o.label,
     color: o.color,
-    value: stats?.users.byRole[o.key] ?? 0,
+    value: stats?.users.byCondominiumRole[o.key] ?? 0,
   })).filter((d) => d.value > 0);
 
   const pendingMembers = membershipData.find(

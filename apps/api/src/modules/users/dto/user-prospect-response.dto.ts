@@ -1,7 +1,8 @@
 import { ApiProperty } from '@nestjs/swagger';
-import { UserRole } from '@condo-app/shared-types';
+import { CondominiumRole } from '@condo-app/shared-types';
+import type { IUserProspect } from '@condo-app/shared-types';
 
-export class UserProspectResponseDto {
+export class UserProspectResponseDto implements IUserProspect {
   @ApiProperty()
   userId!: string;
 
@@ -11,8 +12,9 @@ export class UserProspectResponseDto {
   @ApiProperty()
   email!: string;
 
-  @ApiProperty({ enum: UserRole })
-  role!: UserRole;
+  /** Role do vínculo solicitado. */
+  @ApiProperty({ enum: CondominiumRole })
+  role!: CondominiumRole;
 
   @ApiProperty()
   condominiumId!: string;
@@ -21,5 +23,5 @@ export class UserProspectResponseDto {
   condominiumName!: string;
 
   @ApiProperty()
-  requestedAt!: Date;
+  requestedAt!: string;
 }

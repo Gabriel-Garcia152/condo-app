@@ -3,7 +3,10 @@
 import { useState, useEffect, useCallback, useMemo } from "react";
 import Link from "next/link";
 import type { IRequest } from "@condo-app/shared-types";
-import { RequestStatus, ServiceArea } from "@condo-app/shared-types";
+import {
+  RequestStatus,
+  ServiceArea,
+} from "@condo-app/shared-types";
 import { listRequests } from "@/services/requests";
 import { useAuth } from "@/providers/auth-context";
 import { getCondominium } from "@/services/condominium";

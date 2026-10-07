@@ -3,7 +3,12 @@
 import { useState, useEffect, useCallback } from "react";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import type { IRequest, IAttachment } from "@condo-app/shared-types";
-import { UserRole, RequestStatus, AttachmentType } from "@condo-app/shared-types";
+import {
+  RequestStatus,
+  AttachmentType,
+  CondominiumRole,
+  GlobalRole,
+} from "@condo-app/shared-types";
 import { getRequest, deleteRequest } from "@/services/requests";
 import { getAttachmentsByRequest } from "@/services/attachments";
 import { useAuth } from "@/providers/auth-context";
@@ -71,20 +76,20 @@ export default function RequestDetailPage() {
   }, [id, router]);
 
   const canDelete =
-    user?.role === UserRole.ADMIN || user?.role === UserRole.SYNDIC;
+    user?.role === GlobalRole.PLATFORM_ADMIN || user?.role === CondominiumRole.SYNDIC;
 
   const isOwner = user?.id != null && request?.requesterId === user.id;
 
-  const canEdit = user?.role === UserRole.ADMIN || isOwner;
+  const canEdit = user?.role === GlobalRole.PLATFORM_ADMIN || isOwner;
 
   const canManageAttachments =
-    user?.role === UserRole.ADMIN ||
-    user?.role === UserRole.SYNDIC ||
+    user?.role === GlobalRole.PLATFORM_ADMIN ||
+    user?.role === CondominiumRole.SYNDIC ||
     (isOwner &&
-      (user?.role !== UserRole.RESIDENT || request?.status === RequestStatus.OPEN));
+      (user?.role !== CondominiumRole.RESIDENT || request?.status === RequestStatus.OPEN));
 
   const allowedAttachmentTypes =
-    user?.role === UserRole.RESIDENT
+    user?.role === CondominiumRole.RESIDENT
       ? [AttachmentType.ISSUE_EVIDENCE]
       : [
           AttachmentType.ISSUE_EVIDENCE,

@@ -1,19 +1,15 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import {
-  Buildings,
-  Hourglass,
-  Prohibit,
-  WarningCircle,
-} from "@phosphor-icons/react";
+import { Buildings, Hourglass, Prohibit, WarningCircle } from "@phosphor-icons/react";
 import type { ICondominium } from "@condo-app/shared-types";
 import { MembershipStatus } from "@condo-app/shared-types";
 import { useAuth } from "@/providers/auth-context";
 import { getMe } from "@/services/users";
-import { joinCondominium } from "@/services/condominium";
 import { getJoinCondominiumErrorMessage } from "@/lib/error-handler";
+import { joinCondominium } from "@/services/condominium";
 import { CondominiumSearch } from "@/components/condominium/condominium-search";
+import { JoinCondominiumDialog } from "@/components/condominium/join-condominium-dialog";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -23,6 +19,14 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 
+/**
+ * Tela de bloqueio do painel para quem não tem vínculo aprovado.
+ *
+ * Só aparece quando o painel decide bloquear (ver `isBlocked` em
+ * `dashboard/page.tsx`). O pedido de entrada em **outros** condomínios mora
+ * em `JoinCondominiumDialog`, acessível pelo switcher mesmo para quem já está
+ * aprovado — ver seção 6.1 do plano.
+ */
 export function PendingApproval() {
   const { user, updateUser } = useAuth();
   const [selected, setSelected] = useState<ICondominium | null>(null);
@@ -79,6 +83,15 @@ export function PendingApproval() {
             às funcionalidades. Esta página é atualizada automaticamente.
           </CardDescription>
         </CardHeader>
+        <CardContent className="flex justify-center">
+          <JoinCondominiumDialog
+            trigger={
+              <Button type="button" variant="outline">
+                Solicitar entrada em outro condomínio
+              </Button>
+            }
+          />
+        </CardContent>
       </Card>
     );
   }
@@ -97,6 +110,17 @@ export function PendingApproval() {
             outro condomínio.
           </CardDescription>
         </CardHeader>
+        {/* O texto acima promete solicitar entrada em outro condomínio: o
+            botão precisa existir, senão a promessa fica falsa. */}
+        <CardContent className="flex justify-center">
+          <JoinCondominiumDialog
+            trigger={
+              <Button type="button" variant="outline">
+                Solicitar entrada em outro condomínio
+              </Button>
+            }
+          />
+        </CardContent>
       </Card>
     );
   }

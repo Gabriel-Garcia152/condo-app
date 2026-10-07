@@ -1,10 +1,24 @@
 # Plano de Desenvolvimento — PWA (Instalável + Leitura Offline)
 
-**Status:** Aprovado — pronto para implementação
+**Status:** Aprovado — **ainda não implementado** (confirmado em 2026-09-27: sem `manifest.ts`, sem `sw.js`, sem `next-pwa`)
 **Revisão:** 2026-09-14 — fase 1: instalável + leitura offline; hooks de push apenas reservados no service worker (sem backend); particionamento de cache por usuário recomendado (decisão pendente)
-**Escopo:** frontend apenas (`@condo-app/web`) — backend e infra **não mudam**
+**Escopo:** frontend apenas (workspace npm `web`, em `apps/web`) — backend e infra **não mudam**
 **Framework:** Next.js 16.2.9 (App Router) + `@ducanh2912/next-pwa` (Workbox)
 **Relacionado:** [ADR-0002](../adr/0002-cross-origin-authentication-strategy.md) (rewrites `/api/*`, adota-se same-origin no SW), [ADR-0003](../adr/0003-supabase-auth-migration.md) (cookies httpOnly)
+
+> **Plano ativo — NÃO é histórico.** Use-o como guia de implementação.
+> **Conferido contra o código em 2026-09-27.** Cinco correções aplicadas, para que o plano não
+> produza código incompatível com o monorepo atual:
+> 1. O workspace do web se chama **`web`**, não `@condo-app/web` (só a API usa escopo). Todos os
+>    comandos `pnpm -w @condo-app/web …` foram convertidos para `npm run -w web …`.
+> 2. O repositório é **npm** (`package-lock.json`), não pnpm — todos os comandos usam `npm`.
+> 3. As rotas cacheadas estavam no plural: o código usa o **singular** (`/api/request`,
+>    `/api/condominium`), e `GET /api/attachments/by-request/:id` também. `GET /api/requests/:id`
+>    virou `GET /api/request/:id`; `GET /api/users/me` existe (`/users/me`, antes de `/:id`).
+> 4. O `runtimeCaching` de imagens deve mirar `/uploads/*` **via rewrites na Vercel** — o proxy
+>    `/api/*` não cobre `/uploads`, então em produção essa origem é cross-origin.
+> 5. `GET /health` existe e não `GET /health/live` como única opção; `GET /condominium/:id/stats`
+>    e `GET /users/prospects` também são leituras cacheáveis relevantes.
 
 ---
 
@@ -59,7 +73,7 @@ que é "hoje zero": manifest, ícones, metadados móveis e o service worker.
 ## Etapas
 
 ### 1. Dependência e configuração do build
-- Instalar `@ducanh2912/next-pwa` como dependência de `@condo-app/web` (Workbox embarcado).
+- Instalar `@ducanh2912/next-pwa` como dependência do workspace `web` (Workbox embarcado).
 - Ajustar `next.config.ts`:
   - `withPWA({ dest: "public", register: false, disable: NODE_ENV === "development",
     disableWorkboxWarningsToLogs: true, workboxOptions: { ... } })`.
@@ -67,7 +81,7 @@ que é "hoje zero": manifest, ícones, metadados móveis e o service worker.
     rewrites de `/api/*` (`next.config.ts:8-21`).
   - **Risco de integração:** o plugin é CJS; se o loader rejeitar o uso em `next.config.ts`
     (TS), converter para `next.config.mjs` mantendo o mesmo `default export`.
-- `.gitignore` de `@condo-app/web`: ignorar artefatos de build do SW
+- `.gitignore` do `apps/web`: ignorar artefatos de build do SW
   (`public/sw.js`, `public/sw.js.map`, `public/workbox-*.js`, `public/precache-manifest.*`).
 
 ### 2. Manifest + metadados (nativo App Router)
@@ -83,7 +97,7 @@ que é "hoje zero": manifest, ícones, metadados móveis e o service worker.
     `formatDetection`, `icons.apple: "/icons/apple-touch-icon.png"` (Anexo B).
 
 ### 3. Ícones
-- Adicionar `sharp` como devDependency de `@condo-app/web`.
+- Adicionar `sharp` como devDependency do `apps/web`.
 - Script `apps/web/scripts/generate-icons.mjs` (Anexo E): gera e grava em `public/icons/`:
   `icon-192.png`, `icon-512.png`, `maskable-512.png` (safe-zone ≥ 80%), `apple-touch-icon.png` (180px).
 - Rodar 1x e **commitar os PNGs** (runtime não depende de `sharp`).
@@ -98,9 +112,14 @@ que é "hoje zero": manifest, ícones, metadados móveis e o service worker.
   2. **Auth**: `{ urlPattern: ({url}) => url.pathname.startsWith("/api/auth"), handler: "NetworkOnly" }`
      — sessão/tokens nunca cacheados.
   3. **GETs de leitura autenticados**: `NetworkFirst` (TTL ~5 min) com regex sobre pathname:
-     `/api/requests`, `/api/requests/:id`, `/api/attachments/by-request/:id`, `/api/users/me`,
-     `/api/condominium`, `/api/condominium/:id/members`, `/api/health`. Offline → última resposta sincronizada.
+     `/api/request`, `/api/request/:id`, `/api/attachments/by-request/:id`, `/api/users/me`,
+     `/api/condominium`, `/api/condominium/:id/members`, `/api/condominium/:id/stats`,
+     `/api/users/prospects`, `/api/health`. Offline → última resposta sincronizada.
   4. **Imagens `/uploads/*`**: `CacheFirst` (nomes uuid imutáveis), `maxAgeSeconds` ~30d.
+     ⚠️ O rewrite do `next.config.ts` cobre **apenas `/api/:path*`** — `/uploads` **não** é
+     proxied. Em produção (Vercel) essa URL é cross-origin e a regra `CacheFirst` só funciona
+     para o próprio domínio. Opções: adicionar um rewrite para `/uploads/:path*` ou tratar
+     `/uploads` como `StaleWhileRevalidate` cross-origin. Ver *Decisões em aberto*.
   5. **Mutações** (POST/PUT/PATCH/DELETE): não casam nenhuma regra → rede pura (padrão).
 - **Custom worker** (`customWorkerSrc` do plugin) — Anexo D — com handlers `push`,
   `notificationclick`, `notificationclose` e constante `VAPID_PUBLIC_KEY = ""` (placeholder).
@@ -123,7 +142,7 @@ Sem esse item, o cache compartilhado é o comportamento padrão (risco documenta
 - App code de dados **não muda**: o cache de leitura é resolvido no SW.
 
 ### 6. Verificação e validação
-- `pnpm lint`, `pnpm test`, `pnpm build` (CI local — approved).
+- `npm run lint`, `npm run test`, `npm run build` (na raiz; os workspaces têm os scripts).
 - Build de produção (`next start`) e checklist manual:
   - [ ] Toolbar Chrome → Lighthouse PWA ≥ 90 / installable
   - [ ] Prompt "Adicionar à tela inicial" aparece; ícones 192/512/maskable OK
@@ -173,10 +192,18 @@ Sem esse item, o cache compartilhado é o comportamento padrão (risco documenta
    `next.config.mjs` (mesmo `default export`) — sem perda de config.
 5. **Navegação offline depende de 1ª visita online** (NetworkFirst de navigations não
    pré-cacheia HTML SSR). Comportamento esperado; o shell vira "ultima sessão".
-6. **Compatibilidade Workbox × Next 16.** Validar na primeira execução do `pnpm build`
+6. **Compatibilidade Workbox × Next 16.** Validar na primeira execução do `npm run build`
    (versões do plugin vs framework) antes de avançar as etapas 4-6.
 7. **`start_url: "/dashboard"` redireciona para `/login` quando deslogado**
    (`middleware.ts:21-25`) — instalação abre login se a sessão expirou; comportamento aceito.
+8. **`/uploads` não é coberto pelos rewrites** (o `next.config.ts` só faz proxy de `/api/:path*`).
+   Em produção, a `CacheFirst` da regra 4 do Anexo C só cachearia se a imagem servida estiver
+   na **mesma origem** do app — o que não é o caso. **Decidir entre:**
+   (a) adicionar `source: "/uploads/:path*"` aos rewrites; ou
+   (b) trocar a regra 4 para `StaleWhileRevalidate` e aceitar cross-origin; ou
+   (c) usar `S3_PUBLIC_URL`/`LOCAL_PUBLIC_URL` como origem e deixar o SW tratar o host.
+   Recomendação: (a) — mantém a mesma origem e o `httpOnly` do middleware de `/uploads` continua
+   valendo.
 
 ---
 
@@ -268,9 +295,14 @@ runtimeCaching: [
     handler: "NetworkOnly",
   },
   // 3. GETs de leitura autenticados — NetworkFirst (último dado sincronizado offline)
+  //    Rotas conferidas contra os controllers em 2026-09-27: /request (singular),
+  //    /attachments/by-request, /users/me, /users/prospects, /condominium,
+  //    /condominium/:id/members, /condominium/:id/stats, /health.
   {
     urlPattern: ({ url }) =>
-      /^\/(api\/(requests|attachments\/by-request|users\/me|condominium|health))/.test(url.pathname),
+      /^\/(api\/(request|attachments\/by-request|users\/(me|prospects)|condominium|health))/.test(
+        url.pathname,
+      ),
     handler: "NetworkFirst",
     options: {
       cacheName: "condo-app-api",
@@ -280,6 +312,7 @@ runtimeCaching: [
     },
   },
   // 4. Imagens /uploads/* — nomes uuid imutáveis → CacheFirst
+  //    ⚠️ Requer rewrite de /uploads no next.config.ts em produção (ver *Decisões em aberto*)
   {
     urlPattern: ({ url }) => url.pathname.startsWith("/uploads"),
     handler: "CacheFirst",
@@ -338,7 +371,7 @@ self.addEventListener("notificationclick", (event) => {
 ## Anexo E — Geração de ícones (`sharp`, dev-only)
 
 ```js
-// apps/web/scripts/generate-icons.mjs — pnpm -w @condo-app/web exec node scripts/generate-icons.mjs
+// apps/web/scripts/generate-icons.mjs — npm run -w web exec node scripts/generate-icons.mjs
 import sharp from "sharp";
 import { mkdir } from "node:fs/promises";
 

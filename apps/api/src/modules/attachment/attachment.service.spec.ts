@@ -7,7 +7,11 @@ import {
   ForbiddenException,
   BadRequestException,
 } from '@nestjs/common';
-import { UserRole, MembershipStatus } from '@condo-app/shared-types';
+import {
+  CondominiumRole,
+  GlobalRole,
+  MembershipStatus,
+} from '@condo-app/shared-types';
 
 const mockPrismaService = {
   request: { findUnique: jest.fn() },
@@ -38,20 +42,20 @@ const mockRequest = {
 
 const adminUser = {
   id: 'admin1',
-  role: UserRole.ADMIN,
+  role: GlobalRole.PLATFORM_ADMIN,
   condominiumId: 'condo1',
 };
 
 const syndicUser = {
   id: 'syndic1',
-  role: UserRole.SYNDIC,
+  role: CondominiumRole.SYNDIC,
   condominiumId: 'condo1',
   membershipStatus: MembershipStatus.APPROVED,
 };
 
 const workerUser = {
   id: 'worker1',
-  role: UserRole.WORKER,
+  role: GlobalRole.WORKER,
   condominiumId: null,
 };
 
@@ -165,7 +169,7 @@ describe('AttachmentService', () => {
 
       const residentUser = {
         id: 'resident1',
-        role: UserRole.RESIDENT,
+        role: CondominiumRole.RESIDENT,
         condominiumId: 'condo1',
         membershipStatus: MembershipStatus.APPROVED,
       };
@@ -188,7 +192,7 @@ describe('AttachmentService', () => {
 
       const residentUser = {
         id: 'resident1',
-        role: UserRole.RESIDENT,
+        role: CondominiumRole.RESIDENT,
         condominiumId: 'condo1',
         membershipStatus: MembershipStatus.APPROVED,
       };
@@ -222,7 +226,7 @@ describe('AttachmentService', () => {
 
       const residentOwner = {
         id: 'user1',
-        role: UserRole.RESIDENT,
+        role: CondominiumRole.RESIDENT,
         condominiumId: 'condo1',
         membershipStatus: MembershipStatus.APPROVED,
       };
@@ -241,7 +245,7 @@ describe('AttachmentService', () => {
 
       const pendingResident = {
         id: 'user1',
-        role: UserRole.RESIDENT,
+        role: CondominiumRole.RESIDENT,
         condominiumId: 'condo1',
         membershipStatus: MembershipStatus.PENDING,
       };
@@ -260,7 +264,7 @@ describe('AttachmentService', () => {
 
       const residentOwner = {
         id: 'user1',
-        role: UserRole.RESIDENT,
+        role: CondominiumRole.RESIDENT,
         condominiumId: 'condo1',
         membershipStatus: MembershipStatus.APPROVED,
       };
@@ -387,7 +391,7 @@ describe('AttachmentService', () => {
 
       const pendingResident = {
         id: 'user1',
-        role: UserRole.RESIDENT,
+        role: CondominiumRole.RESIDENT,
         condominiumId: 'condo1',
         membershipStatus: MembershipStatus.PENDING,
       };
@@ -415,7 +419,7 @@ describe('AttachmentService', () => {
 
       const residentOwner = {
         id: 'user1',
-        role: UserRole.RESIDENT,
+        role: CondominiumRole.RESIDENT,
         condominiumId: 'condo1',
         membershipStatus: MembershipStatus.APPROVED,
       };
@@ -443,7 +447,7 @@ describe('AttachmentService', () => {
 
       const otherResident = {
         id: 'userX',
-        role: UserRole.RESIDENT,
+        role: CondominiumRole.RESIDENT,
         condominiumId: 'condo1',
         membershipStatus: MembershipStatus.APPROVED,
       };
@@ -473,7 +477,7 @@ describe('AttachmentService', () => {
 
       const residentOwner = {
         id: 'user1',
-        role: UserRole.RESIDENT,
+        role: CondominiumRole.RESIDENT,
         condominiumId: 'condo1',
         membershipStatus: MembershipStatus.APPROVED,
       };

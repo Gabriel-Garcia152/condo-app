@@ -9,12 +9,15 @@ Plataforma para centralizar solicitações de manutenção em condomínios, cone
 ```text
 condo-app/
 ├── apps/
-│   ├── api/          # Backend (NestJS + Prisma + PostgreSQL + MinIO)
+│   ├── api/          # Backend (NestJS + Prisma + Supabase Auth + MinIO)
 │   └── web/          # Frontend (Next.js + React + Tailwind)
 ├── packages/
-│   └── shared-types/ # Contratos compartilhados (enums, interfaces, inputs)
+│   └── shared-types/ # Contratos compartilhados (@condo-app/shared-types)
 ├── docs/             # Documentação técnica (veja docs/README.md)
+├── supabase/         # Stack local do Supabase (PostgreSQL 17 + GoTrue) e config.toml
 ├── docker-compose.yaml
+├── docker-compose.prod.yaml
+├── turbo.json
 └── package.json
 ```
 
@@ -22,7 +25,7 @@ condo-app/
 
 ## Pré-requisitos
 
-- Node.js >= 20
+- Node.js >= 22 (Dockerfiles e CI usam `node:22-alpine`)
 - npm (workspaces)
 - Supabase CLI (`npx supabase`) — banco PostgreSQL + GoTrue (Auth) locais
 - Docker (MinIO para storage de imagens)
@@ -36,7 +39,7 @@ condo-app/
 npm install
 
 # 2. Build dos pacotes compartilhados
-npm run -w packages/shared-types build
+npm run -w @condo-app/shared-types build
 
 # 3. Copiar variáveis de ambiente
 cp apps/api/.env.example apps/api/.env
@@ -64,10 +67,10 @@ SUPABASE_SERVICE_ROLE_KEY="<do supabase status>" \
 npm run -w @condo-app/api prisma:seed
 
 # 10. Iniciar API (http://localhost:3000)
-npm run start:dev -w apps/api
+npm run dev -w @condo-app/api
 
 # 11. Em outro terminal, iniciar o frontend (http://localhost:3001)
-npm run dev -w apps/web
+npm run dev -w web
 ```
 
 > Alternativa aos passos 8–11: `npm run dev` na raiz usa **Turborepo** para subir shared-types (build), API (gera Prisma Client via predev) e web em paralelo.
@@ -115,8 +118,8 @@ Backend NestJS com autenticação via Supabase Auth (GoTrue), CRUD de usuários/
 Comandos úteis:
 
 ```bash
-npm run test -w apps/api          # Testes unitários (236 testes)
-npm run -w apps/api prisma:studio # Interface do banco
+npm run test -w @condo-app/api    # Testes unitários (22 suites / 243 testes)
+npm run -w @condo-app/api prisma:studio # Interface do banco
 ```
 
 ### Web (`apps/web`)
@@ -136,7 +139,7 @@ Autenticação via **Supabase Auth (GoTrue)** — Supabase é a fonte de identid
 5. Middleware do Next.js verifica o cookie e protege rotas como `/dashboard`.
 6. Recuperação de senha: `/forgot-password` → `POST /auth/forgot-password`; o link de redefinição (GoTrue) abre `/reset-password` → `POST /auth/reset-password`.
 7. Sessões pendentes/recusadas (`PENDING`/`REJECTED`) podem se autenticar (para o próprio `/users/me`) mas recebem `403` em recursos que exigem aprovação.
-8. Logout via `POST /auth/logout` — revoga a sessão no GoTrue e limpa os cookies no servidor.
+8. Logout via `POST /auth/logout` — **apenas limpa os dois cookies** no servidor. Não há revogação no GoTrue: o refresh token continua válido até expirar (~30d) ou até a próxima rotação.
 
 ---
 
@@ -184,7 +187,7 @@ Anexos de solicitações e avatares de usuário são salvos via `POST /attachmen
 
 | Camada | Tecnologias |
 |--------|-------------|
-| Backend | Node.js, NestJS, Prisma 7, Supabase Auth (GoTrue), JWKS, PostgreSQL 15, MinIO (S3), class-validator, AWS SDK |
+| Backend | Node.js, NestJS, Prisma 7, Supabase Auth (GoTrue), JWKS, PostgreSQL 17, MinIO (S3), class-validator, AWS SDK |
 | Frontend | Next.js 16, React 19, Tailwind CSS v4, shadcn/ui, Axios, Phosphor Icons |
 | Compartilhado | TypeScript, npm workspaces |
 | Infra | Docker Compose (MinIO, MinIO Init, API, Web) + Supabase CLI, Helmet, Rate Limiting, Cookie HttpOnly, DB Indexes, Optimistic Locking |
@@ -208,18 +211,22 @@ Anexos de solicitações e avatares de usuário são salvos via `POST /attachmen
 - [x] Rate limiting global (APP_GUARD)
 - [x] Swagger condicional (SWAGGER_ENABLED)
 - [x] Dockerfiles multi-stage (API + Web)
-- [x] Docker Compose completo (PostgreSQL + MinIO + API + Web)
+- [x] Docker Compose (MinIO + API + Web) — o PostgreSQL local é a stack do Supabase CLI
 - [x] Cookie HttpOnly para JWT (access + refresh)
 - [x] Auth para /uploads
 - [x] Global exception filter
 - [x] DB indexes
 - [x] Validação de token via JWKS + fallback HS256
-- [x] Password strength validation
-- [x] Healthcheck endpoint (/health)
+- [x] Healthcheck endpoint (`/health`, `/health/live`, `/health/ready`)
 - [x] Graceful shutdown (enableShutdownHooks)
 - [x] Optimistic locking para status
 - [x] Structured audit log
 - [x] Stale request cleanup (cron)
+- [x] Fluxo de aprovação de acesso (`GET /users/prospects`, `PATCH /users/:id/access`)
+- [ ] Troca de condomínio ativa + role por condomínio — parcial: ver [`docs/plans/MULTI_CONDOMINIUM_PLAN.md`](docs/plans/MULTI_CONDOMINIUM_PLAN.md)
+- [ ] Orçamento (`Budget`) e avaliação (`Rating`) — existem no schema, sem módulo nem UI
+- [ ] PWA instalável + leitura offline — ver [`docs/plans/PWA_IMPLEMENTATION_PLAN.md`](docs/plans/PWA_IMPLEMENTATION_PLAN.md)
+- [ ] Termos legais e política de privacidade — ver [`docs/plans/LEGAL_TERMS_PRIVACY_PLAN.md`](docs/plans/LEGAL_TERMS_PRIVACY_PLAN.md)
 - [ ] Notificações em tempo real
 - [ ] Aplicativo mobile
 - [ ] Integrações externas (nota fiscal, pagamentos)

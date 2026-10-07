@@ -1,25 +1,30 @@
 # ADR-0002: Estratégia de Autenticação Cross-Origin (Vercel + Render)
 
-**Status:** Proposed
+**Status:** Accepted
 **Date:** 2026-07-30
+**Last reviewed:** 2026-09-27
 **Deciders:** Dev team
+
+> **Revisão 2026-09-27.** O status era `Proposed`, mas **toda** a implementação descrita nas seçõesOpções/Consequências está no código: rewrites ativos em `next.config.ts`, `sameSite: 'lax'`, `baseURL: "/api"` no Axios e `middleware.ts` reativado protegendo `/dashboard`. O "Fluxo Atual" abaixo descreve o estado **anterior** à decisão e foi mantido como registro histórico.
+>
+> Uma dependência posterior: a origem da identidade passou a ser o Supabase Auth — ver [`0003-supabase-auth-migration.md`](0003-supabase-auth-migration.md). As duas ADRs são complementares: esta resolve **como o cookie chega ao browser**, a 0003 resolve **quem emite o token**.
 
 ---
 
 ## Context
 
-O sistema atualmente usa **JWT armazenado em cookie httpOnly** (`auth-token`) para autenticação. Em produção, o frontend (Next.js) roda na **Vercel** e o backend (NestJS) no **Render**, em domínios diferentes:
+Na data da decisão, o sistema usava **JWT armazenado em cookie httpOnly** (`auth-token`) para autenticação. Em produção, o frontend (Next.js) roda na **Vercel** e o backend (NestJS) no **Render**, em domínios diferentes:
 
-- Frontend: `condo-app.vercel.app`
-- Backend: `condo-api.onrender.com`
+- Frontend: deploy Vercel
+- Backend: deploy Render
 
-A configuração atual do cookie usa `sameSite: 'none'` com `secure: true` para permitir o envio cross-origin. No entanto, essa abordagem enfrenta problemas crescentes:
+A configuração original do cookie usava `sameSite: 'none'` com `secure: true` para permitir o envio cross-origin. No entanto, essa abordagem enfrentava problemas crescentes:
 
 1. **Bloqueio de third-party cookies** — Safari (ITP) e Firefox (ETP) bloqueiam cookies cross-origin por padrão. O Chrome está gradualmente eliminando suporte via iniciativa **Privacy Sandbox**.
 2. **Sem domínio próprio** — não é possível usar um domínio compartilhado entre frontend e backend (ex: `app.meudominio.com` + `api.meudominio.com` com cookie de domínio `.meudominio.com`).
 3. **Render free plan** — o backend desliga após 15 minutos de inatividade, adicionando latência de cold start que pode interagir mal com o timeout de funções serverless da Vercel.
 
-### Fluxo Atual
+### Fluxo Atual (na data da decisão — superado)
 
 ```
 Browser (vercel.app)
@@ -31,6 +36,8 @@ Browser (vercel.app)
   │                                         │
   │ GET /users/me (cookie: auth-token) ──► api.onrender.com
 ```
+
+> Hoje o browser fala **sempre** com a própria origem (`/api/*`) e a Vercel faz o proxy. O cookie é `sameSite: 'lax'` e `secure` é condicional a `NODE_ENV === 'production'`.
 
 ## Opções Avaliadas
 
@@ -269,9 +276,9 @@ export const api = axios.create({
 sameSite: "lax",  // antes: "none"
 ```
 
-### 4. Backend — `main.ts` (opcional)
+### 4. Backend — `main.ts` (opcional) — **não implementado**
 
-CORS pode ser simplificado já que as requisições virão do mesmo domínio via proxy. Manter apenas para desenvolvimento local:
+CORS pode ser simplificado já que as requisições virão do mesmo domínio via proxy. Mantido como sugestão para o futuro:
 
 ```ts
 const allowedOrigins = isProduction
@@ -279,7 +286,9 @@ const allowedOrigins = isProduction
   : ['http://localhost:3001'];
 ```
 
-### 5. Reativar `middleware.ts`
+> **Estado atual:** `main.ts` mantém CORS ativo em **todos** os ambientes, com `credentials: true` e whitelist de `CORS_ORIGIN` (split por vírgula, default `http://localhost:3001`). A simplificação acima não foi aplicada.
+
+### 5. Reativar `middleware.ts` — **implementado**
 
 Após confirmar que o cookie funciona como first-party, reativar a proteção de rotas no Edge:
 

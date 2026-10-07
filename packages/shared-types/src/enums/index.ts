@@ -1,4 +1,6 @@
-export { UserRole } from './user-role.js'
+export { GlobalRole } from './global-role.js'
+export { CondominiumRole } from './condominium-role.js'
+export type { EffectiveRole } from './effective-role.js'
 export { MembershipStatus } from './membership-status.js'
 export { RequestStatus } from './request-status.js'
 export { ServiceArea } from './service-area.js'

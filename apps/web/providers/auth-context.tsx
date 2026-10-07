@@ -22,6 +22,7 @@ import {
   logoutService,
   getMeService,
 } from "@/services/auth";
+import { switchActiveCondominium } from "@/services/users";
 
 interface AuthContextType {
   user: IUser | null;
@@ -32,6 +33,8 @@ interface AuthContextType {
   verifyEmail: (data: IVerifyEmailInput) => Promise<void>;
   logout: () => void;
   updateUser: (data: Partial<IUser>) => void;
+  /** Troca o condomínio ativo e devolve o usuário já com o novo escopo. */
+  switchCondominium: (condominiumId: string) => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
@@ -71,6 +74,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setUser((prev) => (prev ? { ...prev, ...data } : prev));
   }, []);
 
+  const switchCondominium = useCallback(async (condominiumId: string) => {
+    // O usuário devolvido já vem com `role` e `membershipStatus` resolvidos
+    // para o novo condomínio; recomputar localmente duplicaria a regra de
+    // precedência que mora no backend.
+    const updated = await switchActiveCondominium(condominiumId);
+    setUser(updated);
+  }, []);
+
   return (
     <AuthContext.Provider
       value={{
@@ -82,6 +93,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         verifyEmail,
         logout,
         updateUser,
+        switchCondominium,
       }}
     >
       {children}

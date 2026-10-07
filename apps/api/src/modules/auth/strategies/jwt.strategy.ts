@@ -2,8 +2,8 @@ import { Injectable, UnauthorizedException } from '@nestjs/common';
 import { PassportStrategy } from '@nestjs/passport';
 import { ExtractJwt, Strategy } from 'passport-jwt';
 import type { Request } from 'express';
-import { MembershipStatus } from '@condo-app/shared-types';
 import { PrismaService } from '../../prisma/prisma.service';
+import { resolveUserContext } from '../../../common/access/resolve-user-context';
 import {
   JwtVerifierService,
   type AuthTokenPayload,
@@ -51,10 +51,18 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
       select: {
         id: true,
         email: true,
-        role: true,
+        platformRole: true,
         condominiumId: true,
         companyId: true,
         isActive: true,
+        memberships: {
+          select: {
+            condominiumId: true,
+            status: true,
+            role: true,
+            condominium: { select: { name: true } },
+          },
+        },
       },
     });
 
@@ -66,28 +74,22 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
       throw new UnauthorizedException('Usuário inativo ou não encontrado');
     }
 
-    let membershipStatus: MembershipStatus | undefined;
-    if (user.condominiumId) {
-      const membership = await this.prisma.condominiumMembership.findUnique({
-        where: {
-          userId_condominiumId: {
-            userId: user.id,
-            condominiumId: user.condominiumId,
-          },
-        },
-        select: { status: true },
-      });
-      membershipStatus = membership?.status;
-    }
+    const context = resolveUserContext({
+      platformRole: user.platformRole,
+      condominiumId: user.condominiumId,
+      memberships: user.memberships,
+    });
 
     return {
       id: user.id,
       email: user.email,
-      role: user.role,
-      condominiumId: user.condominiumId,
+      role: context.role,
+      platformRole: user.platformRole,
+      condominiumId: context.condominiumId,
       companyId: user.companyId ?? undefined,
       isActive: user.isActive,
-      membershipStatus,
+      membershipStatus: context.membershipStatus,
+      memberships: context.approvedMemberships,
     };
   }
 }

@@ -1,24 +1,25 @@
 "use client";
 
 import Link from "next/link";
-import { Building, ClipboardText, Plus, User as UserIcon } from "@phosphor-icons/react";
+import { ClipboardText, Plus } from "@phosphor-icons/react";
 import { useAuth } from "@/providers/auth-context";
-import { Button } from "@/components/ui/button";
 import {
   Card,
-  CardContent,
   CardDescription,
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
 import { PendingApproval } from "@/components/condominium/pending-approval";
-import { UserRole, MembershipStatus } from "@condo-app/shared-types";
+import {
+  MembershipStatus,
+  CondominiumRole,
+} from "@condo-app/shared-types";
 
 export default function DashboardPage() {
   const { user } = useAuth();
 
   const isBlocked =
-    user?.role === UserRole.RESIDENT &&
+    user?.role === CondominiumRole.RESIDENT &&
     (!user.condominiumId ||
       user.membershipStatus === MembershipStatus.PENDING ||
       user.membershipStatus === MembershipStatus.REJECTED);
@@ -72,28 +73,6 @@ export default function DashboardPage() {
               </CardHeader>
             </Card>
           </Link>
-
-          <Card>
-            <CardHeader>
-              <div className="flex items-center gap-3">
-                <div className="flex size-10 items-center justify-center rounded-xl bg-emerald-50 text-emerald-600 dark:bg-emerald-950/50 dark:text-emerald-400">
-                  <Building size={22} weight="duotone" />
-                </div>
-                <CardTitle className="text-base">Condomínio</CardTitle>
-              </div>
-              <CardDescription>
-                acesso às funcionalidades do seu condomínio cadastrado
-              </CardDescription>
-            </CardHeader>
-            <CardContent>
-              <Link href="/dashboard/profile">
-                <Button variant="outline" size="sm">
-                  <UserIcon size={16} />
-                  Ver meu perfil
-                </Button>
-              </Link>
-            </CardContent>
-          </Card>
         </div>
       )}
     </div>

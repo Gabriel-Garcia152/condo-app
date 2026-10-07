@@ -145,20 +145,21 @@ flowchart TD
     C -- Tamanho OK --> D[FormData com arquivo]
     C -- Excede 2MB --> E[Erro: arquivo muito grande]
 
-    D --> F[PATCH /users/me/avatar]
-    F --> G{Upload para MinIO/S3}
-    G -- Sucesso --> H[Avatar antigo deletado]
-    H --> I[Novo avatarUrl salvo no User]
-    I --> J[Avatar atualizado no UI]
-    I --> K[localStorage + AuthContext atualizados]
-
+    D --> F["PATCH /users/me/avatar"]
+    F --> G{Validação server-side}
+    G -- MIME + magic bytes + tamanho --> H[Upload para MinIO/S3<br/>(pasta avatars/)]
     G -- Falha --> L[Erro: upload falhou]
+
+    H --> I[Avatar antigo deletado<br/>chave via getPublicUrl]
+    I --> J[Novo avatarUrl salvo em User]
+    J --> K[AuthContext.updateUser<br/>re-renderiza avatar]
 
     style E fill:#7f1d1d
     style L fill:#7f1d1d
-    style J fill:#14532d
     style K fill:#14532d
 ```
+
+> O avatar **não** é salvo no `localStorage` — o `AuthContext` é a única fonte no cliente, populado a partir de `GET /users/me`.
 
 ---
 
@@ -167,27 +168,69 @@ flowchart TD
 ```mermaid
 flowchart TD
     A[Usuário acessa /login] --> B[Preenche email + senha]
-    B --> C[POST /auth/login]
-    C --> D{Credenciais válidas?}
+    B --> C["POST /api/auth/login<br/>(mesma origem, com cookies)"]
+    C --> D{Backend valida<br/>no GoTrue?}
 
-    D -- Sim --> E[API retorna JWT + user]
-    D -- Não --> F[Erro 401: email/senha incorretos]
+    D -- Sim --> E[API define cookies httpOnly<br/>auth-token 1h + auth-refresh-token 30d]
+    D -- Não --> F[Erro 401<br/>ex.: 'E-mail ainda não confirmado' ou 'Credenciais inválidas']
 
-    E --> G[Token salvo no localStorage]
-    G --> H[Cookie auth-token definido]
-    H --> I[User salvo no AuthContext]
-    I --> J[Redireciona para /dashboard]
+    E --> G["GET /api/users/me<br/>(o cookie autentica)"]
+    G --> H[AuthContext recebe user<br/>— nada é salvo em localStorage]
+    H --> I[Redireciona para /dashboard]
 
-    J --> K[Middleware verifica cookie]
-    K --> L{Autenticado?}
-    L -- Sim --> M[Acessa rota protegida]
-    L -- Não --> N[Redireciona para /login]
+    I --> J{Rotas /dashboard?<br/>middleware.ts}
+    J -- Sem cookie --> N[Redireciona para /login?redirect=...]
+    J -- Com cookie --> M[Acessa rota protegida]
+    M --> K{Checagem de papel<br/>no servidor (RolesGuard)}
 
     F --> A
     N --> A
 
     style F fill:#7f1d1d
     style M fill:#14532d
+    style K fill:#14532d
+```
+
+> **Nenhum token é exposto ao JavaScript.** O browser envia os cookies automaticamente (`withCredentials: true`); o frontend fala apenas com a própria origem via rewrite `/api/* → ${API_URL}/*`.
+> Quando o access token expira, o interceptor do Axios chama `POST /auth/refresh` uma única vez (promise lock) e faz replay da requisição original.
+
+---
+
+## Fluxo de Confirmação de E-mail
+
+```mermaid
+flowchart TD
+    A[Usuário envia /register] --> B["POST /auth/register"]
+    B --> C[GoTrue cria em auth.users<br/>e envia e-mail de confirmação]
+    C --> D[Trigger on_auth_user_created<br/>cria public.User + Membership PENDING]
+    D --> E["UI mostra 'verifique seu e-mail'<br/>(sessão NÃO é aberta)"]
+    E --> F["Usuário clica no link<br/>(Inbucket em dev :54324)"]
+    F --> G["/auth/callback?token=..&email=..&type=email"]
+    G --> H["POST /auth/verify-email<br/>→ verifyOtp"]
+    H --> I[Cookies definidos]
+    I --> J[Trigger on_auth_user_updated<br/>reflete emailVerified]
+
+    style E fill:#7f1d1d
+    style J fill:#14532d
+```
+
+---
+
+## Fluxo de Recuperação de Senha
+
+```mermaid
+flowchart TD
+    A["/login → 'Esqueceu a senha?'"] --> B["/forgot-password"]
+    B --> C["POST /auth/forgot-password"]
+    C --> D[GoTrue envia e-mail<br/>com link /reset-password?token=..&type=recovery]
+    D --> E[Usuário abre o link]
+    E --> F["/reset-password?token=..&email=.."]
+    F --> G["POST /auth/reset-password"]
+    G --> H[verifyOtp type=recovery]
+    H --> I["auth.admin.updateUserById({ password })"]
+    I --> J[Redireciona para /login]
+
+    style J fill:#14532d
 ```
 
 ---
@@ -198,17 +241,37 @@ flowchart TD
 flowchart TD
     A[Usuário clica Excluir] --> B{Diálogo de confirmação}
     B -- Cancela --> C[Fecha diálogo]
-    B -- Confirma --> D[DELETE /requests/:id]
-    D --> E{Autorizado?}
+    B -- Confirma --> D["DELETE /request/:id<br/>(singular)"]
+    D --> E{Permitido?<br/>ADMIN ou SYNDIC do condomínio}
 
-    E -- Sim --> F[StatusHistory deletado em cascade]
-    F --> G[Attachments deletados]
-    G --> H[Request deletado]
-    H --> I[Card removido da lista]
-    I --> J[Redireciona para lista]
-
-    E -- Não --> K[Erro 403: não autorizado]
+    E -- Não --> K[403 Forbidden]
+    E -- Sim --> F["$transaction:<br/>StatusHistory → Budget →<br/>Attachment → Rating → Request"]
+    F --> G[Card removido da lista]
+    G --> J[Redireciona para /dashboard/requests]
 
     style K fill:#7f1d1d
-    style I fill:#14532d
+    style G fill:#14532d
+```
+
+> Os objetos do storage não são apagados nessa transação — apenas os registros. Ver [`DESIGN_PATTERNS.md`](DESIGN_PATTERNS.md#13-cascade-delete-pattern-transaction).
+
+---
+
+## Fluxo de Aprovação de Acesso
+
+```mermaid
+flowchart TD
+    A[RESIDENT sem condomínio ativo] --> B["POST /condominium/:id/join"]
+    B --> C[CondominiumMembership criada<br/>status PENDING]
+    C --> D[Membro aparece em<br/>GET /users/prospects]
+    D --> E["Síndico/Admin em /dashboard/moradores"]
+    E --> F{"PATCH /users/:id/access"}
+    F -- APPROVED --> G[Status APPROVED<br/>+ approvedById/approvedAt]
+    G --> H[User.condominiumId definido<br/>como condomínio ativo]
+    F -- REJECTED --> I[Status REJECTED]
+    I --> J[Membro pode autenticar<br/>mas recebe 403 nos recursos]
+
+    H --> K[Acesso liberado]
+    style K fill:#14532d
+    style J fill:#7f1d1d
 ```

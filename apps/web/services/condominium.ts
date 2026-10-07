@@ -1,13 +1,24 @@
 import type {
   ICondominium,
+  ICondominiumDetails,
   MembershipStatus,
   ICreateCondominiumInput,
+  IUpdateCondominiumInput,
   IDashboardStats,
 } from "@condo-app/shared-types";
 import { api } from "@/lib/axios";
 
 export async function getCondominium(id: string): Promise<ICondominium> {
   const response = await api.get<ICondominium>(`/condominium/${id}`);
+  return response.data;
+}
+
+export async function getCondominiumDetails(
+  id: string
+): Promise<ICondominiumDetails> {
+  const response = await api.get<ICondominiumDetails>(
+    `/condominium/${id}/details`
+  );
   return response.data;
 }
 
@@ -24,6 +35,17 @@ export async function createCondominium(
   data: ICreateCondominiumInput
 ): Promise<ICondominium> {
   const response = await api.post<ICondominium>("/condominium", data);
+  return response.data;
+}
+
+export async function updateCondominium(
+  id: string,
+  data: IUpdateCondominiumInput
+): Promise<ICondominiumDetails> {
+  const response = await api.patch<ICondominiumDetails>(
+    `/condominium/${id}`,
+    data
+  );
   return response.data;
 }
 

@@ -3,11 +3,11 @@ import { RequestController } from './request.controller';
 import { RequestService } from './request.service';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
-import { UserRole } from '@condo-app/shared-types';
+import { CondominiumRole } from '@condo-app/shared-types';
 
 const mockUser = {
   id: 'user1',
-  role: UserRole.RESIDENT,
+  role: CondominiumRole.RESIDENT,
   condominiumId: 'condo1',
 };
 
@@ -102,7 +102,7 @@ describe('RequestController', () => {
     it('should call RequestService.updateStatus with id, dto and user', async () => {
       const syndicUser = {
         id: 'syndic1',
-        role: UserRole.SYNDIC,
+        role: CondominiumRole.SYNDIC,
         condominiumId: 'condo1',
       };
       const dto = { status: 'PENDING' as const, comment: 'Aprovado' };

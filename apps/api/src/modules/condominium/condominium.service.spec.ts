@@ -6,7 +6,11 @@ import {
   NotFoundException,
   ForbiddenException,
 } from '@nestjs/common';
-import { UserRole, MembershipStatus } from '@condo-app/shared-types';
+import {
+  CondominiumRole,
+  GlobalRole,
+  MembershipStatus,
+} from '@condo-app/shared-types';
 
 const mockPrismaService = {
   condominium: {
@@ -18,6 +22,8 @@ const mockPrismaService = {
   },
   condominiumMembership: {
     upsert: jest.fn(),
+    findFirst: jest.fn(),
+    findUnique: jest.fn(),
     findMany: jest.fn(),
     groupBy: jest.fn(),
   },
@@ -126,12 +132,13 @@ describe('CondominiumService', () => {
   describe('join', () => {
     const residentUser = {
       id: 'user1',
-      role: UserRole.RESIDENT,
+      role: CondominiumRole.RESIDENT,
       condominiumId: null,
     };
 
     it('should create a PENDING membership for a resident', async () => {
       prisma.condominium.findUnique.mockResolvedValue(mockCondominium);
+      prisma.condominiumMembership.findUnique.mockResolvedValue(null);
       prisma.condominiumMembership.upsert.mockResolvedValue({
         status: 'PENDING',
       });
@@ -162,6 +169,75 @@ describe('CondominiumService', () => {
       expect(result).toEqual({ status: 'PENDING' });
     });
 
+    it('should let a SYNDIC join another condominium', async () => {
+      // Síndico profissional atende vários condomínios: prendê-lo ao primeiro
+      // onde foi promovido o deixava sem caminho para o segundo.
+      prisma.condominium.findUnique.mockResolvedValue(mockCondominium);
+      prisma.condominiumMembership.findUnique.mockResolvedValue(null);
+      prisma.condominiumMembership.upsert.mockResolvedValue({
+        status: 'PENDING',
+      });
+
+      const result = await service.join('condo1', {
+        id: 'syndic1',
+        role: CondominiumRole.SYNDIC,
+        condominiumId: 'outro-condo',
+      });
+
+      expect(result).toEqual({ status: 'PENDING' });
+      // O vínculo nasce RESIDENT (default do schema): `join()` não promove.
+      expect(prisma.condominiumMembership.upsert).toHaveBeenCalledWith({
+        where: {
+          userId_condominiumId: { userId: 'syndic1', condominiumId: 'condo1' },
+        },
+        update: {
+          status: 'PENDING',
+          approvedById: null,
+          approvedAt: null,
+        },
+        create: {
+          userId: 'syndic1',
+          condominiumId: 'condo1',
+          status: 'PENDING',
+        },
+      });
+    });
+
+    it('should not downgrade an already approved membership', async () => {
+      // Sem esta guarda o `upsert` rebaixaria para PENDING, e o próprio
+      // síndico derrubaria o próprio acesso.
+      prisma.condominium.findUnique.mockResolvedValue(mockCondominium);
+      prisma.condominiumMembership.findUnique.mockResolvedValue({
+        status: 'APPROVED',
+        role: 'SYNDIC',
+      });
+
+      const result = await service.join('condo1', {
+        id: 'syndic1',
+        role: CondominiumRole.SYNDIC,
+        condominiumId: 'condo1',
+      });
+
+      expect(result).toEqual({ status: 'APPROVED' });
+      expect(prisma.condominiumMembership.upsert).not.toHaveBeenCalled();
+    });
+
+    it('should resend a request that is still pending', async () => {
+      prisma.condominium.findUnique.mockResolvedValue(mockCondominium);
+      prisma.condominiumMembership.findUnique.mockResolvedValue({
+        status: 'PENDING',
+        role: 'RESIDENT',
+      });
+      prisma.condominiumMembership.upsert.mockResolvedValue({
+        status: 'PENDING',
+      });
+
+      const result = await service.join('condo1', residentUser);
+
+      expect(result).toEqual({ status: 'PENDING' });
+      expect(prisma.condominiumMembership.upsert).toHaveBeenCalled();
+    });
+
     it('should throw NotFoundException when condominium does not exist', async () => {
       prisma.condominium.findUnique.mockResolvedValue(null);
 
@@ -170,43 +246,67 @@ describe('CondominiumService', () => {
       );
     });
 
-    it('should throw ForbiddenException for non-resident roles', async () => {
+    it.each([
+      ['WORKER', GlobalRole.WORKER],
+      ['PLATFORM_ADMIN', GlobalRole.PLATFORM_ADMIN],
+    ])('should throw ForbiddenException for %s', async (_label, role) => {
+      // Decisão 4.1: role global não entra em condomínio por `join()`.
       await expect(
-        service.join('condo1', {
-          id: 'user2',
-          role: UserRole.SYNDIC,
-          condominiumId: null,
-        }),
+        service.join('condo1', { id: 'user2', role, condominiumId: null }),
       ).rejects.toThrow(ForbiddenException);
     });
 
-    it('should throw ForbiddenException when user already belongs to a condominium', async () => {
-      await expect(
-        service.join('condo1', {
-          id: 'user3',
-          role: UserRole.RESIDENT,
-          condominiumId: 'other-condo',
-        }),
-      ).rejects.toThrow(ForbiddenException);
+    it('should let a resident with an active condominium join another one', async () => {
+      // O bloqueio anterior era `if (user.condominiumId)`, que impedia um
+      // morador de pedir entrada em um segundo condomínio.
+      prisma.condominium.findUnique.mockResolvedValue({
+        id: 'condo2',
+        name: 'Condomínio B',
+      });
+      prisma.condominiumMembership.findUnique.mockResolvedValue(null);
+      prisma.condominiumMembership.upsert.mockResolvedValue({
+        status: 'PENDING',
+      });
+
+      const result = await service.join('condo2', {
+        id: 'user3',
+        role: CondominiumRole.RESIDENT,
+        condominiumId: 'other-condo',
+      });
+
+      expect(result).toEqual({ status: 'PENDING' });
+      expect(prisma.condominiumMembership.upsert).toHaveBeenCalledWith({
+        where: {
+          userId_condominiumId: { userId: 'user3', condominiumId: 'condo2' },
+        },
+        update: {
+          status: 'PENDING',
+          approvedById: null,
+          approvedAt: null,
+        },
+        create: { userId: 'user3', condominiumId: 'condo2', status: 'PENDING' },
+      });
     });
   });
 
   describe('findMembers', () => {
     const syndic = {
       id: 'syndic1',
-      role: UserRole.SYNDIC,
+      role: CondominiumRole.SYNDIC,
       condominiumId: 'condo1',
       membershipStatus: MembershipStatus.APPROVED,
     };
 
+    // A role mora na membership: o mock da linha reproduz o shape que a query
+    // devolve, com `role` fora de `user`.
     const membershipRow = {
       user: {
         id: 'user1',
         name: 'João',
         email: 'joao@example.com',
-        role: 'RESIDENT',
       },
-      status: 'PENDING',
+      role: CondominiumRole.RESIDENT,
+      status: MembershipStatus.PENDING,
       createdAt: new Date('2026-01-01'),
       approvedAt: null,
     };
@@ -219,13 +319,17 @@ describe('CondominiumService', () => {
       expect(prisma.condominiumMembership.findMany).toHaveBeenCalledWith({
         where: { condominiumId: 'condo1' },
         include: {
-          user: { select: { id: true, name: true, email: true, role: true } },
+          user: { select: { id: true, name: true, email: true } },
         },
         orderBy: { createdAt: 'asc' },
       });
       expect(result).toHaveLength(1);
       expect(result[0].id).toEqual('user1');
-      expect(result[0].status).toEqual('PENDING');
+      expect(result[0].status).toEqual(MembershipStatus.PENDING);
+      // Regressão: a query lia `user.role`, coluna que não existe mais desde a
+      // divisão do enum, e o Prisma derrubava a chamada inteira — a aba
+      // Moradores falhava com 500 justamente para o síndico.
+      expect(result[0].role).toEqual(CondominiumRole.RESIDENT);
     });
 
     it('should filter by status when provided', async () => {
@@ -236,7 +340,7 @@ describe('CondominiumService', () => {
       expect(prisma.condominiumMembership.findMany).toHaveBeenCalledWith({
         where: { condominiumId: 'condo1', status: 'PENDING' },
         include: {
-          user: { select: { id: true, name: true, email: true, role: true } },
+          user: { select: { id: true, name: true, email: true } },
         },
         orderBy: { createdAt: 'asc' },
       });
@@ -251,7 +355,7 @@ describe('CondominiumService', () => {
     it('should throw ForbiddenException for a SYNDIC with pending membership', async () => {
       const pendingSyndic = {
         id: 'syndic1',
-        role: UserRole.SYNDIC,
+        role: CondominiumRole.SYNDIC,
         condominiumId: 'condo1',
         membershipStatus: MembershipStatus.PENDING,
       };
@@ -265,7 +369,7 @@ describe('CondominiumService', () => {
       await expect(
         service.findMembers('condo1', undefined, {
           id: 'user1',
-          role: UserRole.RESIDENT,
+          role: CondominiumRole.RESIDENT,
           condominiumId: 'condo1',
         }),
       ).rejects.toThrow(ForbiddenException);
@@ -282,6 +386,8 @@ describe('CondominiumService', () => {
         where: { id: 'condo1' },
       });
       expect(result.id).toEqual(mockCondominium.id);
+      // A projeção pública não expõe o CNPJ: a rota não tem guard.
+      expect(result).not.toHaveProperty('cnpj');
     });
 
     it('should throw NotFoundException if condominium not found', async () => {
@@ -293,10 +399,63 @@ describe('CondominiumService', () => {
     });
   });
 
+  describe('findDetails', () => {
+    const admin = {
+      id: 'admin1',
+      role: GlobalRole.PLATFORM_ADMIN,
+      condominiumId: null,
+    };
+
+    it('should return the CNPJ for a platform admin', async () => {
+      prisma.condominium.findUnique.mockResolvedValue(mockCondominium);
+
+      const result = await service.findDetails('condo1', admin);
+
+      expect(result).toEqual({
+        id: mockCondominium.id,
+        name: mockCondominium.name,
+        address: mockCondominium.address,
+        cnpj: mockCondominium.cnpj,
+      });
+    });
+
+    it('should allow a SYNDIC to read its own condominium', async () => {
+      prisma.condominium.findUnique.mockResolvedValue(mockCondominium);
+
+      const result = await service.findDetails('condo1', {
+        id: 'syndic1',
+        role: CondominiumRole.SYNDIC,
+        condominiumId: 'condo1',
+        membershipStatus: MembershipStatus.APPROVED,
+      });
+
+      expect(result.cnpj).toEqual(mockCondominium.cnpj);
+    });
+
+    it('should throw ForbiddenException when a SYNDIC reads another condominium', async () => {
+      await expect(
+        service.findDetails('condo2', {
+          id: 'syndic1',
+          role: CondominiumRole.SYNDIC,
+          condominiumId: 'condo1',
+          membershipStatus: MembershipStatus.APPROVED,
+        }),
+      ).rejects.toThrow(ForbiddenException);
+    });
+
+    it('should throw NotFoundException when the condominium does not exist', async () => {
+      prisma.condominium.findUnique.mockResolvedValue(null);
+
+      await expect(service.findDetails('nonexistent', admin)).rejects.toThrow(
+        NotFoundException,
+      );
+    });
+  });
+
   describe('update', () => {
     const admin = {
       id: 'admin1',
-      role: UserRole.ADMIN,
+      role: GlobalRole.PLATFORM_ADMIN,
       condominiumId: null,
     };
 
@@ -337,7 +496,7 @@ describe('CondominiumService', () => {
 
       const syndic = {
         id: 'syndic1',
-        role: UserRole.SYNDIC,
+        role: CondominiumRole.SYNDIC,
         condominiumId: 'condo1',
         membershipStatus: MembershipStatus.APPROVED,
       };
@@ -358,7 +517,7 @@ describe('CondominiumService', () => {
     it('should throw ForbiddenException when a SYNDIC updates another condominium', async () => {
       const syndic = {
         id: 'syndic1',
-        role: UserRole.SYNDIC,
+        role: CondominiumRole.SYNDIC,
         condominiumId: 'condo1',
         membershipStatus: MembershipStatus.APPROVED,
       };
@@ -371,7 +530,7 @@ describe('CondominiumService', () => {
     it('should throw ForbiddenException for a SYNDIC with pending membership', async () => {
       const pendingSyndic = {
         id: 'syndic1',
-        role: UserRole.SYNDIC,
+        role: CondominiumRole.SYNDIC,
         condominiumId: 'condo1',
         membershipStatus: MembershipStatus.PENDING,
       };
@@ -380,12 +539,42 @@ describe('CondominiumService', () => {
         service.update('condo1', { name: 'Invasão' }, pendingSyndic),
       ).rejects.toThrow(ForbiddenException);
     });
+
+    it('should reject an update to a CNPJ already used by another condominium', async () => {
+      prisma.condominium.findUnique
+        .mockResolvedValueOnce(mockCondominium)
+        .mockResolvedValueOnce({ id: 'condo2' });
+
+      await expect(
+        service.update('condo1', { cnpj: '99999999000199' }, admin),
+      ).rejects.toThrow(ConflictException);
+      expect(prisma.condominium.update).not.toHaveBeenCalled();
+    });
+
+    it('should accept saving the same CNPJ (not a duplicate of itself)', async () => {
+      prisma.condominium.findUnique
+        .mockResolvedValueOnce(mockCondominium)
+        .mockResolvedValueOnce({ id: 'condo1' });
+      prisma.condominium.update.mockResolvedValue(mockCondominium);
+
+      const result = await service.update(
+        'condo1',
+        { cnpj: mockCondominium.cnpj },
+        admin,
+      );
+
+      expect(prisma.condominium.update).toHaveBeenCalledWith({
+        where: { id: 'condo1' },
+        data: { cnpj: mockCondominium.cnpj },
+      });
+      expect(result.cnpj).toEqual(mockCondominium.cnpj);
+    });
   });
 
   describe('getStats', () => {
     const syndic = {
       id: 'syndic1',
-      role: UserRole.SYNDIC,
+      role: CondominiumRole.SYNDIC,
       condominiumId: 'condo1',
       membershipStatus: MembershipStatus.APPROVED,
     };
@@ -401,14 +590,15 @@ describe('CondominiumService', () => {
           { area: 'HYDRAULIC', _count: { _all: 4 } },
           { area: 'ELECTRICAL', _count: { _all: 1 } },
         ]);
-      prisma.condominiumMembership.groupBy.mockResolvedValue([
-        { status: 'APPROVED', _count: { _all: 5 } },
-        { status: 'PENDING', _count: { _all: 2 } },
-      ]);
-      prisma.condominiumMembership.findMany.mockResolvedValue([
-        { user: { role: 'SYNDIC' } },
-        { user: { role: 'RESIDENT' } },
-      ]);
+      prisma.condominiumMembership.groupBy
+        .mockResolvedValueOnce([
+          { status: 'APPROVED', _count: { _all: 5 } },
+          { status: 'PENDING', _count: { _all: 2 } },
+        ])
+        .mockResolvedValueOnce([
+          { role: 'SYNDIC', _count: { _all: 1 } },
+          { role: 'RESIDENT', _count: { _all: 6 } },
+        ]);
     }
 
     it('should aggregate request and membership stats for the syndic', async () => {
@@ -425,8 +615,25 @@ describe('CondominiumService', () => {
         users: {
           total: 7,
           byMembershipStatus: { APPROVED: 5, PENDING: 2 },
-          byRole: { SYNDIC: 1, RESIDENT: 1 },
+          byCondominiumRole: { SYNDIC: 1, RESIDENT: 6 },
         },
+      });
+    });
+
+    it('should not count a global role as a resident', async () => {
+      mockGroups();
+
+      await service.getStats('condo1', syndic);
+
+      // Quem tem cargo global não pertence ao condomínio, então a contagem por
+      // cargo sai fora. `create`, `update` e `addMembership` já recusam a
+      // combinação; este filtro é a rede de proteção da leitura, para um dado
+      // inconsistente que entre por migration ou ajuste manual não virar
+      // morador na estatística.
+      expect(prisma.condominiumMembership.groupBy).toHaveBeenNthCalledWith(2, {
+        by: ['role'],
+        where: { condominiumId: 'condo1', user: { platformRole: null } },
+        _count: { _all: true },
       });
     });
 
