@@ -29,7 +29,17 @@ enum MembershipStatus {
 enum ServiceArea {
   HYDRAULIC
   ELECTRICAL
-  CONSTRUCTION
+  MASONRY // Alvenaria (era CONSTRUCTION)
+  GARDENING // Jardinagem
+  PAINTING // Pintura
+  CLEANING // Limpeza
+  CARPENTRY // Marcenaria
+}
+
+enum BudgetStatus {
+  SUBMITTED // Proposta enviada, aguardando síndico
+  APPROVED // Orçamento vencedor
+  REJECTED // Perdeu a cotação ou foi descartado
 }
 
 enum RequestStatus {
@@ -52,41 +62,85 @@ enum AttachmentType {
 }
 
 model Condominium {
-  id          String                  @id @default(uuid())
-  name        String                  @db.VarChar(50)
-  cnpj        String                  @unique @db.VarChar(14)
-  address     String                  @db.Text
-  users       User[]
-  memberships CondominiumMembership[]
-  requests    Request[]
+  id           String                   @id @default(uuid())
+  name         String                   @db.VarChar(50)
+  cnpj         String                   @unique @db.VarChar(14)
+  address      String                   @db.Text
+  users        User[]
+  memberships  CondominiumMembership[]
+  requests     Request[]
+  restrictions CondominiumRestriction[]
 }
 
 model Company {
-  id      String @id @default(uuid())
-  name    String
-  cnpj    String @unique
-  workers User[]
+  id           String                  @id @default(uuid())
+  name         String
+  cnpj         String                  @unique
+  memberships  CompanyMembership[]
+  restrictions CondominiumRestriction[]
 }
 
 model User {
-  id            String                  @id @default(uuid())
-  name          String                  @db.VarChar(50)
-  email         String                  @unique @db.VarChar(255)
-  platformRole  GlobalRole?
-  isActive      Boolean                 @default(true)
-  emailVerified Boolean                 @default(false)
-  condominiumId String?
-  condominium   Condominium?            @relation(fields: [condominiumId], references: [id])
-  memberships   CondominiumMembership[]
-  companyId     String?
-  company       Company?                @relation(fields: [companyId], references: [id])
-  avatarUrl     String?                 @db.Text
+  id                 String                   @id @default(uuid())
+  name               String                   @db.VarChar(50)
+  email              String                   @unique @db.VarChar(255)
+  platformRole       GlobalRole?
+  isActive           Boolean                  @default(true)
+  emailVerified      Boolean                  @default(false)
+  condominiumId      String?
+  condominium        Condominium?             @relation(fields: [condominiumId], references: [id])
+  phone              String?                  @db.VarChar(30)
+  avatarUrl          String?                  @db.Text
+  memberships        CondominiumMembership[]
+  companyMemberships CompanyMembership[]
 
-  createdRequests Request[] @relation("Requester")
-  budgets         Budget[]
+  createdRequests  Request[]                @relation("Requester")
+  assignedRequests Request[]                @relation("AssignedWorker")
+  budgets          Budget[]
+  receivedRatings  Rating[]                 @relation("ReceivedRatings")
+  givenRatings     Rating[]                 @relation("GivenRatings")
+  restrictedIn     CondominiumRestriction[] @relation("RestrictedWorker")
+  addedRestrictions CondominiumRestriction[] @relation("RestrictionAddedBy")
+
+  @@index([condominiumId])
+}
+
+/// Vínculo empresa↔prestador (padrão de CondominiumMembership): os metadados
+/// profissionais (área, avaliação média) vivem na relação, não no usuário.
+model CompanyMembership {
+  id          String      @id @default(uuid())
+  userId      String
+  user        User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  companyId   String
+  company     Company     @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  trade       ServiceArea
+  ratingAvg   Decimal?    @db.Decimal(2, 1) // média 1–5
+  ratingCount Int         @default(0)
+  createdAt   DateTime    @default(now())
+  updatedAt   DateTime    @updatedAt
+
+  @@unique([userId, companyId])
+  @@index([companyId])
+  @@index([trade])
+  @@index([userId])
+}
+
+model CondominiumRestriction {
+  id            String      @id @default(uuid())
+  condominiumId String
+  condominium   Condominium @relation(fields: [condominiumId], references: [id], onDelete: Cascade)
+  companyId     String?
+  company       Company?    @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  workerId      String?
+  worker        User?       @relation("RestrictedWorker", fields: [workerId], references: [id], onDelete: Cascade)
+  addedById     String
+  addedBy       User        @relation("RestrictionAddedBy", fields: [addedById], references: [id])
+  reason        String?     @db.Text
+  createdAt     DateTime    @default(now())
 
   @@index([condominiumId])
   @@index([companyId])
+  @@index([workerId])
 }
 
 model CondominiumMembership {
@@ -108,43 +162,47 @@ model CondominiumMembership {
 }
 
 model Request {
-  id            String          @id @default(uuid())
-  title         String          @db.VarChar(100)
-  description   String          @db.Text
-  area          ServiceArea
-  status        RequestStatus   @default(OPEN)
-  createdAt     DateTime        @default(now())
-  updatedAt     DateTime        @updatedAt // Quem abriu o chamado (Morador)
-  requesterId   String
-  requester     User            @relation("Requester", fields: [requesterId], references: [id])
-  condominiumId String
-  condominium   Condominium     @relation(fields: [condominiumId], references: [id]) // Relações N
-  budgets       Budget[]
-  attachments   Attachment[]
-  history       StatusHistory[]
-  rating        Rating?
+  id               String        @id @default(uuid())
+  title            String        @db.VarChar(100)
+  description      String        @db.Text
+  area             ServiceArea
+  status           RequestStatus @default(OPEN)
+  createdAt        DateTime      @default(now())
+  updatedAt        DateTime      @updatedAt // Quem abriu o chamado (Morador)
+  requesterId      String
+  requester        User          @relation("Requester", fields: [requesterId], references: [id])
+  assignedWorkerId String?
+  assignedWorker   User?         @relation("AssignedWorker", fields: [assignedWorkerId], references: [id])
+  condominiumId    String
+  condominium      Condominium   @relation(fields: [condominiumId], references: [id]) // Relações N
+  budgets          Budget[]
+  attachments      Attachment[]
+  history          StatusHistory[]
+  rating           Rating?
 
   @@index([condominiumId])
   @@index([requesterId])
+  @@index([assignedWorkerId])
   @@index([status])
   @@index([createdAt])
 }
 
 model Budget {
-  id            String    @id @default(uuid())
-  price         Decimal   @db.Decimal(10, 2)
+  id            String       @id @default(uuid())
+  price         Decimal      @db.Decimal(10, 2)
   estimatedDays Int
   startDate     DateTime?
-  description   String    @db.Text
-  isApproved    Boolean   @default(false)
-  createdAt     DateTime  @default(now())
+  description   String       @db.Text
+  status        BudgetStatus @default(SUBMITTED)
+  createdAt     DateTime     @default(now())
   requestId     String
-  request       Request   @relation(fields: [requestId], references: [id])
+  request       Request      @relation(fields: [requestId], references: [id], onDelete: Cascade)
   workerId      String
-  worker        User      @relation(fields: [workerId], references: [id])
+  worker        User         @relation(fields: [workerId], references: [id])
 
   @@index([requestId])
   @@index([workerId])
+  @@index([status])
 }
 
 model StatusHistory {
@@ -175,10 +233,18 @@ model Attachment {
 }
 
 model Rating {
-  id        String   @id @default(uuid())
-  score     Int // 1-5
-  comment   String?  @db.Text
-  createdAt DateTime @default(now())
-  requestId String   @unique
-  request   Request  @relation(fields: [requestId], references: [id])
+  id         String          @id @default(uuid())
+  score      Int // 1-5
+  comment    String?         @db.Text
+  createdAt  DateTime        @default(now())
+  requestId  String          @unique
+  request    Request         @relation(fields: [requestId], references: [id], onDelete: Cascade)
+  workerId   String
+  worker     User            @relation("ReceivedRatings", fields: [workerId], references: [id], onDelete: Cascade)
+  authorId   String
+  author     User            @relation("GivenRatings", fields: [authorId], references: [id])
+  authorRole CondominiumRole // RESIDENT ou SYNDIC — quem avaliou
+
+  @@index([workerId])
+  @@index([authorId])
 }
