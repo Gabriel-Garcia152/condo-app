@@ -10,6 +10,7 @@ import {
   CondominiumRole,
   GlobalRole,
   MembershipStatus,
+  ServiceArea,
 } from '@condo-app/shared-types';
 import type { Request } from 'express';
 
@@ -71,8 +72,8 @@ describe('JwtStrategy', () => {
       email: 'test@example.com',
       platformRole: null,
       condominiumId: 'condo-1',
-      companyId: null,
       isActive: true,
+      companyMemberships: [],
       memberships: [
         {
           condominiumId: 'condo-1',
@@ -92,8 +93,16 @@ describe('JwtStrategy', () => {
         email: true,
         platformRole: true,
         condominiumId: true,
-        companyId: true,
         isActive: true,
+        companyMemberships: {
+          select: {
+            trade: true,
+            companyId: true,
+            company: { select: { id: true, name: true } },
+          },
+          orderBy: { createdAt: 'asc' },
+          take: 1,
+        },
         memberships: {
           select: {
             condominiumId: true,
@@ -111,6 +120,7 @@ describe('JwtStrategy', () => {
       platformRole: null,
       condominiumId: 'condo-1',
       companyId: undefined,
+      trade: null,
       isActive: true,
       membershipStatus: MembershipStatus.APPROVED,
       memberships: [
@@ -132,8 +142,8 @@ describe('JwtStrategy', () => {
       email: 'admin@example.com',
       platformRole: GlobalRole.PLATFORM_ADMIN,
       condominiumId: 'condo-1',
-      companyId: null,
       isActive: true,
+      companyMemberships: [],
       memberships: [
         {
           condominiumId: 'condo-1',
@@ -156,15 +166,24 @@ describe('JwtStrategy', () => {
       email: 'worker@example.com',
       platformRole: GlobalRole.WORKER,
       condominiumId: null,
-      companyId: 'company-1',
       isActive: true,
       memberships: [],
+      companyMemberships: [
+        {
+          companyId: 'company-1',
+          company: { id: 'company-1', name: 'Construtora X' },
+          trade: ServiceArea.HYDRAULIC,
+        },
+      ],
     });
 
     const result = await buildStrategy().validate(payload);
 
     expect(result.role).toEqual(GlobalRole.WORKER);
     expect(result.condominiumId).toBeNull();
+    // WORKER_FLOW: o vínculo de empresa alimenta o contexto de cotação.
+    expect(result.companyId).toEqual('company-1');
+    expect(result.trade).toEqual(ServiceArea.HYDRAULIC);
   });
 
   it('exposes every approved membership so the client can switch', async () => {
@@ -173,8 +192,8 @@ describe('JwtStrategy', () => {
       email: 'test@example.com',
       platformRole: null,
       condominiumId: 'condo-2',
-      companyId: null,
       isActive: true,
+      companyMemberships: [],
       memberships: [
         {
           condominiumId: 'condo-1',
@@ -223,8 +242,8 @@ describe('JwtStrategy', () => {
       email: 'test@example.com',
       platformRole: null,
       condominiumId: 'condo-deleted',
-      companyId: null,
       isActive: true,
+      companyMemberships: [],
       memberships: [],
     });
 
@@ -249,8 +268,8 @@ describe('JwtStrategy', () => {
       email: 'test@example.com',
       platformRole: null,
       condominiumId: 'condo-1',
-      companyId: null,
       isActive: false,
+      companyMemberships: [],
       memberships: [],
     });
 
@@ -265,8 +284,8 @@ describe('JwtStrategy', () => {
       email: 'test@example.com',
       platformRole: null,
       condominiumId: 'condo-1',
-      companyId: null,
       isActive: true,
+      companyMemberships: [],
       memberships: [
         {
           condominiumId: 'condo-1',

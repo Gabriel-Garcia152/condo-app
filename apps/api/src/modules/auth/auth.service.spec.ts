@@ -7,7 +7,11 @@ import {
   ConflictException,
   UnauthorizedException,
 } from '@nestjs/common';
-import { CondominiumRole, MembershipStatus } from '@condo-app/shared-types';
+import {
+  CondominiumRole,
+  MembershipStatus,
+  ServiceArea,
+} from '@condo-app/shared-types';
 import {
   SUPABASE_ANON_CLIENT,
   SUPABASE_ADMIN_CLIENT,
@@ -48,15 +52,24 @@ const mockUser = {
   email: 'test@example.com',
   platformRole: null,
   condominiumId: 'condo1',
-  companyId: null,
   avatarUrl: null,
   isActive: true,
+  phone: '11999990000',
   memberships: [
     {
       condominiumId: 'condo1',
       status: MembershipStatus.APPROVED,
       role: CondominiumRole.RESIDENT,
       condominium: { name: 'Condomínio A' },
+    },
+  ],
+  companyMemberships: [
+    {
+      companyId: 'company1',
+      company: { id: 'company1', name: 'Manutenção Alfa Ltda' },
+      trade: ServiceArea.MASONRY,
+      ratingAvg: 4.5,
+      ratingCount: 2,
     },
   ],
 };
@@ -217,6 +230,10 @@ describe('AuthService', () => {
             include: { condominium: { select: { name: true } } },
             orderBy: { createdAt: 'asc' },
           },
+          companyMemberships: {
+            include: { company: { select: { id: true, name: true } } },
+            orderBy: { createdAt: 'asc' },
+          },
         },
       });
       expect(result).toEqual({
@@ -238,7 +255,12 @@ describe('AuthService', () => {
               status: MembershipStatus.APPROVED,
             },
           ],
-          companyId: undefined,
+          companyId: 'company1',
+          companyName: 'Manutenção Alfa Ltda',
+          trade: ServiceArea.MASONRY,
+          ratingAvg: 4.5,
+          ratingCount: 2,
+          phone: '11999990000',
           avatarUrl: undefined,
           isActive: true,
         },

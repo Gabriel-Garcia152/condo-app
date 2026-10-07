@@ -12,12 +12,20 @@ import {
   CondominiumRole,
   GlobalRole,
   MembershipStatus,
+  ServiceArea,
 } from '@condo-app/shared-types';
 import { SUPABASE_ADMIN_CLIENT } from '../auth/supabase/supabase.constants';
 
 const mockPrismaService = {
   condominium: {
     findUnique: jest.fn(),
+  },
+  company: {
+    findUnique: jest.fn(),
+  },
+  companyMembership: {
+    upsert: jest.fn(),
+    deleteMany: jest.fn(),
   },
   user: {
     create: jest.fn(),
@@ -61,6 +69,10 @@ const mockStorageService = {
 const MEMBERSHIP_INCLUDE = {
   memberships: {
     include: { condominium: { select: { name: true } } },
+    orderBy: { createdAt: 'asc' },
+  },
+  companyMemberships: {
+    include: { company: { select: { id: true, name: true } } },
     orderBy: { createdAt: 'asc' },
   },
 };
@@ -160,7 +172,7 @@ describe('UsersService', () => {
       // `role` vai para o vínculo, nunca para o usuário.
       expect(prisma.user.update).toHaveBeenCalledWith({
         where: { id: '1' },
-        data: { platformRole: null, companyId: null },
+        data: { platformRole: null, phone: null },
       });
       expect(prisma.condominiumMembership.update).toHaveBeenCalledWith({
         where: {
@@ -226,18 +238,22 @@ describe('UsersService', () => {
         where: { id: '1' },
         data: {
           platformRole: GlobalRole.PLATFORM_ADMIN,
-          companyId: null,
+          phone: null,
         },
       });
       expect(prisma.condominiumMembership.update).not.toHaveBeenCalled();
     });
 
-    it('should create a worker with a company and no membership', async () => {
+    it('should create a worker with a company bind and no condominium membership', async () => {
       admin.createUser.mockResolvedValue({
         data: { user: { id: '1' } },
         error: null,
       });
       prisma.user.update.mockResolvedValue(mockUser);
+      prisma.company.findUnique.mockResolvedValue({ id: 'company1' });
+      prisma.companyMembership.upsert.mockResolvedValue({
+        id: 'membership1',
+      });
       prisma.user.findUnique.mockResolvedValue({
         ...mockUser,
         platformRole: GlobalRole.WORKER,
@@ -249,13 +265,29 @@ describe('UsersService', () => {
         name: 'Prestador',
         email: 'worker@example.com',
         password: 'password123',
+        phone: '11999990000',
         platformRole: GlobalRole.WORKER,
         companyId: 'company1',
+        trade: ServiceArea.HYDRAULIC,
       });
 
       expect(prisma.user.update).toHaveBeenCalledWith({
         where: { id: '1' },
-        data: { platformRole: GlobalRole.WORKER, companyId: 'company1' },
+        data: { platformRole: GlobalRole.WORKER, phone: '11999990000' },
+      });
+      expect(prisma.company.findUnique).toHaveBeenCalledWith({
+        where: { id: 'company1' },
+        select: { id: true },
+      });
+      // Revisão 4.1: o vínculo empresa↔prestador nasce obrigatoriamente aqui.
+      expect(prisma.companyMembership.upsert).toHaveBeenCalledWith({
+        where: { userId_companyId: { userId: '1', companyId: 'company1' } },
+        update: { trade: ServiceArea.HYDRAULIC },
+        create: {
+          userId: '1',
+          companyId: 'company1',
+          trade: ServiceArea.HYDRAULIC,
+        },
       });
       expect(prisma.condominiumMembership.update).not.toHaveBeenCalled();
     });
@@ -418,6 +450,10 @@ describe('UsersService', () => {
           memberships: {
             include: { condominium: { select: { name: true } } },
             orderBy: { createdAt: 'desc' },
+          },
+          companyMemberships: {
+            include: { company: { select: { id: true, name: true } } },
+            orderBy: { createdAt: 'asc' },
           },
         },
       });
@@ -642,6 +678,7 @@ describe('UsersService', () => {
         platformRole: GlobalRole.PLATFORM_ADMIN,
         condominiumId: null,
       });
+      prisma.companyMembership.deleteMany.mockResolvedValue({ count: 0 });
       prisma.user.findUniqueOrThrow.mockResolvedValue({
         ...mockUser,
         platformRole: GlobalRole.PLATFORM_ADMIN,
@@ -653,6 +690,11 @@ describe('UsersService', () => {
       expect(prisma.user.update).toHaveBeenCalledWith({
         where: { id: '1' },
         data: { platformRole: GlobalRole.PLATFORM_ADMIN },
+      });
+      // Sair de escopo de condomínio para cargo global remove o vínculo de
+      // empresa do prestador, se houver.
+      expect(prisma.companyMembership.deleteMany).toHaveBeenCalledWith({
+        where: { userId: '1' },
       });
     });
 
@@ -727,6 +769,7 @@ describe('UsersService', () => {
         platformRole: null,
         condominiumId: 'condo1',
       });
+      prisma.companyMembership.deleteMany.mockResolvedValue({ count: 0 });
       prisma.user.findUniqueOrThrow.mockResolvedValue({
         ...mockUser,
         platformRole: null,
