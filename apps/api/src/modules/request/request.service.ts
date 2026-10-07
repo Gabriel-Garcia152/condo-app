@@ -5,6 +5,7 @@ import {
   ForbiddenException,
   ConflictException,
 } from '@nestjs/common';
+import type { Prisma } from '@prisma/client';
 import {
   CondominiumRole,
   EffectiveRole,
@@ -15,7 +16,8 @@ import {
 import {
   assertApprovedMembership,
   assertCanAccessRequest,
-  canWorkerAccessRequest,
+  WORKER_ASSIGNED_STATUSES,
+  WORKER_QUOTING_STATUSES,
   type AccessUser,
 } from '../../common/access/request-access.policy';
 import { PrismaService } from '../prisma/prisma.service';
@@ -38,53 +40,48 @@ export const ALLOWED_TRANSITIONS: Record<
   [GlobalRole.PLATFORM_ADMIN]: {
     [RequestStatus.OPEN]: [RequestStatus.PENDING, RequestStatus.CANCELED],
     [RequestStatus.PENDING]: [RequestStatus.BUDGETING, RequestStatus.CANCELED],
-    [RequestStatus.BUDGETING]: [RequestStatus.APPROVED, RequestStatus.OPEN],
+    [RequestStatus.BUDGETING]: [RequestStatus.CANCELED],
     [RequestStatus.APPROVED]: [
       RequestStatus.IN_PROGRESS,
       RequestStatus.CANCELED,
     ],
-    [RequestStatus.IN_PROGRESS]: [RequestStatus.VALIDATING],
+    [RequestStatus.IN_PROGRESS]: [RequestStatus.VALIDATING, RequestStatus.CANCELED],
     [RequestStatus.VALIDATING]: [
       RequestStatus.COMPLETED,
       RequestStatus.ADJUSTING,
-    ],
-    [RequestStatus.ADJUSTING]: [RequestStatus.BUDGETING],
-    [RequestStatus.COMPLETED]: [],
-    [RequestStatus.CANCELED]: [],
-  },
-  [CondominiumRole.SYNDIC]: {
-    [RequestStatus.OPEN]: [
-      RequestStatus.PENDING,
-      RequestStatus.COMPLETED,
       RequestStatus.CANCELED,
-    ],
-    [RequestStatus.PENDING]: [RequestStatus.COMPLETED],
-    [RequestStatus.BUDGETING]: [
-      RequestStatus.APPROVED,
-      RequestStatus.COMPLETED,
-      RequestStatus.OPEN,
-    ],
-    [RequestStatus.APPROVED]: [RequestStatus.COMPLETED],
-    [RequestStatus.IN_PROGRESS]: [RequestStatus.COMPLETED],
-    [RequestStatus.VALIDATING]: [
-      RequestStatus.COMPLETED,
-      RequestStatus.ADJUSTING,
     ],
     [RequestStatus.ADJUSTING]: [
       RequestStatus.BUDGETING,
-      RequestStatus.COMPLETED,
+      RequestStatus.IN_PROGRESS,
+      RequestStatus.CANCELED,
     ],
-    [RequestStatus.COMPLETED]: [],
+    [RequestStatus.COMPLETED]: [RequestStatus.CANCELED],
+    [RequestStatus.CANCELED]: [],
+  },
+  [CondominiumRole.SYNDIC]: {
+    [RequestStatus.OPEN]: [RequestStatus.PENDING, RequestStatus.CANCELED],
+    [RequestStatus.PENDING]: [RequestStatus.CANCELED],
+    [RequestStatus.BUDGETING]: [RequestStatus.CANCELED],
+    [RequestStatus.APPROVED]: [RequestStatus.CANCELED],
+    [RequestStatus.IN_PROGRESS]: [RequestStatus.CANCELED],
+    [RequestStatus.VALIDATING]: [
+      RequestStatus.COMPLETED,
+      RequestStatus.ADJUSTING,
+      RequestStatus.CANCELED,
+    ],
+    [RequestStatus.ADJUSTING]: [RequestStatus.BUDGETING, RequestStatus.CANCELED],
+    [RequestStatus.COMPLETED]: [RequestStatus.CANCELED],
     [RequestStatus.CANCELED]: [],
   },
   [GlobalRole.WORKER]: {
     [RequestStatus.APPROVED]: [RequestStatus.IN_PROGRESS],
     [RequestStatus.IN_PROGRESS]: [RequestStatus.VALIDATING],
+    [RequestStatus.ADJUSTING]: [RequestStatus.IN_PROGRESS],
     [RequestStatus.OPEN]: [],
     [RequestStatus.PENDING]: [],
     [RequestStatus.BUDGETING]: [],
     [RequestStatus.VALIDATING]: [],
-    [RequestStatus.ADJUSTING]: [],
     [RequestStatus.COMPLETED]: [],
     [RequestStatus.CANCELED]: [],
   },
@@ -166,27 +163,59 @@ export class RequestService {
   ): Promise<RequestResponseDto[]> {
     assertApprovedMembership(user);
 
-    const where: Record<string, unknown> = {};
+    const where: Prisma.RequestWhereInput = {};
 
-    if (filter.area) where.area = filter.area;
     if (filter.mine) where.requesterId = user.id;
 
     if (user.role === GlobalRole.WORKER) {
-      if (filter.status && !canWorkerAccessRequest(filter.status)) {
+      // Central de cotação: prestador sem vínculo não vê nada.
+      if (!user.trade) return [];
+
+      const restrictions = await this.prisma.condominiumRestriction.findMany({
+        where: {
+          OR: [
+            { workerId: user.id },
+            ...(user.companyId ? [{ companyId: user.companyId }] : []),
+          ],
+        },
+        select: { condominiumId: true },
+      });
+      const blocked = restrictions.map((r) => r.condominiumId);
+      if (blocked.length) where.condominiumId = { notIn: blocked };
+
+      const quotingStatuses = filter.status
+        ? WORKER_QUOTING_STATUSES.filter((s) => s === filter.status)
+        : [...WORKER_QUOTING_STATUSES];
+      const assignedStatuses = filter.status
+        ? WORKER_ASSIGNED_STATUSES.filter((s) => s === filter.status)
+        : [...WORKER_ASSIGNED_STATUSES];
+      if (filter.area && filter.area !== user.trade) {
         return [];
       }
-      where.status = filter.status ?? { not: RequestStatus.OPEN };
-    } else if (user.role === GlobalRole.PLATFORM_ADMIN) {
-      if (filter.status) where.status = filter.status;
-      if (filter.condominiumId) where.condominiumId = filter.condominiumId;
+      if (!quotingStatuses.length && !assignedStatuses.length) return [];
+
+      // Fila de cotação (pela área do vínculo) + execução/histórico
+      // (pela atribuição) — regras 2 e 3 da política de acesso.
+      where.OR = [
+        { area: user.trade, status: { in: quotingStatuses } },
+        { assignedWorkerId: user.id, status: { in: assignedStatuses } },
+      ];
     } else {
+      if (filter.area) where.area = filter.area;
       if (filter.status) where.status = filter.status;
-      where.condominiumId = user.condominiumId;
+      if (user.role === GlobalRole.PLATFORM_ADMIN) {
+        if (filter.condominiumId) where.condominiumId = filter.condominiumId;
+      } else {
+        where.condominiumId = user.condominiumId ?? undefined;
+      }
     }
 
     const requests = await this.prisma.request.findMany({
       where,
-      include: { requester: { select: { name: true } } },
+      include: {
+        requester: { select: { name: true } },
+        assignedWorker: { select: { name: true } },
+      },
       orderBy: { createdAt: 'desc' },
     });
 
@@ -199,6 +228,7 @@ export class RequestService {
       include: {
         history: { orderBy: { changedAt: 'asc' } },
         requester: { select: { name: true } },
+        assignedWorker: { select: { name: true } },
       },
     });
 
@@ -206,7 +236,7 @@ export class RequestService {
       throw new NotFoundException(`Solicitação ${id} não encontrada`);
     }
 
-    this.validateAccess(request, user);
+    await this.validateAccess(request, user);
 
     return this.toResponse(request);
   }
@@ -222,7 +252,7 @@ export class RequestService {
       throw new NotFoundException(`Solicitação ${id} não encontrada`);
     }
 
-    this.validateAccess(request, user);
+    await this.validateAccess(request, user);
 
     if (
       user.role !== GlobalRole.PLATFORM_ADMIN &&
@@ -239,7 +269,10 @@ export class RequestService {
         ...(dto.title !== undefined && { title: dto.title }),
         ...(dto.description !== undefined && { description: dto.description }),
       },
-      include: { requester: { select: { name: true } } },
+      include: {
+        requester: { select: { name: true } },
+        assignedWorker: { select: { name: true } },
+      },
     });
 
     return this.toResponse(updated);
@@ -256,7 +289,15 @@ export class RequestService {
       throw new NotFoundException(`Solicitação ${id} não encontrada`);
     }
 
-    this.validateAccess(request, user);
+    await this.validateAccess(request, user);
+
+    // Worker só executa a própria atribuição (proteção além da política de
+    // acesso: a transição de status não pode acontecer em serviço alheio).
+    if (user.role === GlobalRole.WORKER && request.assignedWorkerId !== user.id) {
+      throw new ForbiddenException(
+        'Somente o prestador responsável pode executar esta solicitação',
+      );
+    }
 
     const allowed = ALLOWED_TRANSITIONS[user.role]?.[request.status];
 
@@ -296,6 +337,7 @@ export class RequestService {
         include: {
           history: { orderBy: { changedAt: 'asc' } },
           requester: { select: { name: true } },
+          assignedWorker: { select: { name: true } },
         },
       });
     });
@@ -328,7 +370,7 @@ export class RequestService {
       throw new NotFoundException(`Solicitação ${id} não encontrada`);
     }
 
-    this.validateAccess(request, user);
+    await this.validateAccess(request, user);
 
     await this.prisma.$transaction([
       this.prisma.statusHistory.deleteMany({ where: { requestId: id } }),
@@ -339,15 +381,17 @@ export class RequestService {
     ]);
   }
 
-  private validateAccess(
+  private async validateAccess(
     request: {
       requesterId: string;
       condominiumId: string;
       status: RequestStatus;
+      area: ServiceArea;
+      assignedWorkerId: string | null;
     },
     user: AccessUser,
-  ): void {
-    assertCanAccessRequest(user, request);
+  ): Promise<void> {
+    await assertCanAccessRequest(this.prisma, user, request);
   }
 
   private toResponse(request: {
@@ -360,7 +404,9 @@ export class RequestService {
     updatedAt: Date;
     requesterId: string;
     condominiumId: string;
+    assignedWorkerId?: string | null;
     requester?: { name: string } | null;
+    assignedWorker?: { name: string } | null;
     history?: Array<{
       id: string;
       oldStatus: string | null;
@@ -380,6 +426,8 @@ export class RequestService {
       requesterId: request.requesterId,
       requesterName: request.requester?.name ?? 'Desconhecido',
       condominiumId: request.condominiumId,
+      assignedWorkerId: request.assignedWorkerId ?? undefined,
+      assignedWorkerName: request.assignedWorker?.name,
       history: request.history?.map((h) => ({
         id: h.id,
         oldStatus: h.oldStatus as RequestStatus | undefined,

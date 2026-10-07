@@ -3,6 +3,7 @@ import {
   CondominiumRole,
   GlobalRole,
   MembershipStatus,
+  ServiceArea,
 } from '@condo-app/shared-types';
 import type { EffectiveRole, IUser } from '@condo-app/shared-types';
 
@@ -58,8 +59,25 @@ export class UserResponseDto implements IUser {
   })
   membershipsWithStatus?: UserMembershipSummaryDto[];
 
-  @ApiPropertyOptional()
+  @ApiPropertyOptional({
+    description: 'Prestador: id da empresa do vínculo ativo (CompanyMembership).',
+  })
   companyId?: string;
+
+  @ApiPropertyOptional()
+  companyName?: string;
+
+  @ApiPropertyOptional({ enum: ServiceArea })
+  trade?: ServiceArea;
+
+  @ApiPropertyOptional({ description: 'Média das avaliações (1–5, 1 casa).' })
+  ratingAvg?: number;
+
+  @ApiPropertyOptional()
+  ratingCount?: number;
+
+  @ApiPropertyOptional({ nullable: true })
+  phone?: string | null;
 
   @ApiPropertyOptional()
   avatarUrl?: string | null;

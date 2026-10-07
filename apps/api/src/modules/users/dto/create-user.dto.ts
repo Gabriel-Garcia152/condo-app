@@ -9,7 +9,11 @@ import {
   Matches,
   ValidateIf,
 } from 'class-validator';
-import { CondominiumRole, GlobalRole } from '@condo-app/shared-types';
+import {
+  CondominiumRole,
+  GlobalRole,
+  ServiceArea,
+} from '@condo-app/shared-types';
 import type { ICreateUserInput } from '@condo-app/shared-types';
 import { ValidateCondominiumScope } from '../../../common/validators/condominium-scope.validator';
 
@@ -29,14 +33,10 @@ const PASSWORD_REGEX = /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d).{8,}$/;
  * `condominiumId` tem a regra inteira num validador só — ver
  * `ValidateCondominiumScope` para por que `@ValidateIf` não dá conta.
  *
- * `companyId` do `WORKER` segue **sem obrigatoriedade** aqui: exigir empresa do
- * prestador depende da tabela de membrosia empresa↔prestador, que não existe
- * ainda (seção 4.1). O `update` já cobra, o `create` não — dívida conhecida.
- * O `@ValidateIf` abaixo também está invertido desde antes da divisão do enum:
- * ele só checa o formato de `companyId` quando o usuário **não** é `WORKER`.
- * Inofensivo enquanto a obrigatoriedade está adiada (o campo simplesmente não é
- * exigido de ninguém), mas o `WORKER` hoje escapa da validação de UUID — corrigir
- * junto com a regra de empresa, não antes.
+ * Prestador (`WORKER`) exige `companyId` (UUID) + `trade` + `phone` desde a
+ * criação — o vínculo empresa↔prestador `CompanyMembership` é obrigatório
+ * (revisão da decisão 4.1 no `WORKER_FLOW.md`). Para os demais papéis os campos
+ * são ignorados e rejeitados no service se vierem preenchidos.
  */
 export class CreateUserDto implements ICreateUserInput {
   @ApiProperty({ example: 'John Doe' })
@@ -82,11 +82,30 @@ export class CreateUserDto implements ICreateUserInput {
   @ValidateCondominiumScope()
   condominiumId?: string;
 
-  @ApiPropertyOptional({ example: 'uuid-v4-company-id' })
-  @ValidateIf((o: CreateUserDto) => o.platformRole !== GlobalRole.WORKER)
-  @IsOptional()
-  @IsUUID()
+  @ApiPropertyOptional({
+    example: 'uuid-v4-company-id',
+    description:
+      'Obrigatório para WORKER (vínculo de empresa válido). Proibido para os demais papéis.',
+  })
+  @ValidateIf((o: CreateUserDto) => o.platformRole === GlobalRole.WORKER)
+  @IsUUID(undefined, { message: 'companyId deve ser um UUID válido' })
   companyId?: string;
+
+  @ApiPropertyOptional({
+    enum: ServiceArea,
+    description: 'Área do prestador. Obrigatória para WORKER.',
+  })
+  @ValidateIf((o: CreateUserDto) => o.platformRole === GlobalRole.WORKER)
+  @IsEnum(ServiceArea, { message: 'trade deve ser uma área de serviço válida' })
+  trade?: ServiceArea;
+
+  @ApiPropertyOptional({
+    example: '11999990000',
+    description: 'Telefone público do prestador.',
+  })
+  @IsOptional()
+  @Matches(/^\+?[\d\s().-]{8,20}$/, { message: 'Telefone inválido' })
+  phone?: string;
 
   @ApiPropertyOptional({
     default: true,

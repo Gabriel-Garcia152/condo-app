@@ -12,6 +12,7 @@ import {
   EffectiveRole,
   GlobalRole,
   MembershipStatus,
+  ServiceArea,
 } from '@condo-app/shared-types';
 import { PrismaService } from '../prisma/prisma.service';
 import type { Prisma } from '@prisma/client';
@@ -68,9 +69,38 @@ export class UsersService {
         where: { id: data.user.id },
         data: {
           platformRole: dto.platformRole ?? null,
-          companyId: dto.companyId ?? null,
+          phone: dto.phone ?? null,
         },
       });
+
+      // Prestador: vínculo empresa↔prestador é obrigatório (revisão 4.1).
+      if (dto.platformRole === GlobalRole.WORKER) {
+        if (!dto.companyId || !dto.trade) {
+          throw new BadRequestException(
+            'Prestador de serviços precisa de companyId, trade e phone',
+          );
+        }
+        const company = await tx.company.findUnique({
+          where: { id: dto.companyId },
+          select: { id: true },
+        });
+        if (!company) {
+          throw new BadRequestException(
+            'Empresa informada no vínculo não encontrada',
+          );
+        }
+        await tx.companyMembership.upsert({
+          where: {
+            userId_companyId: { userId: data.user.id, companyId: dto.companyId },
+          },
+          update: { trade: dto.trade },
+          create: {
+            userId: data.user.id,
+            companyId: dto.companyId,
+            trade: dto.trade,
+          },
+        });
+      }
 
       if (dto.condominiumId) {
         await tx.condominiumMembership.update({
@@ -131,6 +161,10 @@ export class UsersService {
           include: { condominium: { select: { name: true } } },
           orderBy: { createdAt: 'asc' },
         },
+        companyMemberships: {
+          include: { company: { select: { id: true, name: true } } },
+          orderBy: { createdAt: 'asc' },
+        },
       },
       orderBy: { name: 'asc' },
     });
@@ -160,6 +194,10 @@ export class UsersService {
         memberships: {
           include: { condominium: { select: { name: true } } },
           orderBy: { createdAt: 'desc' },
+        },
+        companyMemberships: {
+          include: { company: { select: { id: true, name: true } } },
+          orderBy: { createdAt: 'asc' },
         },
       },
     });
@@ -210,6 +248,11 @@ export class UsersService {
       if (dto.platformRole === GlobalRole.WORKER && !companyId) {
         throw new BadRequestException(
           'Prestador de serviços precisa estar vinculado a uma empresa',
+        );
+      }
+      if (dto.platformRole === GlobalRole.WORKER && !dto.trade && !current.trade) {
+        throw new BadRequestException(
+          'Prestador de serviços precisa informar a área de atuação (trade)',
         );
       }
       // Cargo global não convive com vínculo de condomínio (§4.1). Antes disto
@@ -267,11 +310,7 @@ export class UsersService {
     if (dto.email !== undefined) data.email = dto.email;
     if (dto.platformRole !== undefined) data.platformRole = dto.platformRole;
     if (dto.isActive !== undefined) data.isActive = dto.isActive;
-    if (dto.companyId !== undefined) {
-      data.company = dto.companyId
-        ? { connect: { id: dto.companyId } }
-        : { disconnect: true };
-    }
+    if (dto.phone !== undefined) data.phone = dto.phone;
     if (dto.condominiumId !== undefined) {
       data.condominium = dto.condominiumId
         ? { connect: { id: dto.condominiumId } }
@@ -279,6 +318,51 @@ export class UsersService {
     }
 
     await this.prisma.user.update({ where: { id }, data });
+
+    // Vínculo empresa↔prestador segue o cargo global (revisão 4.1): WORKER
+    // exige CompanyMembership; sair de WORKER (ou virar PLATFORM_ADMIN)
+    // remove o vínculo.
+    const resolvedRole =
+      dto.platformRole !== undefined ? dto.platformRole : current.platformRole;
+
+    if (resolvedRole === GlobalRole.WORKER) {
+      const companyId = dto.companyId ?? current.companyId;
+      if (!companyId) {
+        throw new BadRequestException(
+          'Prestador de serviços precisa estar vinculado a uma empresa',
+        );
+      }
+      const trade = dto.trade ?? current.trade;
+      if (!trade) {
+        throw new BadRequestException(
+          'Prestador de serviços precisa informar a área de atuação (trade)',
+        );
+      }
+      const company = await this.prisma.company.findUnique({
+        where: { id: companyId },
+        select: { id: true },
+      });
+      if (!company) {
+        throw new BadRequestException(
+          'Empresa informada no vínculo não encontrada',
+        );
+      }
+      await this.prisma.$transaction([
+        this.prisma.companyMembership.upsert({
+          where: { userId_companyId: { userId: id, companyId } },
+          update: { trade },
+          create: { userId: id, companyId, trade },
+        }),
+        // Escopo de prestador é especialista: um único vínculo de empresa.
+        this.prisma.companyMembership.deleteMany({
+          where: { userId: id, companyId: { not: companyId } },
+        }),
+      ]);
+    } else if (dto.platformRole !== undefined) {
+      // Troca de cargo global para algo que não é prestador (null/PLATFORM_ADMIN)
+      // remove o vínculo de empresa.
+      await this.prisma.companyMembership.deleteMany({ where: { userId: id } });
+    }
 
     // `role` do body é a role de condomínio: vale para a membership ativa.
     if (dto.role !== undefined) {
@@ -746,6 +830,10 @@ export class UsersService {
           include: { condominium: { select: { name: true } } },
           orderBy: { createdAt: 'asc' },
         },
+        companyMemberships: {
+          include: { company: { select: { id: true, name: true } } },
+          orderBy: { createdAt: 'asc' },
+        },
       },
     });
   }
@@ -757,10 +845,16 @@ export class UsersService {
       email: string;
       platformRole: GlobalRole | null;
       condominiumId: string | null;
-      companyId: string | null;
+      phone: string | null;
       avatarUrl: string | null;
       isActive: boolean;
       memberships?: Array<ContextMembership>;
+      companyMemberships?: Array<{
+        trade: ServiceArea;
+        ratingAvg: Prisma.Decimal | null;
+        ratingCount: number;
+        company: { id: string; name: string };
+      }>;
     },
     /**
      * Só o admin de plataforma pede. O contexto do próprio usuário recebe
@@ -782,6 +876,11 @@ export class UsersService {
       condominiumId: user.condominiumId,
       memberships: user.memberships,
     });
+
+    // Perfil de prestador deriva do vínculo de empresa ativo. `phone` é
+    // pessoal e fica no User; `trade`/`ratingAvg`/`ratingCount` vivem na
+    // CompanyMembership (padrão de CondominiumMembership).
+    const membership = user.companyMemberships?.[0];
 
     return {
       id: user.id,
@@ -808,7 +907,13 @@ export class UsersService {
               })),
           }
         : {}),
-      companyId: user.companyId ?? undefined,
+      companyId: membership?.company.id ?? undefined,
+      companyName: membership?.company.name,
+      trade: membership?.trade ?? undefined,
+      ratingAvg:
+        membership?.ratingAvg != null ? Number(membership.ratingAvg) : undefined,
+      ratingCount: membership?.ratingCount,
+      phone: user.phone ?? undefined,
       avatarUrl: user.avatarUrl ?? undefined,
       isActive: user.isActive,
     };
