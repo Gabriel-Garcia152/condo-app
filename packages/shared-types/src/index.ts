@@ -28,6 +28,15 @@ export type {
   IRequest,
   IStatusHistoryEntry,
   IAttachment,
+  IBudget,
+  ICreateBudgetInput,
+  IUpdateBudgetInput,
+  IRating,
+  ICreateRatingInput,
+  ICompany,
+  ICompanyMembership,
+  ICondominiumRestriction,
+  ICreateRestrictionInput,
   IJwtPayload,
   ICurrentUser,
   IAuthResponse,
@@ -44,6 +53,7 @@ export {
   MembershipStatus,
   RequestStatus,
   ServiceArea,
+  BudgetStatus,
   AttachmentType,
 } from './enums/index.js'
 export type { EffectiveRole } from './enums/index.js'
