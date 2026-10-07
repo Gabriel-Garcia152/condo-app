@@ -14,16 +14,24 @@
 
 ```mermaid
 erDiagram
-    Condominium ||--o{ User : "possui"
     Condominium ||--o{ CondominiumMembership : "agrupa"
+    Condominium ||--o{ CondominiumRestriction : "bloqueia"
+    Condominium ||--o{ Request : "possui"
     User ||--o{ CondominiumMembership : "solicita acesso"
-    Company ||--o{ User : "emprega"
+    Company ||--o{ CompanyMembership : "vínculo empresa↔prestador"
+    User ||--o{ CompanyMembership : "trabalha para"
+    Company ||--o{ CondominiumRestriction : "é bloqueada"
+    User ||--o{ CondominiumRestriction : "é bloqueado"
+    User ||--o{ CondominiumRestriction : "adiciona (addedBy)"
     User ||--o{ Request : "abre (Requester)"
-    User ||--o{ Budget : "avalia (Worker)"
+    User ||--o{ Request : "atende (AssignedWorker)"
+    User ||--o{ Budget : "propõe (Worker)"
     Request ||--o{ Budget : "possui"
     Request ||--o{ StatusHistory : "registra"
     Request ||--o{ Attachment : "possui"
     Request ||--o| Rating : "recebe"
+    User ||--o{ Rating : "avalia (author)"
+    User ||--o{ Rating : "é avaliado (worker)"
 
     Condominium {
         text id PK
@@ -46,8 +54,19 @@ erDiagram
         boolean isActive "default true"
         boolean emailVerified "default false"
         text condominiumId FK "nullable"
-        text companyId FK "nullable"
+        varchar(30) phone "nullable"
         text avatarUrl "nullable"
+    }
+
+    CompanyMembership {
+        text id PK
+        text userId FK
+        text companyId FK
+        ServiceArea trade
+        decimal(2,1) ratingAvg "nullable"
+        int ratingCount "default 0"
+        datetime createdAt
+        datetime updatedAt
     }
 
     CondominiumMembership {
@@ -62,6 +81,16 @@ erDiagram
         datetime updatedAt
     }
 
+    CondominiumRestriction {
+        text id PK
+        text condominiumId FK
+        text companyId FK "nullable"
+        text workerId FK "nullable"
+        text addedById FK
+        text reason "nullable"
+        datetime createdAt
+    }
+
     Request {
         text id PK
         varchar(100) title
@@ -71,6 +100,7 @@ erDiagram
         datetime createdAt
         datetime updatedAt
         text requesterId FK
+        text assignedWorkerId FK "nullable"
         text condominiumId FK
     }
 
@@ -80,7 +110,7 @@ erDiagram
         int estimatedDays
         datetime startDate "nullable"
         text description
-        boolean isApproved
+        BudgetStatus status "default SUBMITTED"
         datetime createdAt
         text requestId FK
         text workerId FK
@@ -113,6 +143,9 @@ erDiagram
         text comment "nullable"
         datetime createdAt
         text requestId UK
+        text workerId FK
+        text authorId FK
+        CondominiumRole authorRole
     }
 ```
 
@@ -131,7 +164,7 @@ dele é sempre o global, e o condomínio ativo não muda o que enxerga.
 | Valor | Descrição |
 |-------|-----------|
 | `PLATFORM_ADMIN` | Administrador da plataforma |
-| `WORKER` | Prestador de serviço (atende vários condomínios, tem `companyId`) |
+| `WORKER` | Prestador de serviço (atende vários condomínios, vinculado a uma empresa via `CompanyMembership`) |
 
 ### CondominiumRole
 
@@ -162,7 +195,22 @@ Vale por vínculo: a mesma pessoa pode ser `SYNDIC` em um prédio e `RESIDENT` e
 |-------|-----------|
 | `HYDRAULIC` | Hidráulica |
 | `ELECTRICAL` | Elétrica |
-| `CONSTRUCTION` | Construção Civil |
+| `MASONRY` | Alvenaria (era `CONSTRUCTION`, convertido na migration do WORKER_FLOW) |
+| `GARDENING` | Jardinagem |
+| `PAINTING` | Pintura |
+| `CLEANING` | Limpeza |
+| `CARPENTRY` | Marcenaria |
+
+### BudgetStatus
+
+Ciclo de vida do orçamento (`Budget.status`). `APPROVED` só existe via aprovação de
+orçamento (decisão 4), nunca por edição direta da solicitação.
+
+| Valor | Descrição |
+|-------|-----------|
+| `SUBMITTED` | Proposta enviada, aguardando o síndico |
+| `APPROVED` | Orçamento vencedor |
+| `REJECTED` | Perdeu a cotação ou foi descartado |
 
 ### RequestStatus
 
@@ -220,7 +268,63 @@ Empresa prestadora de serviço.
 | `cnpj` | `String` | unique | CNPJ |
 
 **Relacionamentos:**
-- `1:N` → `User` (prestadores vinculados via `companyId`)
+- `1:N` → `CompanyMembership` (prestadores vinculados)
+- `1:N` → `CondominiumRestriction` (bloqueios que incidem sobre a empresa e cascalham aos prestadores dela)
+
+---
+
+### CompanyMembership
+
+Vínculo empresa↔prestador (WORKER_FLOW, revisão da decisão 4.1). Segue o padrão de
+`CondominiumMembership`: os metadados profissionais — `trade`, `ratingAvg`, `ratingCount` —
+vivem **na relação**, não no `User`. `User.companyId` foi removido e o ponteiro migrado na
+migration do WORKER_FLOW.
+
+| Campo | Tipo | Constraints | Descrição |
+|-------|------|-------------|-----------|
+| `id` | `String (text, UUID)` | PK, auto | Identificador único |
+| `userId` | `String (text, UUID)` | FK → User, NOT NULL | Prestador |
+| `companyId` | `String (text, UUID)` | FK → Company, NOT NULL | Empresa |
+| `trade` | `ServiceArea` | NOT NULL | Área de atuação do vínculo (escopo real da fila de cotação) |
+| `ratingAvg` | `Decimal(2,1)` | nullable | Média das avaliações (1–5) |
+| `ratingCount` | `Int` | default `0` | Quantidade de avaliações |
+| `createdAt` | `DateTime` | default `now()` | Data de criação |
+| `updatedAt` | `DateTime` | auto | Última atualização |
+
+**Constraints:** `@@unique([userId, companyId])` — um vínculo por par prestador/empresa.
+O escopo do prestador é especialista: a promoção/edição para `WORKER` faz
+`upsert` no vínculo e `deleteMany` dos demais (`apps/api/src/modules/users/users.service.ts`).
+
+**ON DELETE:** `CASCADE` para `userId` e `companyId`.
+
+**Relacionamentos:**
+- `N:1` → `User` (prestador)
+- `N:1` → `Company` (empresa)
+
+---
+
+### CondominiumRestriction
+
+Bloqueio de prestador ou empresa em um condomínio (WORKER_FLOW, decisão 8). Alvo é
+`workerId` **XOR** `companyId`; bloquear a empresa cascalha para os prestadores dela na
+política de acesso (`isWorkerBlocked`).
+
+| Campo | Tipo | Constraints | Descrição |
+|-------|------|-------------|-----------|
+| `id` | `String (text, UUID)` | PK, auto | Identificador único |
+| `condominiumId` | `String (text, UUID)` | FK → Condominium, NOT NULL | Condomínio do bloqueio |
+| `companyId` | `String (text, UUID)` | FK → Company, nullable | Empresa bloqueada (XOR com workerId) |
+| `workerId` | `String (text, UUID)` | FK → User, nullable | Prestador bloqueado (XOR com companyId) |
+| `addedById` | `String (text, UUID)` | FK → User, NOT NULL | Quem aplicou o bloqueio |
+| `reason` | `String` | `Text`, nullable | Motivo |
+| `createdAt` | `DateTime` | default `now()` | Data do bloqueio |
+
+**ON DELETE:** `CASCADE` para `condominiumId`, `companyId` e `workerId`.
+
+**Relacionamentos:**
+- `N:1` → `Condominium`
+- `N:1` → `Company` (quando bloqueio por empresa)
+- `N:1` → `User` (quando bloqueio por prestador; e `addedBy`)
 
 ---
 
@@ -237,15 +341,18 @@ Usuário do sistema. Pode ser morador, síndico, prestador ou administrador. A s
 | `isActive` | `Boolean` | default `true` | Desativado rejeita o login no `JwtStrategy` |
 | `emailVerified` | `Boolean` | default `false` | Reflexo de `auth.users.email_confirmed_at`, sincronizado por trigger |
 | `condominiumId` | `String (text, UUID)` | FK → Condominium, **nullable** | Condomínio ativo |
-| `companyId` | `String (text, UUID)` | FK → Company, nullable | Empresa vinculada (apenas WORKER) |
+| `phone` | `String` | `VarChar(30)`, nullable | Telefone pessoal (obrigatório para `WORKER`; vira contato público do orçamento) |
 | `avatarUrl` | `String` | `Text`, nullable | URL do avatar (MinIO/local) |
 
 **Relacionamentos:**
-- `N:1` → `Condominium` (condomínio ativo, **opcional** — um usuário recién cadastrado ainda não tem)
-- `N:1` → `Company` (opcional, apenas WORKER)
-- `1:N` → `CondominiumMembership` (histórico de solicitações de acesso a condomínios)
+- `N:1` → `Condominium` (condomínio ativo, **opcional** — um usuário recém-cadastrado ainda não tem)
+- `1:N` → `CondominiumMembership` (vínculos de acesso a condomínios)
+- `1:N` → `CompanyMembership` (vínculos empresa↔prestador; o escopo profissional — `trade`, avaliações — vive aqui, **não** no `User`)
 - `1:N` → `Request` (solicitações abertas pelo usuário, via `requesterId`)
-- `1:N` → `Budget` (orçamentos avaliados pelo prestador, via `workerId`)
+- `1:N` → `Request` (solicitações atribuídas ao prestador, via `assignedWorkerId`)
+- `1:N` → `Budget` (orçamentos enviados pelo prestador, via `workerId`)
+- `1:N` → `Rating` (avaliações recebidas, e as dadas como autor)
+- `1:N` → `CondominiumRestriction` (bloqueios aplicados a ele e que ele adicionou)
 
 ---
 
@@ -297,10 +404,9 @@ membership legada não virar morador fictício nas estatísticas.
 > **Papel por condomínio:** implementado. O papel vive no vínculo (`CondominiumMembership.role`) e o
 > global em `User.platformRole`; ver [`../plans/MULTI_CONDOMINIUM_PLAN.md`](../plans/MULTI_CONDOMINIUM_PLAN.md).
 >
-> **Limitação conhecida:** a exigência de `companyId` para `WORKER` no cadastro está adiada na
-> seção 4.1 do plano (falta a tabela de vínculo empresa↔prestador, e hoje `companyId` é um ponteiro
-> solto em `User`, sem contrato que permita conferir a empresa). Não é pendência sobre condomínio:
-> prestador não tem vínculo de condomínio, e por isso enxerga todos eles.
+> **WORKER sem vínculo de condomínio:** prestador é cargo global — não tem membership aqui. O
+> vínculo dele é de empresa (`CompanyMembership`, revisão 4.1 do WORKER_FLOW), e é por ele que a
+> política monta o escopo de cotação (`trade`) e o bloqueio por empresa.
 
 ---
 
@@ -318,10 +424,12 @@ Solicitação de manutenção aberta por um morador.
 | `createdAt` | `DateTime` | default `now()` | Data de criação |
 | `updatedAt` | `DateTime` | auto | Última atualização |
 | `requesterId` | `String (text, UUID)` | FK → User, NOT NULL | Quem abriu a solicitação |
+| `assignedWorkerId` | `String (text, UUID)` | FK → User, nullable | Prestador escolhido na aprovação do orçamento |
 | `condominiumId` | `String (text, UUID)` | FK → Condominium, NOT NULL | Condomínio da solicitação |
 
 **Relacionamentos:**
 - `N:1` → `User` (quem abriu, via `requesterId`)
+- `N:1` → `User` (prestador atribuído, via `assignedWorkerId`)
 - `N:1` → `Condominium` (condomínio)
 - `1:N` → `Budget` (orçamentos vinculados)
 - `1:N` → `StatusHistory` (histórico de mudanças de status)
@@ -339,12 +447,16 @@ Orçamento proposto por um prestador para uma solicitação.
 | `id` | `String (text, UUID)` | PK, auto | Identificador único |
 | `price` | `Decimal(10,2)` | NOT NULL | Valor proposto |
 | `estimatedDays` | `Int` | NOT NULL | Prazo estimado (dias) |
-| `startDate` | `DateTime` | nullable | Data de início (preenchida ao iniciar) |
+| `startDate` | `DateTime` | nullable | Data prevista de início |
 | `description` | `String` | `Text` | Descrição do serviço |
-| `isApproved` | `Boolean` | default `false` | Se foi aprovado pelo síndico |
+| `status` | `BudgetStatus` | default `SUBMITTED` | `SUBMITTED` → `APPROVED`/`REJECTED` (decisão 4) |
 | `createdAt` | `DateTime` | default `now()` | Data de criação |
 | `requestId` | `String (text, UUID)` | FK → Request, NOT NULL | Solicitação vinculada |
-| `workerId` | `String (text, UUID)` | FK → User, NOT NULL | Prestador que avaliou |
+| `workerId` | `String (text, UUID)` | FK → User, NOT NULL | Prestador que propôs |
+
+**Ciclo de vida:** enviar a **primeira** proposta move a solicitação `PENDING → BUDGETING`
+(decisão 1). Aprovar um orçamento (síndico/admin) marca os demais como `REJECTED`, grava
+`Request.assignedWorkerId` e move a solicitação para `APPROVED` — tudo na mesma transação.
 
 **Relacionamentos:**
 - `N:1` → `Request` (solicitação)
@@ -395,7 +507,8 @@ Anexo (imagem/documento) vinculado a uma solicitação.
 
 ### Rating
 
-Avaliação de uma solicitação concluída (1 por solicitação).
+Avaliação de uma solicitação concluída (1 por solicitação, decisão 6/Q2). A média e a
+contagem são recalculadas em `CompanyMembership` do prestador a cada avaliação.
 
 | Campo | Tipo | Constraints | Descrição |
 |-------|------|-------------|-----------|
@@ -404,9 +517,14 @@ Avaliação de uma solicitação concluída (1 por solicitação).
 | `comment` | `String` | `Text`, nullable | Comentário opcional |
 | `createdAt` | `DateTime` | default `now()` | Data da avaliação |
 | `requestId` | `String (text, UUID)` | FK → Request, unique | Solicitação (1:1) |
+| `workerId` | `String (text, UUID)` | FK → User, NOT NULL | Prestador avaliado |
+| `authorId` | `String (text, UUID)` | FK → User, NOT NULL | Autor (requester ou síndico) |
+| `authorRole` | `CondominiumRole` | NOT NULL | `RESIDENT` ou `SYNDIC` — quem avaliou |
 
 **Relacionamentos:**
 - `1:1` → `Request` (solicitação avaliada)
+- `N:1` → `User` (prestador avaliado, via `workerId`)
+- `N:1` → `User` (autor, via `authorId`)
 
 ---
 
@@ -414,55 +532,73 @@ Avaliação de uma solicitação concluída (1 por solicitação).
 
 ```mermaid
 flowchart LR
-    Condominium -->|1:N| User
     Condominium -->|1:N| CondominiumMembership
     User -->|1:N| CondominiumMembership
     Condominium -->|1:N| Request
-    Company -->|1:N| User
+    Condominium -->|1:N| CondominiumRestriction
+    Company -->|1:N| CompanyMembership
+    User -->|1:N| CompanyMembership
+    Company -->|1:N| CondominiumRestriction
+    User -->|1:N| CondominiumRestriction
     User -->|"1:N (Requester)"| Request
+    User -->|"1:N (AssignedWorker)"| Request
     User -->|"1:N (Worker)"| Budget
     Request -->|1:N| Budget
     Request -->|1:N| StatusHistory
     Request -->|1:N| Attachment
     Request -->|"1:1 (opcional)"| Rating
+    User -->|"1:N (GivenRatings)"| Rating
+    User -->|"1:N (ReceivedRatings)"| Rating
 ```
 
 | Relação | Tipo | Cascade | Obrigatório |
 |---------|------|---------|-------------|
 | Condominium → User | 1:N | — | Não (User.condominiumId é nullable) |
-| Condominium → CondominiumMembership | 1:N | — | Sim (CondominiumMembership.condominiumId NOT NULL) |
-| User → CondominiumMembership | 1:N | — | Sim (CondominiumMembership.userId NOT NULL) |
+| Condominium → CondominiumMembership | 1:N | CASCADE | Sim |
+| User → CondominiumMembership | 1:N | CASCADE | Sim |
 | Condominium → Request | 1:N | — | Sim (Request tem condominiumId NOT NULL) |
-| Company → User | 1:N | — | Não (User tem companyId nullable) |
-| User → Request | 1:N | — | Sim (Request tem requesterId NOT NULL) |
+| Condominium → CondominiumRestriction | 1:N | CASCADE | Sim |
+| Company → CompanyMembership | 1:N | CASCADE | Sim |
+| User → CompanyMembership | 1:N | CASCADE | Sim |
+| Company → CondominiumRestriction | 1:N | CASCADE | Não (companyId nullable) |
+| User → CondominiumRestriction (bloqueado/addedBy) | 1:N | CASCADE/Nenhuma | Não |
+| User → Request (Requester) | 1:N | — | Sim (Request tem requesterId NOT NULL) |
+| User → Request (AssignedWorker) | 1:N | — | Não (assignedWorkerId nullable) |
 | User → Budget | 1:N | — | Sim (Budget tem workerId NOT NULL) |
 | Request → Budget | 1:N | Cascade (service) | Não |
 | Request → StatusHistory | 1:N | Cascade (service) | Não |
 | Request → Attachment | 1:N | Cascade (service) | Não |
-| Request → Rating | 1:1 | Cascade (service) | Não |
+| Request → Rating | 1:1 | CASCADE | Não |
+| User → Rating (worker/author) | 1:N | CASCADE/Nenhuma | Sim |
 
 ---
 
 ## Índices
 
-16 diretivas `@@index` declaradas no schema (todas com migration própria):
+21 diretivas `@@index` declaradas no schema (mais as únicas), com migration própria:
 
 | Modelo | Índices | Objetivo |
 |--------|---------|----------|
-| `User` | `condominiumId`, `companyId` | Escopo de dados por condomínio e vínculo de empresa |
-| `CondominiumMembership` | `condominiumId`, `status` | Listagem de membros e busca de pendências |
-| `Request` | `condominiumId`, `requesterId`, `status`, `createdAt` | Listagem por condomínio/autor, filtro por status e ordenação por data |
-| `Budget` | `requestId`, `workerId` | Orçamentos por solicitação e por prestador |
+| `User` | `condominiumId` | Escopo de dados por condomínio |
+| `CompanyMembership` | `companyId`, `trade`, `userId` (+ `@@unique(userId, companyId)`) | Vínculo de empresa, fila de cotação por área |
+| `CondominiumRestriction` | `condominiumId`, `companyId`, `workerId` | Bloqueios por condomínio e alvo |
+| `CondominiumMembership` | `condominiumId`, `status` (+ `@@unique(userId, condominiumId)`) | Listagem de membros e busca de pendências |
+| `Request` | `condominiumId`, `requesterId`, `assignedWorkerId`, `status`, `createdAt` | Listagem por condomínio/autor, fila do prestador, ordenação |
+| `Budget` | `requestId`, `workerId`, `status` | Orçamentos por solicitação, por prestador e decisão |
 | `StatusHistory` | `requestId` | Timeline de transições |
 | `Attachment` | `requestId` | Anexos por solicitação |
+| `Rating` | `workerId`, `authorId` (+ `requestId` unique) | Avaliações por prestador/autor |
 
-> Criados pela migration [`20260727132704_add_indexes`](../../apps/api/prisma/migrations/20260727132704_add_indexes).
+> Os índices pré-WORKER_FLOW foram criados pela migration
+> [`20260727132704_add_indexes`](../../apps/api/prisma/migrations/20260727132704_add_indexes);
+> os de `CompanyMembership`, `CondominiumRestriction`, `assignedWorkerId`, `Budget.status` e
+> `Rating.workerId/authorId` vieram com a migration `20261007000000_worker_flow`.
 
 ---
 
 ## Migrations
 
-8 migrações em `apps/api/prisma/migrations/`:
+9 migrações em `apps/api/prisma/migrations/`:
 
 | Migration | Conteúdo |
 |-----------|----------|
@@ -474,5 +610,6 @@ flowchart LR
 | `20260805230009_add_condominium_membership` | Modelo `CondominiumMembership` + enum `MembershipStatus` |
 | `20260912011652_add_user_is_active` | `User.isActive` |
 | `20260913153816_add_supabase_auth_fields` | **Cutover Supabase Auth:** `DROP COLUMN passwordHash`, `+ emailVerified`, triggers `on_auth_user_created` / `on_auth_user_updated` |
+| `20261007000000_worker_flow` | **WORKER_FLOW:** `CompanyMembership`, `CondominiumRestriction`, `Rating` completo (`workerId`/`authorId`/`authorRole`), `Budget.status` (`isApproved` removido), `Request.assignedWorkerId`, `User.phone`/`companyId` removido (backfill), `MASONRY` (cast de `CONSTRUCTION`), enum `BudgetStatus` |
 
 A `datasource` do Prisma 7 não declara `url` no `schema.prisma` — a connection string vem de `apps/api/prisma.config.ts` (`process.env["DATABASE_URL"]`).
