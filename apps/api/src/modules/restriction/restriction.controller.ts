@@ -18,11 +18,16 @@ import {
 import { RestrictionService } from './restriction.service';
 import { CreateRestrictionDto } from './dto/create-restriction.dto';
 import { RestrictionResponseDto } from './dto/restriction-response.dto';
+import { RestrictionTargetsDto } from './dto/restriction-targets-response.dto';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
 import { Roles } from '../auth/decorators/roles.decorator';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
-import { CondominiumRole, EffectiveRole, GlobalRole } from '@condo-app/shared-types';
+import {
+  CondominiumRole,
+  EffectiveRole,
+  GlobalRole,
+} from '@condo-app/shared-types';
 
 @ApiTags('restrictions')
 @Controller('condominium/:id/restrictions')
@@ -31,6 +36,20 @@ import { CondominiumRole, EffectiveRole, GlobalRole } from '@condo-app/shared-ty
 @ApiBearerAuth()
 export class RestrictionController {
   constructor(private readonly restrictionService: RestrictionService) {}
+
+  @Get('targets')
+  @ApiOperation({
+    summary:
+      'Lista os alvos de bloqueio (prestadores e empresas) do condomínio',
+  })
+  @ApiResponse({ status: 200, type: RestrictionTargetsDto })
+  findTargets(
+    @Param('id') id: string,
+    @CurrentUser()
+    user: { id: string; role: EffectiveRole; condominiumId: string | null },
+  ): Promise<RestrictionTargetsDto> {
+    return this.restrictionService.findTargets(id, user);
+  }
 
   @Get()
   @ApiOperation({ summary: 'Lista bloqueios do condomínio' })

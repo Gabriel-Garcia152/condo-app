@@ -58,7 +58,8 @@ export class UpdateUserDto implements IUpdateUserInput {
   condominiumId?: string | null;
 
   @ApiPropertyOptional({
-    description: 'Empresa do vínculo do prestador. Requer `platformRole=WORKER`.',
+    description:
+      'Empresa do vínculo do prestador. Requer `platformRole=WORKER`.',
   })
   @IsOptional()
   @IsUUID()

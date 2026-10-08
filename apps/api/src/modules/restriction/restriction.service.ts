@@ -10,7 +10,11 @@ import { CondominiumRole, GlobalRole } from '@condo-app/shared-types';
 import { PrismaService } from '../prisma/prisma.service';
 import { CreateRestrictionDto } from './dto/create-restriction.dto';
 import { RestrictionResponseDto } from './dto/restriction-response.dto';
-import { assertApprovedMembership, type AccessUser } from '../../common/access/request-access.policy';
+import { RestrictionTargetsDto } from './dto/restriction-targets-response.dto';
+import {
+  assertApprovedMembership,
+  type AccessUser,
+} from '../../common/access/request-access.policy';
 
 /**
  * Gestão de bloqueios (WORKER_FLOW — decisão 8):
@@ -28,7 +32,7 @@ export class RestrictionService {
     condominiumId: string,
     user: AccessUser,
   ): Promise<RestrictionResponseDto[]> {
-    await this.assertScope(condominiumId, user);
+    this.assertScope(condominiumId, user);
 
     const restrictions = await this.prisma.condominiumRestriction.findMany({
       where: { condominiumId },
@@ -51,12 +55,75 @@ export class RestrictionService {
     }));
   }
 
+  /**
+   * Alvos disponíveis para bloqueio na tela dedicada do síndico: prestadores
+   * que já propuseram orçamento em solicitações deste condomínio e as empresas
+   * desses prestadores. Escopo idêntico ao do painel de orçamentos (decisão 8).
+   */
+  async findTargets(
+    condominiumId: string,
+    user: AccessUser,
+  ): Promise<RestrictionTargetsDto> {
+    this.assertScope(condominiumId, user);
+
+    const workers = await this.prisma.user.findMany({
+      where: {
+        platformRole: GlobalRole.WORKER,
+        budgets: { some: { request: { condominiumId } } },
+      },
+      select: {
+        id: true,
+        name: true,
+        phone: true,
+        companyMemberships: {
+          select: {
+            trade: true,
+            ratingAvg: true,
+            ratingCount: true,
+            company: { select: { id: true, name: true } },
+          },
+          orderBy: { createdAt: 'asc' },
+          take: 1,
+        },
+      },
+      orderBy: { name: 'asc' },
+    });
+
+    const companies = await this.prisma.company.findMany({
+      where: {
+        memberships: {
+          some: { user: { budgets: { some: { request: { condominiumId } } } } },
+        },
+      },
+      select: { id: true, name: true },
+      orderBy: { name: 'asc' },
+    });
+
+    return {
+      workers: workers.map((w) => {
+        const membership = w.companyMemberships[0];
+        return {
+          id: w.id,
+          name: w.name,
+          phone: w.phone,
+          trade: membership?.trade,
+          ratingAvg:
+            membership?.ratingAvg != null ? Number(membership.ratingAvg) : null,
+          ratingCount: membership?.ratingCount ?? 0,
+          companyId: membership?.company?.id ?? null,
+          companyName: membership?.company?.name,
+        };
+      }),
+      companies,
+    };
+  }
+
   async create(
     condominiumId: string,
     dto: CreateRestrictionDto,
     user: AccessUser,
   ): Promise<RestrictionResponseDto> {
-    await this.assertScope(condominiumId, user);
+    this.assertScope(condominiumId, user);
 
     const hasCompany = Boolean(dto.companyId);
     const hasWorker = Boolean(dto.workerId);
@@ -74,13 +141,13 @@ export class RestrictionService {
       if (!company) throw new NotFoundException('Empresa não encontrada');
     } else if (dto.workerId) {
       const worker = await this.prisma.user.findUnique({
-        where: { id: dto.workerId! },
+        where: { id: dto.workerId },
         select: { id: true },
       });
       if (!worker) throw new NotFoundException('Prestador não encontrado');
 
       const activeMembership = await this.prisma.companyMembership.findFirst({
-        where: { userId: dto.workerId! },
+        where: { userId: dto.workerId },
         select: { id: true },
       });
       if (!activeMembership) {
@@ -146,16 +213,14 @@ export class RestrictionService {
     restrictionId: string,
     user: AccessUser,
   ): Promise<void> {
-    await this.assertScope(condominiumId, user);
+    this.assertScope(condominiumId, user);
 
     const restriction = await this.prisma.condominiumRestriction.findFirst({
       where: { id: restrictionId, condominiumId },
       select: { id: true },
     });
     if (!restriction) {
-      throw new NotFoundException(
-        'Bloqueio não encontrado neste condomínio',
-      );
+      throw new NotFoundException('Bloqueio não encontrado neste condomínio');
     }
 
     await this.prisma.condominiumRestriction.delete({
@@ -173,10 +238,7 @@ export class RestrictionService {
     );
   }
 
-  private async assertScope(
-    condominiumId: string,
-    user: AccessUser,
-  ): Promise<void> {
+  private assertScope(condominiumId: string, user: AccessUser): void {
     assertApprovedMembership(user);
 
     if (user.role === GlobalRole.PLATFORM_ADMIN) return;

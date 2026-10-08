@@ -13,12 +13,12 @@ import {
 import {
   MembershipStatus,
   RequestStatus,
-  ServiceArea,
   CondominiumRole,
 } from "@condo-app/shared-types";
 import type { IDashboardStats } from "@condo-app/shared-types";
 import { useAuth } from "@/providers/auth-context";
 import { getCondominium, getDashboardStats } from "@/services/condominium";
+import { AREA_SERIES } from "@/lib/service-area";
 import {
   Card,
   CardContent,
@@ -41,12 +41,6 @@ const REQUEST_STATUS_ORDER: {
   { key: RequestStatus.ADJUSTING, label: "Ajuste necessário", color: "#fb7185" },
   { key: RequestStatus.COMPLETED, label: "Concluídas", color: "#10b981" },
   { key: RequestStatus.CANCELED, label: "Canceladas", color: "#71717a" },
-];
-
-const AREA_ORDER: { key: ServiceArea; label: string; color: string }[] = [
-  { key: ServiceArea.HYDRAULIC, label: "Hidráulica", color: "#0ea5e9" },
-  { key: ServiceArea.ELECTRICAL, label: "Elétrica", color: "#f59e0b" },
-  { key: ServiceArea.CONSTRUCTION, label: "Obra", color: "#84cc16" },
 ];
 
 const MEMBERSHIP_ORDER: {
@@ -247,7 +241,7 @@ export default function EstatisticasPage() {
     value: stats?.requests.byStatus[o.key] ?? 0,
   }));
 
-  const areaData = AREA_ORDER.map((o) => ({
+  const areaData = AREA_SERIES.map((o) => ({
     label: o.label,
     color: o.color,
     value: stats?.requests.byArea[o.key] ?? 0,

@@ -1,8 +1,5 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import {
-  BudgetStatus,
-  ServiceArea,
-} from '@condo-app/shared-types';
+import { BudgetStatus, ServiceArea } from '@condo-app/shared-types';
 import type { IBudget } from '@condo-app/shared-types';
 
 export class BudgetResponseDto implements IBudget {
@@ -48,4 +45,11 @@ export class BudgetResponseDto implements IBudget {
 
   @ApiPropertyOptional()
   workerRatingCount?: number;
+
+  /** Empresa do prestador (decisão 8): origem do bloqueio por empresa. */
+  @ApiPropertyOptional()
+  workerCompanyId?: string;
+
+  @ApiPropertyOptional()
+  workerCompanyName?: string;
 }

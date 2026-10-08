@@ -32,3 +32,27 @@ export interface ICreateRestrictionInput {
   workerId?: string
   reason?: string
 }
+
+/** Alvo de bloqueio do tipo prestador (decisão 8), para a tela do síndico. */
+export interface IWorkerSummary {
+  id: string
+  name: string
+  phone?: string | null
+  trade?: ServiceArea
+  ratingAvg?: number | null
+  ratingCount: number
+  companyId?: string | null
+  companyName?: string
+}
+
+/** Alvo de bloqueio do tipo empresa (decisão 8), para a tela do síndico. */
+export interface ICompanySummary {
+  id: string
+  name: string
+}
+
+/** Lista de alvos de bloqueio de um condomínio (ctx da tela "Bloqueios"). */
+export interface IRestrictionTargets {
+  workers: IWorkerSummary[]
+  companies: ICompanySummary[]
+}

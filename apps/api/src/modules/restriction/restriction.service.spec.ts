@@ -20,8 +20,8 @@ type RestrictionPrismaMock = {
     create: jest.Mock;
     delete: jest.Mock;
   };
-  company: { findUnique: jest.Mock };
-  user: { findUnique: jest.Mock };
+  company: { findUnique: jest.Mock; findMany: jest.Mock };
+  user: { findUnique: jest.Mock; findMany: jest.Mock };
   companyMembership: { findFirst: jest.Mock };
 };
 
@@ -32,8 +32,8 @@ const mockPrismaService: RestrictionPrismaMock = {
     create: jest.fn(),
     delete: jest.fn(),
   },
-  company: { findUnique: jest.fn() },
-  user: { findUnique: jest.fn() },
+  company: { findUnique: jest.fn(), findMany: jest.fn() },
+  user: { findUnique: jest.fn(), findMany: jest.fn() },
   companyMembership: { findFirst: jest.fn() },
 };
 
@@ -93,8 +93,9 @@ describe('RestrictionService', () => {
     }).compile();
 
     service = module.get<RestrictionService>(RestrictionService);
-    prisma =
-      module.get<PrismaService>(PrismaService) as unknown as RestrictionPrismaMock;
+    prisma = module.get<PrismaService>(
+      PrismaService,
+    ) as unknown as RestrictionPrismaMock;
   });
 
   describe('findByCondominium', () => {
@@ -149,14 +150,81 @@ describe('RestrictionService', () => {
     });
   });
 
+  describe('findTargets', () => {
+    const workerRow = {
+      id: 'worker1',
+      name: 'Prestador X',
+      phone: '11999990000',
+      companyMemberships: [
+        {
+          trade: 'HYDRAULIC',
+          ratingAvg: { toString: () => '4.5' },
+          ratingCount: 7,
+          company: { id: 'comp1', name: 'Alfa Manutenção' },
+        },
+      ],
+    };
+
+    it('should list workers with budgets and their companies for its syndic', async () => {
+      prisma.user.findMany.mockResolvedValue([workerRow]);
+      prisma.company.findMany.mockResolvedValue([
+        { id: 'comp1', name: 'Alfa Manutenção' },
+      ]);
+
+      const result = await service.findTargets('condo1', syndicUser);
+
+      expect(prisma.user.findMany).toHaveBeenCalledWith({
+        where: {
+          platformRole: GlobalRole.WORKER,
+          budgets: { some: { request: { condominiumId: 'condo1' } } },
+        },
+        select: expect.anything() as unknown,
+        orderBy: { name: 'asc' },
+      });
+      expect(result.workers[0]).toMatchObject({
+        id: 'worker1',
+        name: 'Prestador X',
+        phone: '11999990000',
+        trade: 'HYDRAULIC',
+        ratingAvg: 4.5,
+        ratingCount: 7,
+        companyId: 'comp1',
+        companyName: 'Alfa Manutenção',
+      });
+      expect(result.companies).toEqual([
+        { id: 'comp1', name: 'Alfa Manutenção' },
+      ]);
+    });
+
+    it('should allow a platform admin', async () => {
+      prisma.user.findMany.mockResolvedValue([]);
+      prisma.company.findMany.mockResolvedValue([]);
+
+      await expect(service.findTargets('condo1', adminUser)).resolves.toEqual({
+        workers: [],
+        companies: [],
+      });
+    });
+
+    it('should forbid a syndic from another condominium', async () => {
+      await expect(service.findTargets('condo1', otherSyndic)).rejects.toThrow(
+        ForbiddenException,
+      );
+    });
+  });
+
   describe('create', () => {
     it('should require exactly one target (XOR worker/company)', async () => {
       await expect(
-        service.create('condo1', { companyId: 'comp1', workerId: 'worker1' }, syndicUser),
+        service.create(
+          'condo1',
+          { companyId: 'comp1', workerId: 'worker1' },
+          syndicUser,
+        ),
       ).rejects.toThrow(BadRequestException);
-      await expect(
-        service.create('condo1', {}, syndicUser),
-      ).rejects.toThrow(BadRequestException);
+      await expect(service.create('condo1', {}, syndicUser)).rejects.toThrow(
+        BadRequestException,
+      );
     });
 
     it('should throw NotFoundException for an unknown company', async () => {
@@ -186,7 +254,9 @@ describe('RestrictionService', () => {
 
     it('should refuse a duplicate block for the same target', async () => {
       prisma.company.findUnique.mockResolvedValue({ id: 'comp1' });
-      prisma.condominiumRestriction.findFirst.mockResolvedValue({ id: 'rest9' });
+      prisma.condominiumRestriction.findFirst.mockResolvedValue({
+        id: 'rest9',
+      });
 
       await expect(
         service.create('condo1', { companyId: 'comp1' }, syndicUser),
@@ -212,7 +282,7 @@ describe('RestrictionService', () => {
           reason: 'Relatos de atraso no último serviço',
           addedById: 'syndic1',
         },
-        include: expect.anything(),
+        include: expect.anything() as unknown,
       });
       expect(result.companyId).toEqual('comp1');
       expect(result.companyName).toEqual('Empresa X');
@@ -244,7 +314,7 @@ describe('RestrictionService', () => {
           reason: null,
           addedById: 'syndic1',
         },
-        include: expect.anything(),
+        include: expect.anything() as unknown,
       });
       expect(result.workerId).toEqual('worker1');
       expect(result.workerName).toEqual('Prestador X');
@@ -261,7 +331,9 @@ describe('RestrictionService', () => {
     });
 
     it('should delete the restriction of its own condominium', async () => {
-      prisma.condominiumRestriction.findFirst.mockResolvedValue({ id: 'rest1' });
+      prisma.condominiumRestriction.findFirst.mockResolvedValue({
+        id: 'rest1',
+      });
       prisma.condominiumRestriction.delete.mockResolvedValue({});
 
       await service.remove('condo1', 'rest1', syndicUser);

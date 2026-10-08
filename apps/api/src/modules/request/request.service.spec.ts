@@ -194,7 +194,9 @@ describe('ALLOWED_TRANSITIONS', () => {
     expect(worker[RequestStatus.IN_PROGRESS]).toEqual([
       RequestStatus.VALIDATING,
     ]);
-    expect(worker[RequestStatus.ADJUSTING]).toEqual([RequestStatus.IN_PROGRESS]);
+    expect(worker[RequestStatus.ADJUSTING]).toEqual([
+      RequestStatus.IN_PROGRESS,
+    ]);
     expect(worker[RequestStatus.OPEN]).toEqual([]);
 
     const resident = ALLOWED_TRANSITIONS[CondominiumRole.RESIDENT];
@@ -492,7 +494,7 @@ describe('RequestService', () => {
         expect.objectContaining({
           where: expect.objectContaining({
             condominiumId: { notIn: ['condo-blocked'] },
-          }),
+          }) as unknown,
         }),
       );
     });
@@ -643,10 +645,7 @@ describe('RequestService', () => {
       });
 
       await expect(
-        service.findOne(
-          'req1',
-          { ...workerUser, companyId: 'company1' },
-        ),
+        service.findOne('req1', { ...workerUser, companyId: 'company1' }),
       ).rejects.toThrow(ForbiddenException);
     });
   });

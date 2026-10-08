@@ -15,6 +15,7 @@ import { AttachmentModule } from './modules/attachment/attachment.module';
 import { BudgetModule } from './modules/budget/budget.module';
 import { RatingModule } from './modules/rating/rating.module';
 import { RestrictionModule } from './modules/restriction/restriction.module';
+import { CompanyModule } from './modules/company/company.module';
 
 @Module({
   imports: [
@@ -44,6 +45,7 @@ import { RestrictionModule } from './modules/restriction/restriction.module';
     BudgetModule,
     RatingModule,
     RestrictionModule,
+    CompanyModule,
   ],
   controllers: [AppController],
   providers: [

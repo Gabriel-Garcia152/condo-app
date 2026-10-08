@@ -60,7 +60,8 @@ export class UserResponseDto implements IUser {
   membershipsWithStatus?: UserMembershipSummaryDto[];
 
   @ApiPropertyOptional({
-    description: 'Prestador: id da empresa do vínculo ativo (CompanyMembership).',
+    description:
+      'Prestador: id da empresa do vínculo ativo (CompanyMembership).',
   })
   companyId?: string;
 

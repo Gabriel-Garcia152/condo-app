@@ -18,7 +18,6 @@ import { isAllowedImage } from '../../common/utils/file-type.util';
 import {
   assertApprovedMembership,
   assertCanAccessRequest,
-  WORKER_ASSIGNED_STATUSES,
   WORKER_QUOTING_STATUSES,
   type AccessUser,
 } from '../../common/access/request-access.policy';

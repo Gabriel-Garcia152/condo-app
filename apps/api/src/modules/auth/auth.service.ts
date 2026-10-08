@@ -244,7 +244,9 @@ export class AuthService {
       companyName: membership?.company.name,
       trade: membership?.trade ?? undefined,
       ratingAvg:
-        membership?.ratingAvg != null ? Number(membership.ratingAvg) : undefined,
+        membership?.ratingAvg != null
+          ? Number(membership.ratingAvg)
+          : undefined,
       ratingCount: membership?.ratingCount,
       phone: dbUser.phone ?? undefined,
       avatarUrl: dbUser.avatarUrl ?? undefined,

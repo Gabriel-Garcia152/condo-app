@@ -3,6 +3,8 @@ export type { ICreateUserMembershipInput } from './create-user-membership.input.
 export type { IUpdateUserInput } from './update-user.input.js'
 export type { ICreateCondominiumInput } from './create-condominium.input.js'
 export type { IUpdateCondominiumInput } from './update-condominium.input.js'
+export type { ICreateCompanyInput } from './create-company.input.js'
+export type { IUpdateCompanyInput } from './update-company.input.js'
 export type { ICreateRequestInput } from './create-request.input.js'
 export type { ICreateAttachmentInput } from './create-attachment.input.js'
 export type { IUpdateStatusInput } from './update-status.input.js'

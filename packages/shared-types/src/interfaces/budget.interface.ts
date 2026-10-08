@@ -1,4 +1,5 @@
 import type { BudgetStatus } from '../enums/budget-status.js'
+import type { ServiceArea } from '../enums/service-area.js'
 
 export interface IBudget {
   id: string
@@ -11,6 +12,14 @@ export interface IBudget {
   requestId: string
   workerId: string
   workerName?: string
+  /** Contato público do prestador (decisão 9): chega a quem enxerga o orçamento. */
+  workerPhone?: string | null
+  workerTrade?: ServiceArea
+  workerRatingAvg?: number
+  workerRatingCount?: number
+  /** Empresa do prestador (decisão 8): é o alvo do bloqueio por empresa. */
+  workerCompanyId?: string
+  workerCompanyName?: string
 }
 
 export interface ICreateBudgetInput {

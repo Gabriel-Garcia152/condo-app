@@ -1,11 +1,10 @@
 "use client";
 
 import type { IRequest, IStatusHistoryEntry } from "@condo-app/shared-types";
-import {
-  RequestStatus,
-  ServiceArea,
-} from "@condo-app/shared-types";
+import { RequestStatus } from "@condo-app/shared-types";
 import { StatusActions } from "./status-actions";
+import { BudgetPanel } from "./budget-panel";
+import { RatingSection } from "./rating-section";
 import {
   Card,
   CardContent,
@@ -13,15 +12,9 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
-import {
-  Drop,
-  Lightning,
-  Wrench,
-  User,
-  ArrowLeft,
-  Clock,
-} from "@phosphor-icons/react";
+import { User, ArrowLeft, Clock, Wrench } from "@phosphor-icons/react";
 import { useRouter } from "next/navigation";
+import { AREA_ICONS, getAreaLabel } from "@/lib/service-area";
 
 const STATUS_LABELS: Record<string, string> = {
   [RequestStatus.OPEN]: "Aberto",
@@ -33,15 +26,6 @@ const STATUS_LABELS: Record<string, string> = {
   [RequestStatus.ADJUSTING]: "Ajustando",
   [RequestStatus.COMPLETED]: "Concluída",
   [RequestStatus.CANCELED]: "Cancelada",
-};
-
-const AREA_CONFIG: Record<
-  string,
-  { label: string; icon: React.ComponentType<{ size?: number; className?: string }> }
-> = {
-  [ServiceArea.HYDRAULIC]: { label: "Hidráulica", icon: Drop },
-  [ServiceArea.ELECTRICAL]: { label: "Elétrica", icon: Lightning },
-  [ServiceArea.CONSTRUCTION]: { label: "Obra", icon: Wrench },
 };
 
 function formatDate(date: Date | string): string {
@@ -84,18 +68,16 @@ function HistoryEntry({ entry }: { entry: IStatusHistoryEntry }) {
 export function RequestDetail({
   request,
   userRole,
+  userId,
   onStatusChange,
 }: {
   request: IRequest;
   userRole: string;
+  userId?: string;
   onStatusChange?: () => void;
 }) {
   const router = useRouter();
-  const areaConfig = AREA_CONFIG[request.area] ?? {
-    label: request.area,
-    icon: Wrench,
-  };
-  const AreaIcon = areaConfig.icon;
+  const AreaIcon = AREA_ICONS[request.area] ?? Wrench;
 
   return (
     <div className="max-w-3xl mx-auto space-y-6">
@@ -123,7 +105,7 @@ export function RequestDetail({
                   <span className="text-zinc-600 dark:text-zinc-500">•</span>
                   <span className="flex items-center gap-1">
                     <AreaIcon size={14} />
-                    {areaConfig.label}
+                    {getAreaLabel(request.area)}
                   </span>
                   <span className="text-zinc-600 dark:text-zinc-500">•</span>
                   <span>{formatDate(request.createdAt)}</span>
@@ -173,6 +155,26 @@ export function RequestDetail({
           )}
         </CardContent>
       </Card>
+
+      <BudgetPanel
+        request={request}
+        userRole={userRole}
+        userId={userId}
+        onChanged={() => {
+          router.refresh();
+          onStatusChange?.();
+        }}
+      />
+
+      <RatingSection
+        request={request}
+        userRole={userRole}
+        userId={userId}
+        onChanged={() => {
+          router.refresh();
+          onStatusChange?.();
+        }}
+      />
     </div>
   );
 }

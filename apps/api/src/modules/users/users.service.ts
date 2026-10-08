@@ -91,7 +91,10 @@ export class UsersService {
         }
         await tx.companyMembership.upsert({
           where: {
-            userId_companyId: { userId: data.user.id, companyId: dto.companyId },
+            userId_companyId: {
+              userId: data.user.id,
+              companyId: dto.companyId,
+            },
           },
           update: { trade: dto.trade },
           create: {
@@ -250,7 +253,11 @@ export class UsersService {
           'Prestador de serviços precisa estar vinculado a uma empresa',
         );
       }
-      if (dto.platformRole === GlobalRole.WORKER && !dto.trade && !current.trade) {
+      if (
+        dto.platformRole === GlobalRole.WORKER &&
+        !dto.trade &&
+        !current.trade
+      ) {
         throw new BadRequestException(
           'Prestador de serviços precisa informar a área de atuação (trade)',
         );
@@ -911,7 +918,9 @@ export class UsersService {
       companyName: membership?.company.name,
       trade: membership?.trade ?? undefined,
       ratingAvg:
-        membership?.ratingAvg != null ? Number(membership.ratingAvg) : undefined,
+        membership?.ratingAvg != null
+          ? Number(membership.ratingAvg)
+          : undefined,
       ratingCount: membership?.ratingCount,
       phone: user.phone ?? undefined,
       avatarUrl: user.avatarUrl ?? undefined,

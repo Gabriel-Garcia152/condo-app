@@ -110,8 +110,9 @@ describe('RatingService', () => {
     }).compile();
 
     service = module.get<RatingService>(RatingService);
-    prisma =
-      module.get<PrismaService>(PrismaService) as unknown as RatingPrismaMock;
+    prisma = module.get<PrismaService>(
+      PrismaService,
+    ) as unknown as RatingPrismaMock;
   });
 
   describe('rate', () => {
@@ -227,9 +228,9 @@ describe('RatingService', () => {
     it('should throw NotFoundException for an unknown request', async () => {
       prisma.request.findUnique.mockResolvedValue(null);
 
-      await expect(
-        service.findByRequest('nope', residentUser),
-      ).rejects.toThrow(NotFoundException);
+      await expect(service.findByRequest('nope', residentUser)).rejects.toThrow(
+        NotFoundException,
+      );
     });
 
     it('should forbid a worker who is not the assigned one from reading (Q2)', async () => {
@@ -238,9 +239,9 @@ describe('RatingService', () => {
         assignedWorkerId: 'worker2',
       });
 
-      await expect(
-        service.findByRequest('req1', workerUser),
-      ).rejects.toThrow(ForbiddenException);
+      await expect(service.findByRequest('req1', workerUser)).rejects.toThrow(
+        ForbiddenException,
+      );
     });
 
     it('should return null when there is no rating yet', async () => {

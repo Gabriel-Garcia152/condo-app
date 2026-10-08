@@ -23,12 +23,18 @@ import {
 import { MembershipStatus } from "@condo-app/shared-types";
 import type {
   ICondominium,
+  ICompany,
   IUser,
   IUserMembershipSummary,
   IUserProspect,
 } from "@condo-app/shared-types";
 import { createCondominium, searchCondominiums } from "@/services/condominium";
+import {
+  createCompany,
+  searchCompanies,
+} from "@/services/companies";
 import { CondominiumEditDialog } from "@/components/admin/condominium-edit-dialog";
+import { CompanyEditDialog } from "@/components/admin/company-edit-dialog";
 import { formatCnpj, onlyDigits } from "@/lib/cnpj";
 import {
   listProspects,
@@ -96,12 +102,17 @@ const CREATE_CONDOMINIUM_MESSAGES: Record<number, string> = {
   409: "Já existe um condomínio com este CNPJ.",
 };
 
+const CREATE_COMPANY_MESSAGES: Record<number, string> = {
+  400: "Dados inválidos. Verifique as informações e tente novamente.",
+  409: "Já existe uma empresa com este CNPJ.",
+};
+
 const UPDATE_USER_MESSAGES: Record<number, string> = {
   400: "Dados inválidos. Verifique as informações e tente novamente.",
   403: "Você não tem permissão para alterar este usuário.",
 };
 
-type Tab = "condominiums" | "entradas" | "users";
+type Tab = "condominiums" | "companies" | "entradas" | "users";
 
 export function AdminDashboard({ currentUserId }: { currentUserId: string }) {
   const [tab, setTab] = useState<Tab>("condominiums");
@@ -111,11 +122,12 @@ export function AdminDashboard({ currentUserId }: { currentUserId: string }) {
       <div className="mb-6">
         <h1 className="text-xl sm:text-2xl font-bold">Administração</h1>
         <p className="mt-1 text-sm text-muted-foreground">
-          Cadastre condomínios e gerencie os cargos dos usuários do sistema.
+          Cadastre condomínios e empresas, e gerencie os cargos dos usuários do
+          sistema.
         </p>
       </div>
 
-      <div className="mb-6 flex items-center gap-2">
+      <div className="mb-6 flex flex-wrap items-center gap-2">
         <button
           onClick={() => setTab("condominiums")}
           className={`flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-semibold transition-colors cursor-pointer ${
@@ -126,6 +138,17 @@ export function AdminDashboard({ currentUserId }: { currentUserId: string }) {
         >
           <Buildings size={18} />
           Condomínios
+        </button>
+        <button
+          onClick={() => setTab("companies")}
+          className={`flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-semibold transition-colors cursor-pointer ${
+            tab === "companies"
+              ? "bg-primary text-primary-foreground"
+              : "bg-muted text-muted-foreground hover:bg-accent hover:text-accent-foreground"
+          }`}
+        >
+          <Briefcase size={18} />
+          Empresas
         </button>
         <button
           onClick={() => setTab("entradas")}
@@ -153,6 +176,8 @@ export function AdminDashboard({ currentUserId }: { currentUserId: string }) {
 
       {tab === "condominiums" ? (
         <CondominiumsTab />
+      ) : tab === "companies" ? (
+        <CompaniesTab />
       ) : tab === "entradas" ? (
         <ProspectsTab />
       ) : (
@@ -391,6 +416,220 @@ function CondominiumsTab() {
     </div>
   );
 }
+
+/* -------------------------------- Empresas -------------------------------- */
+
+function CompaniesTab() {
+  const [companies, setCompanies] = useState<ICompany[]>([]);
+  const [isLoadingList, setIsLoadingList] = useState(true);
+  const [listError, setListError] = useState<string | null>(null);
+  const [search, setSearch] = useState("");
+  const [editingCompany, setEditingCompany] = useState<ICompany | null>(null);
+
+  const [name, setName] = useState("");
+  const [cnpj, setCnpj] = useState("");
+  const [fieldErrors, setFieldErrors] = useState<{
+    name?: string;
+    cnpj?: string;
+  }>({});
+  const [isCreating, setIsCreating] = useState(false);
+  const [formError, setFormError] = useState<string | null>(null);
+  const [success, setSuccess] = useState<string | null>(null);
+
+  const loadCompanies = useCallback(async () => {
+    setIsLoadingList(true);
+    setListError(null);
+    try {
+      setCompanies(await searchCompanies(search.trim()));
+    } catch {
+      setListError("Erro ao carregar empresas. Tente novamente.");
+    } finally {
+      setIsLoadingList(false);
+    }
+  }, [search]);
+
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    loadCompanies();
+  }, [loadCompanies]);
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setFormError(null);
+    setSuccess(null);
+
+    const errors: typeof fieldErrors = {};
+    if (name.trim().length < 3) errors.name = "Informe o nome da empresa.";
+    if (onlyDigits(cnpj).length !== 14)
+      errors.cnpj = "CNPJ deve ter 14 dígitos.";
+    setFieldErrors(errors);
+    if (Object.keys(errors).length > 0) return;
+
+    setIsCreating(true);
+    try {
+      await createCompany({
+        name: name.trim(),
+        cnpj: onlyDigits(cnpj),
+      });
+      setSuccess("Empresa cadastrada com sucesso.");
+      setName("");
+      setCnpj("");
+      await loadCompanies();
+    } catch (err: unknown) {
+      setFormError(getErrorMessage(err, CREATE_COMPANY_MESSAGES));
+    } finally {
+      setIsCreating(false);
+    }
+  };
+
+  return (
+    <div className="grid gap-6 lg:grid-cols-2">
+      <Card className="h-fit">
+        <CardHeader>
+          <CardTitle>Cadastrar empresa</CardTitle>
+          <CardDescription>
+            A empresa fica disponível para vincular aos prestadores no
+            formulário de permissões.
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <form onSubmit={handleSubmit} className="space-y-4">
+            <Input
+              label="Nome"
+              value={name}
+              onChange={(e) => {
+                setName(e.target.value);
+                if (fieldErrors.name)
+                  setFieldErrors((prev) => ({ ...prev, name: undefined }));
+              }}
+              placeholder="Ex.: Alfa Manutenção"
+              error={fieldErrors.name}
+            />
+
+            <Input
+              label="CNPJ"
+              value={cnpj}
+              onChange={(e) => {
+                setCnpj(formatCnpj(e.target.value));
+                if (fieldErrors.cnpj)
+                  setFieldErrors((prev) => ({ ...prev, cnpj: undefined }));
+              }}
+              placeholder="00.000.000/0000-00"
+              inputMode="numeric"
+              error={fieldErrors.cnpj}
+            />
+
+            {formError && (
+              <div className="flex items-center gap-2 rounded-xl bg-red-50 p-3 text-sm text-red-800 border border-red-100 dark:bg-red-950/30 dark:border-red-900/30 dark:text-red-400">
+                <WarningCircle size={16} className="shrink-0" />
+                <span>{formError}</span>
+              </div>
+            )}
+
+            {success && (
+              <div className="flex items-center gap-2 rounded-xl bg-green-50 p-3 text-sm text-green-800 border border-green-100 dark:bg-green-950/30 dark:border-green-900/30 dark:text-green-400">
+                <Check size={16} className="shrink-0" />
+                <span>{success}</span>
+              </div>
+            )}
+
+            <Button type="submit" isLoading={isCreating} className="w-full">
+              <Plus size={16} weight="bold" />
+              Cadastrar empresa
+            </Button>
+          </form>
+        </CardContent>
+      </Card>
+
+      <Card className="h-fit">
+        <CardHeader>
+          <CardTitle>Empresas cadastradas</CardTitle>
+          <CardDescription>
+            {companies.length} empresa(s) no sistema
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          <div className="relative">
+            <MagnifyingGlass
+              size={16}
+              className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground"
+            />
+            <Input
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Buscar por nome ou CNPJ..."
+              className="pl-9"
+            />
+          </div>
+
+          {isLoadingList && (
+            <p className="text-sm text-muted-foreground text-center py-6">
+              Carregando...
+            </p>
+          )}
+
+          {listError && (
+            <div className="flex items-center gap-2 rounded-xl bg-red-50 p-3 text-sm text-red-800 border border-red-100 dark:bg-red-950/30 dark:border-red-900/30 dark:text-red-400">
+              <WarningCircle size={16} className="shrink-0" />
+              <span>{listError}</span>
+            </div>
+          )}
+
+          {!isLoadingList && !listError && companies.length === 0 && (
+            <p className="text-sm text-muted-foreground text-center py-6">
+              {search.trim()
+                ? "Nenhuma empresa encontrada com essa busca."
+                : "Nenhuma empresa cadastrada ainda."}
+            </p>
+          )}
+
+          {!isLoadingList &&
+            companies.map((company) => (
+              <button
+                key={company.id}
+                type="button"
+                onClick={() => setEditingCompany(company)}
+                aria-label={`Editar ${company.name}`}
+                className="flex w-full cursor-pointer items-start gap-3 rounded-xl border border-border p-3 text-left transition-colors hover:border-blue-400 hover:bg-blue-50/40 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 dark:hover:border-blue-800 dark:hover:bg-blue-950/20"
+              >
+                <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-blue-50 text-blue-600 dark:bg-blue-950/50 dark:text-blue-400">
+                  <Briefcase size={18} weight="duotone" />
+                </span>
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-sm font-medium">{company.name}</p>
+                  <p className="truncate text-xs text-muted-foreground">
+                    {formatCnpj(company.cnpj)}
+                  </p>
+                </div>
+                <PencilSimple
+                  size={16}
+                  className="mt-0.5 shrink-0 text-muted-foreground"
+                  aria-hidden="true"
+                />
+              </button>
+            ))}
+        </CardContent>
+      </Card>
+
+      {editingCompany ? (
+        <CompanyEditDialog
+          company={editingCompany}
+          open
+          onOpenChange={(next) => {
+            if (!next) setEditingCompany(null);
+          }}
+          onSaved={(updated) =>
+            setCompanies((prev) =>
+              prev.map((c) => (c.id === updated.id ? updated : c))
+            )
+          }
+        />
+      ) : null}
+    </div>
+  );
+}
+
+/* -------------------------------- Utilidades ------------------------------ */
 
 function formatDate(date: Date | string): string {
   return new Intl.DateTimeFormat("pt-BR", {

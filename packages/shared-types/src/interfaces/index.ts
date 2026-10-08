@@ -19,4 +19,7 @@ export type {
   ICompanyMembership,
   ICondominiumRestriction,
   ICreateRestrictionInput,
+  IWorkerSummary,
+  ICompanySummary,
+  IRestrictionTargets,
 } from './company.interface.js'

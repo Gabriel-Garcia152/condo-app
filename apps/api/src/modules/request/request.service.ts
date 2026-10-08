@@ -45,7 +45,10 @@ export const ALLOWED_TRANSITIONS: Record<
       RequestStatus.IN_PROGRESS,
       RequestStatus.CANCELED,
     ],
-    [RequestStatus.IN_PROGRESS]: [RequestStatus.VALIDATING, RequestStatus.CANCELED],
+    [RequestStatus.IN_PROGRESS]: [
+      RequestStatus.VALIDATING,
+      RequestStatus.CANCELED,
+    ],
     [RequestStatus.VALIDATING]: [
       RequestStatus.COMPLETED,
       RequestStatus.ADJUSTING,
@@ -70,7 +73,10 @@ export const ALLOWED_TRANSITIONS: Record<
       RequestStatus.ADJUSTING,
       RequestStatus.CANCELED,
     ],
-    [RequestStatus.ADJUSTING]: [RequestStatus.BUDGETING, RequestStatus.CANCELED],
+    [RequestStatus.ADJUSTING]: [
+      RequestStatus.BUDGETING,
+      RequestStatus.CANCELED,
+    ],
     [RequestStatus.COMPLETED]: [RequestStatus.CANCELED],
     [RequestStatus.CANCELED]: [],
   },
@@ -293,7 +299,10 @@ export class RequestService {
 
     // Worker só executa a própria atribuição (proteção além da política de
     // acesso: a transição de status não pode acontecer em serviço alheio).
-    if (user.role === GlobalRole.WORKER && request.assignedWorkerId !== user.id) {
+    if (
+      user.role === GlobalRole.WORKER &&
+      request.assignedWorkerId !== user.id
+    ) {
       throw new ForbiddenException(
         'Somente o prestador responsável pode executar esta solicitação',
       );

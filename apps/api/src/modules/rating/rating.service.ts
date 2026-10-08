@@ -54,7 +54,10 @@ export class RatingService {
       );
     }
 
-    if (user.role !== CondominiumRole.SYNDIC && user.role !== CondominiumRole.RESIDENT) {
+    if (
+      user.role !== CondominiumRole.SYNDIC &&
+      user.role !== CondominiumRole.RESIDENT
+    ) {
       throw new ForbiddenException(
         'Somente o morador solicitante ou o síndico podem avaliar',
       );
@@ -76,20 +79,8 @@ export class RatingService {
     }
 
     const rating = await this.prisma.$transaction(async (tx) => {
-      let created: {
-        id: string;
-        score: number;
-        comment: string | null;
-        createdAt: Date;
-        requestId: string;
-        workerId: string;
-        authorId: string;
-        authorRole: CondominiumRole;
-        worker: { name: string };
-      };
-
-      try {
-        created = (await tx.rating.create({
+      const created = await tx.rating
+        .create({
           data: {
             score: dto.score,
             comment: dto.comment ?? null,
@@ -99,15 +90,15 @@ export class RatingService {
             authorRole: user.role as CondominiumRole,
           },
           include: { worker: { select: { name: true } } },
-        })) as typeof created;
-      } catch (err) {
-        if (err && typeof err === 'object' && 'code' in err && err.code === 'P2002') {
-          throw new ConflictException(
-            'Esta solicitação já foi avaliada — a primeira avaliação é registrada',
-          );
-        }
-        throw err;
-      }
+        })
+        .catch((err: unknown) => {
+          if ((err as { code?: string }).code === 'P2002') {
+            throw new ConflictException(
+              'Esta solicitação já foi avaliada — a primeira avaliação é registrada',
+            );
+          }
+          throw err;
+        });
 
       const agg = await tx.rating.aggregate({
         where: { workerId },
@@ -146,7 +137,7 @@ export class RatingService {
       workerId: rating.workerId,
       workerName: rating.worker.name,
       authorId: rating.authorId,
-      authorRole: rating.authorRole as CondominiumRole,
+      authorRole: rating.authorRole,
     };
   }
 
@@ -165,7 +156,10 @@ export class RatingService {
     await assertCanAccessRequest(this.prisma, user, request);
 
     // Visibilidade: solicitante, síndico, prestador executante e admin.
-    if (user.role === GlobalRole.WORKER && request.assignedWorkerId !== user.id) {
+    if (
+      user.role === GlobalRole.WORKER &&
+      request.assignedWorkerId !== user.id
+    ) {
       throw new ForbiddenException(
         'Somente o prestador responsável enxerga a avaliação desta solicitação',
       );
@@ -187,7 +181,7 @@ export class RatingService {
       workerId: rating.workerId,
       workerName: rating.worker.name,
       authorId: rating.authorId,
-      authorRole: rating.authorRole as CondominiumRole,
+      authorRole: rating.authorRole,
     };
   }
 }

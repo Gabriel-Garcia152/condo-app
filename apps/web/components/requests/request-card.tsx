@@ -2,10 +2,7 @@
 
 import Link from "next/link";
 import type { IRequest } from "@condo-app/shared-types";
-import {
-  RequestStatus,
-  ServiceArea,
-} from "@condo-app/shared-types";
+import { RequestStatus } from "@condo-app/shared-types";
 import {
   Card,
   CardContent,
@@ -13,7 +10,8 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
-import { Drop, Lightning, Wrench, User } from "@phosphor-icons/react";
+import { User, Wrench } from "@phosphor-icons/react";
+import { AREA_ICONS, getAreaLabel } from "@/lib/service-area";
 
 const STATUS_CONFIG: Record<
   string,
@@ -66,15 +64,6 @@ const STATUS_CONFIG: Record<
   },
 };
 
-const AREA_CONFIG: Record<
-  string,
-  { label: string; icon: React.ComponentType<{ size?: number; className?: string }> }
-> = {
-  [ServiceArea.HYDRAULIC]: { label: "Hidráulica", icon: Drop },
-  [ServiceArea.ELECTRICAL]: { label: "Elétrica", icon: Lightning },
-  [ServiceArea.CONSTRUCTION]: { label: "Obra", icon: Wrench },
-};
-
 function StatusBadge({ status }: { status: string }) {
   const config = STATUS_CONFIG[status] ?? {
     label: status,
@@ -99,11 +88,7 @@ function formatDate(date: Date | string): string {
 }
 
 export function RequestCard({ request }: { request: IRequest }) {
-  const areaConfig = AREA_CONFIG[request.area] ?? {
-    label: request.area,
-    icon: Wrench,
-  };
-  const AreaIcon = areaConfig.icon;
+  const AreaIcon = AREA_ICONS[request.area] ?? Wrench;
 
   return (
     <Link href={`/dashboard/requests/${request.id}`}>
@@ -122,7 +107,7 @@ export function RequestCard({ request }: { request: IRequest }) {
                 <span className="text-zinc-600 dark:text-zinc-500">•</span>
                 <span className="flex items-center gap-1 text-xs">
                   <AreaIcon size={14} />
-                  {areaConfig.label}
+                  {getAreaLabel(request.area)}
                 </span>
                 <span className="text-zinc-600 dark:text-zinc-500">•</span>
                 <span className="text-xs">{formatDate(request.createdAt)}</span>

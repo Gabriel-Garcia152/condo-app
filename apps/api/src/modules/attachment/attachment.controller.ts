@@ -57,10 +57,7 @@ export class AttachmentController {
         // `FileInterceptor` não intercepta erro de filtro: `cb(new Error())`
         // vira 500. Exception do Nest vira 400 no filtro global.
         if (!file.mimetype.startsWith('image/')) {
-          cb(
-            new BadRequestException('Apenas imagens são permitidas') as Error,
-            false,
-          );
+          cb(new BadRequestException('Apenas imagens são permitidas'), false);
         } else {
           cb(null, true);
         }

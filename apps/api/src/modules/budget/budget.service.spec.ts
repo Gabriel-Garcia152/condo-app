@@ -89,16 +89,12 @@ const mockCreatedBudget = {
         trade: ServiceArea.HYDRAULIC,
         ratingAvg: 4.5,
         ratingCount: 7,
+        company: { id: 'comp1', name: 'Alfa Manutenção' },
       },
     ],
   },
 };
 
-const adminUser = {
-  id: 'admin1',
-  role: GlobalRole.PLATFORM_ADMIN,
-  condominiumId: 'condo1',
-};
 const syndicUser = {
   id: 'syndic1',
   role: CondominiumRole.SYNDIC,
@@ -143,8 +139,9 @@ describe('BudgetService', () => {
     }).compile();
 
     service = module.get<BudgetService>(BudgetService);
-    prisma =
-      module.get<PrismaService>(PrismaService) as unknown as BudgetPrismaMock;
+    prisma = module.get<PrismaService>(
+      PrismaService,
+    ) as unknown as BudgetPrismaMock;
   });
 
   describe('create', () => {
@@ -152,7 +149,11 @@ describe('BudgetService', () => {
       prisma.request.findUnique.mockResolvedValue(mockRequest);
 
       await expect(
-        service.create('req1', { price: 450, estimatedDays: 3, description: 'x' }, residentUser),
+        service.create(
+          'req1',
+          { price: 450, estimatedDays: 3, description: 'x' },
+          residentUser,
+        ),
       ).rejects.toThrow(ForbiddenException);
     });
 
@@ -160,7 +161,11 @@ describe('BudgetService', () => {
       prisma.request.findUnique.mockResolvedValue(null);
 
       await expect(
-        service.create('nope', { price: 450, estimatedDays: 3, description: 'x' }, workerUser),
+        service.create(
+          'nope',
+          { price: 450, estimatedDays: 3, description: 'x' },
+          workerUser,
+        ),
       ).rejects.toThrow(NotFoundException);
     });
 
@@ -168,7 +173,11 @@ describe('BudgetService', () => {
       prisma.request.findUnique.mockResolvedValue(mockRequestElectrical);
 
       await expect(
-        service.create('req1', { price: 450, estimatedDays: 3, description: 'x' }, workerUser),
+        service.create(
+          'req1',
+          { price: 450, estimatedDays: 3, description: 'x' },
+          workerUser,
+        ),
       ).rejects.toThrow(ForbiddenException);
     });
 
@@ -180,7 +189,11 @@ describe('BudgetService', () => {
       ]);
 
       await expect(
-        service.create('req1', { price: 450, estimatedDays: 3, description: 'x' }, workerUser),
+        service.create(
+          'req1',
+          { price: 450, estimatedDays: 3, description: 'x' },
+          workerUser,
+        ),
       ).rejects.toThrow(ForbiddenException);
     });
 
@@ -192,7 +205,11 @@ describe('BudgetService', () => {
       ]);
 
       await expect(
-        service.create('req1', { price: 450, estimatedDays: 3, description: 'x' }, workerUser),
+        service.create(
+          'req1',
+          { price: 450, estimatedDays: 3, description: 'x' },
+          workerUser,
+        ),
       ).rejects.toThrow(ForbiddenException);
     });
 
@@ -201,7 +218,11 @@ describe('BudgetService', () => {
       prisma.budget.findFirst.mockResolvedValue({ id: 'budget0' });
 
       await expect(
-        service.create('req1', { price: 450, estimatedDays: 3, description: 'x' }, workerUser),
+        service.create(
+          'req1',
+          { price: 450, estimatedDays: 3, description: 'x' },
+          workerUser,
+        ),
       ).rejects.toThrow(ConflictException);
       expect(prisma.budget.create).not.toHaveBeenCalled();
     });
@@ -214,7 +235,12 @@ describe('BudgetService', () => {
 
       const result = await service.create(
         'req1',
-        { price: 450, estimatedDays: 3, startDate: '2026-11-01', description: 'x' },
+        {
+          price: 450,
+          estimatedDays: 3,
+          startDate: '2026-11-01',
+          description: 'x',
+        },
         workerUser,
       );
 
@@ -222,12 +248,12 @@ describe('BudgetService', () => {
         data: {
           price: 450,
           estimatedDays: 3,
-          startDate: '2026-11-01',
+          startDate: '2026-11-01T00:00:00.000Z',
           description: 'x',
           requestId: 'req1',
           workerId: 'worker1',
         },
-        include: expect.anything(),
+        include: expect.anything() as unknown,
       });
       // Decisão 1: o primeiro orçamento abre a cotação.
       expect(prisma.request.update).toHaveBeenCalledWith({
@@ -249,6 +275,8 @@ describe('BudgetService', () => {
       expect(result.workerTrade).toEqual(ServiceArea.HYDRAULIC);
       expect(result.workerRatingAvg).toEqual(4.5);
       expect(result.workerRatingCount).toEqual(7);
+      expect(result.workerCompanyId).toEqual('comp1');
+      expect(result.workerCompanyName).toEqual('Alfa Manutenção');
     });
 
     it('should not touch the request when it is already BUDGETING', async () => {
@@ -270,9 +298,9 @@ describe('BudgetService', () => {
     it('should throw NotFoundException for an unknown request', async () => {
       prisma.request.findUnique.mockResolvedValue(null);
 
-      await expect(
-        service.findByRequest('nope', syndicUser),
-      ).rejects.toThrow(NotFoundException);
+      await expect(service.findByRequest('nope', syndicUser)).rejects.toThrow(
+        NotFoundException,
+      );
     });
 
     it('should give a worker only their own proposals', async () => {
@@ -283,7 +311,7 @@ describe('BudgetService', () => {
 
       expect(prisma.budget.findMany).toHaveBeenCalledWith({
         where: { requestId: 'req1', workerId: 'worker1' },
-        include: expect.anything(),
+        include: expect.anything() as unknown,
         orderBy: { createdAt: 'asc' },
       });
       expect(result).toHaveLength(1);
@@ -299,7 +327,10 @@ describe('BudgetService', () => {
     });
 
     it('should expose only the approved budget to a resident once approved (Q1)', async () => {
-      const approvedBudget = { ...mockCreatedBudget, status: BudgetStatus.APPROVED };
+      const approvedBudget = {
+        ...mockCreatedBudget,
+        status: BudgetStatus.APPROVED,
+      };
       prisma.request.findUnique.mockResolvedValue({
         ...mockRequest,
         status: RequestStatus.APPROVED,
@@ -311,7 +342,7 @@ describe('BudgetService', () => {
 
       expect(prisma.budget.findMany).toHaveBeenCalledWith({
         where: { requestId: 'req1', status: BudgetStatus.APPROVED },
-        include: expect.anything(),
+        include: expect.anything() as unknown,
         orderBy: { createdAt: 'asc' },
       });
       expect(result).toHaveLength(1);
@@ -326,7 +357,7 @@ describe('BudgetService', () => {
 
       expect(prisma.budget.findMany).toHaveBeenCalledWith({
         where: { requestId: 'req1' },
-        include: expect.anything(),
+        include: expect.anything() as unknown,
         orderBy: { createdAt: 'asc' },
       });
     });
@@ -382,12 +413,16 @@ describe('BudgetService', () => {
       });
       prisma.budget.update.mockResolvedValue(mockCreatedBudget);
 
-      await service.update('budget1', { price: 480, description: 'atualizado' }, workerUser);
+      await service.update(
+        'budget1',
+        { price: 480, description: 'atualizado' },
+        workerUser,
+      );
 
       expect(prisma.budget.update).toHaveBeenCalledWith({
         where: { id: 'budget1' },
         data: { price: 480, description: 'atualizado' },
-        include: expect.anything(),
+        include: expect.anything() as unknown,
       });
     });
   });
@@ -421,7 +456,9 @@ describe('BudgetService', () => {
 
       await service.remove('budget1', workerUser);
 
-      expect(prisma.budget.delete).toHaveBeenCalledWith({ where: { id: 'budget1' } });
+      expect(prisma.budget.delete).toHaveBeenCalledWith({
+        where: { id: 'budget1' },
+      });
     });
   });
 

@@ -21,10 +21,7 @@ import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
 import { Roles } from '../auth/decorators/roles.decorator';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
-import {
-  CondominiumRole,
-  EffectiveRole,
-} from '@condo-app/shared-types';
+import { CondominiumRole, EffectiveRole } from '@condo-app/shared-types';
 
 @ApiTags('ratings')
 @Controller('request/:requestId/rating')
@@ -37,7 +34,8 @@ export class RatingController {
   @UseGuards(RolesGuard)
   @Roles(CondominiumRole.RESIDENT, CondominiumRole.SYNDIC)
   @ApiOperation({
-    summary: 'Avalia o serviço (morador solicitante ou síndico, 1 por solicitação)',
+    summary:
+      'Avalia o serviço (morador solicitante ou síndico, 1 por solicitação)',
   })
   @ApiResponse({ status: 201, type: RatingResponseDto })
   @HttpCode(HttpStatus.CREATED)

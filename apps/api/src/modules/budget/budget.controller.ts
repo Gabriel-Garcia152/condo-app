@@ -52,7 +52,9 @@ export class BudgetController {
   }
 
   @Get('request/:requestId/budgets')
-  @ApiOperation({ summary: 'Lista orçamentos conforme a visibilidade do perfil' })
+  @ApiOperation({
+    summary: 'Lista orçamentos conforme a visibilidade do perfil',
+  })
   @ApiResponse({ status: 200, type: [BudgetResponseDto] })
   findByRequest(
     @Param('requestId') requestId: string,

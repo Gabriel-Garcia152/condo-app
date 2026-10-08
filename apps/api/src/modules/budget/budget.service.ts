@@ -43,7 +43,9 @@ export class BudgetService {
     assertApprovedMembership(user);
 
     if (user.role !== GlobalRole.WORKER) {
-      throw new ForbiddenException('Somente prestadores podem enviar orçamentos');
+      throw new ForbiddenException(
+        'Somente prestadores podem enviar orçamentos',
+      );
     }
 
     const request = await this.prisma.request.findUnique({
@@ -72,7 +74,9 @@ export class BudgetService {
         data: {
           price: dto.price,
           estimatedDays: dto.estimatedDays,
-          startDate: dto.startDate ?? null,
+          startDate: dto.startDate
+            ? new Date(dto.startDate).toISOString()
+            : null,
           description: dto.description,
           requestId,
           workerId: user.id,
@@ -131,8 +135,11 @@ export class BudgetService {
     // - morador: apenas o orçamento aprovado, após a solicitação sair de
     //   cotação (só `APPROVED` em diante);
     // - síndico/admin: todas.
-    const where: { requestId: string; workerId?: string; status?: BudgetStatus } =
-      { requestId };
+    const where: {
+      requestId: string;
+      workerId?: string;
+      status?: BudgetStatus;
+    } = { requestId };
 
     if (user.role === GlobalRole.WORKER) {
       where.workerId = user.id;
@@ -173,14 +180,20 @@ export class BudgetService {
       throw new NotFoundException(`Orçamento ${id} não encontrado`);
     }
 
-    await this.assertOwnActiveProposal(budget, user);
+    this.assertOwnActiveProposal(budget, user);
 
     const updated = await this.prisma.budget.update({
       where: { id },
       data: {
         ...(dto.price !== undefined && { price: dto.price }),
-        ...(dto.estimatedDays !== undefined && { estimatedDays: dto.estimatedDays }),
-        ...(dto.startDate !== undefined && { startDate: dto.startDate }),
+        ...(dto.estimatedDays !== undefined && {
+          estimatedDays: dto.estimatedDays,
+        }),
+        ...(dto.startDate !== undefined && {
+          startDate: dto.startDate
+            ? new Date(dto.startDate).toISOString()
+            : null,
+        }),
         ...(dto.description !== undefined && { description: dto.description }),
       },
       include: this.workerInclude,
@@ -199,7 +212,7 @@ export class BudgetService {
       throw new NotFoundException(`Orçamento ${id} não encontrado`);
     }
 
-    await this.assertOwnActiveProposal(budget, user);
+    this.assertOwnActiveProposal(budget, user);
 
     await this.prisma.budget.delete({ where: { id } });
   }
@@ -228,7 +241,9 @@ export class BudgetService {
       );
     }
 
-    const budget = await this.prisma.budget.findUnique({ where: { id: budgetId } });
+    const budget = await this.prisma.budget.findUnique({
+      where: { id: budgetId },
+    });
     if (!budget || budget.requestId !== requestId) {
       throw new NotFoundException(
         `Orçamento ${budgetId} não encontrado nesta solicitação`,
@@ -284,7 +299,12 @@ export class BudgetService {
         name: true,
         phone: true,
         companyMemberships: {
-          select: { trade: true, ratingAvg: true, ratingCount: true },
+          select: {
+            trade: true,
+            ratingAvg: true,
+            ratingCount: true,
+            company: { select: { id: true, name: true } },
+          },
           orderBy: { createdAt: 'asc' },
           take: 1,
         },
@@ -296,10 +316,14 @@ export class BudgetService {
    * Só o dono edita/retira a própria proposta, e só enquanto a cotação segue
    * aberta (decisão 2).
    */
-  private async assertOwnActiveProposal(
-    budget: { workerId: string; status: BudgetStatus; request: { id: string; status: RequestStatus } },
+  private assertOwnActiveProposal(
+    budget: {
+      workerId: string;
+      status: BudgetStatus;
+      request: { id: string; status: RequestStatus };
+    },
     user: AccessUser,
-  ): Promise<void> {
+  ): void {
     if (user.role !== GlobalRole.WORKER || budget.workerId !== user.id) {
       throw new ForbiddenException(
         'Somente o prestador autor da proposta pode alterá-la',
@@ -335,6 +359,7 @@ export class BudgetService {
         trade: ServiceArea;
         ratingAvg: { toString(): string } | null;
         ratingCount: number;
+        company?: { id: string; name: string } | null;
       }>;
     } | null;
   }): BudgetResponseDto {
@@ -353,8 +378,12 @@ export class BudgetService {
       workerPhone: budget.worker?.phone ?? null,
       workerTrade: membership?.trade,
       workerRatingAvg:
-        membership?.ratingAvg != null ? Number(membership.ratingAvg) : undefined,
+        membership?.ratingAvg != null
+          ? Number(membership.ratingAvg)
+          : undefined,
       workerRatingCount: membership?.ratingCount,
+      workerCompanyId: membership?.company?.id,
+      workerCompanyName: membership?.company?.name,
     };
   }
 }
