@@ -4,7 +4,7 @@ Audit report for the Condo Garcia — items identified, fixes applied, and remai
 
 **Audit date:** 2026-07-27
 **Status:** 6 critical + 6 high + 7 medium + 5 low items fixed — **production-ready for MVP**
-**Last updated:** 2026-09-27 (revisão de consistência com o código — Lotes 1–6 da auditoria de docs)
+**Last updated:** 2026-10-08 (WORKER_FLOW: orçamentos, avaliação, bloqueios por prestador/empresa e cadastro de empresas)
 
 ---
 
@@ -170,15 +170,20 @@ via JWKS (`/auth/v1/.well-known/jwks.json`) com fallback HS256 (`SUPABASE_JWT_SE
 | **Severity** | HIGH |
 | **Files** | `apps/api/prisma/schema.prisma`, migrations `20260727132704_add_indexes` e `20260805230009_add_condominium_membership` |
 
-16 diretivas `@@index` no schema (10 na migration original + 2 em `CondominiumMembership` + 4 de `Request`):
-- `User(condominiumId)`, `User(companyId)`
-- `Request(condominiumId)`, `Request(requesterId)`, `Request(status)`, `Request(createdAt)`
-- `CondominiumMembership(condominiumId)`, `CondominiumMembership(status)`
-- `Budget(requestId)`, `Budget(workerId)`
+| **Files** | `apps/api/prisma/schema.prisma`, migrations `20260727132704_add_indexes`, `20260805230009_add_condominium_membership` e as migrações do WORKER_FLOW |
+
+21 diretivas `@@index` no schema (+ 2 `@@unique` compostos):
+- `User(condominiumId)`
+- `CompanyMembership(companyId)`, `CompanyMembership(trade)`, `CompanyMembership(userId)` + `@@unique([userId, companyId])`
+- `CondominiumRestriction(condominiumId)`, `CondominiumRestriction(companyId)`, `CondominiumRestriction(workerId)`
+- `CondominiumMembership(condominiumId)`, `CondominiumMembership(status)` + `@@unique([userId, condominiumId])`
+- `Request(condominiumId)`, `Request(requesterId)`, `Request(assignedWorkerId)`, `Request(status)`, `Request(createdAt)`
+- `Budget(requestId)`, `Budget(workerId)`, `Budget(status)`
 - `StatusHistory(requestId)`
 - `Attachment(requestId)`
+- `Rating(workerId)`, `Rating(authorId)`
 
-> A documentação de campo por campo está em [`../reference/DATABASE.md`](../reference/DATABASE.md#índices).
+> Não há mais `User(companyId)` — o vínculo do prestador com a empresa vive em `CompanyMembership`. Lista campo a campo em [`../reference/DATABASE.md`](../reference/DATABASE.md#índices).
 
 ### 12. N+1 in findAll
 
@@ -241,7 +246,8 @@ Registro, login, refresh, verificação de e-mail, reenvio e reset/recovery dele
   `auth.users → public.users` (cria `User` + `CondominiumMembership(PENDING)` atômicos;
   reflete `email_confirmed_at → emailVerified`)
 - **Sincronização pós-signup**: `User` é criado pelo trigger com papel default; roles
-  SYNDIC/ADMIN/WORKER, `companyId` e memberships APPROVED via seed/`updateAccess`
+  (`GlobalRole`/`CondominiumRole`, incl. `WORKER`) e vínculos (membership de condomínio e
+  `CompanyMembership`) via seed/`updateAccess`
 - Reenvio de confirmação: `POST /auth/resend-confirmation` (com rate limit do GoTrue)
 
 ### 17. File Type Validation (Magic Bytes)
@@ -357,7 +363,6 @@ Single origin continues to work (passed as string instead of array).
 |---|------|-------------|
 | M1 | **Validação de força do `SUPABASE_JWT_SECRET`** | Hoje só há `getOrThrow` (presença). A versão pré-cutover validava ≥32 chars no boot; a checagem não foi portada. Considerar exigir comprimento mínimo, já que é o segredo de fallback HS256. |
 | M2 | **Orfãos no storage** | `DELETE /request/:id` apaga os registros `Attachment` mas não os objetos no MinIO. Não há job de limpeza. |
-| M3 | **Orçamento e avaliação sem superfície** | `Budget` e `Rating` existem no schema e são apagados em cascade, mas não têm módulo, controller nem UI. |
 | M4 | **Sem e2e de integração real** | O único spec e2e (`test/app.e2e-spec.ts`) importa o `AppModule` real e só verifica `GET /` → `Hello World!`. Não cobre fluxos autenticados contra o banco. |
 | M5 | **Sem error boundaries no Next** | Não existem `error.tsx`, `not-found.tsx` nem `loading.tsx` em `apps/web/src/app`. Uma exceção em renderização sobe para a tela de erro padrão do Next. |
 | M6 | **`POST /auth/logout` não revoga no GoTrue** | O handler só limpa os cookies. O refresh token continua válido no GoTrue até expirar (30d) ou até a rotação. Considerar `anon.auth.signOut()`. |
@@ -504,12 +509,12 @@ DATABASE_URL=... SUPABASE_URL=... SUPABASE_SERVICE_ROLE_KEY=... \
 
 | Workspace | Suites | Testes | Status |
 |-----------|--------|--------|--------|
-| `apps/api` | 22 | 243 | all passing |
-| `apps/web` | 8 | 76 | all passing |
+| `apps/api` | 29 | 404 | all passing |
+| `apps/web` | 15 | 140 | all passing |
 
-*Verificado em 2026-09-27 com `npm run test -w @condo-app/api` e `npm run test -w web`.*
+*Verificado em 2026-10-08 com `npm run test -w @condo-app/api` e `npm run test -w web`.*
 
-Cobre: auth (Supabase/GoTrue mocks, JwtVerifier, JwtStrategy, RolesGuard), users, condominium, request, attachment, storage, filtro de access policy, magic bytes e filtro global de erros.
+Cobre: auth (Supabase/GoTrue mocks, JwtVerifier, JwtStrategy, RolesGuard), users, condominium, request, attachment, budget, rating, restriction, company, storage, filtro de access policy, magic bytes e filtro global de erros.
 - StorageService facade mockado nos testes de usuário/avatar
 - Testes de attachment cobrem CRUD + validação de acesso + rejeição por tipo
 - Testes de request cobrem optimistic locking (`ConflictException`), FSM por papel e audit logging
@@ -531,3 +536,4 @@ Cobre: auth (Supabase/GoTrue mocks, JwtVerifier, JwtStrategy, RolesGuard), users
 | 2026-09-13 | Migração de identidade para Supabase Auth: JWT próprio/bcrypt → GoTrue (JWKS+HS256, dois cookies httpOnly, confirm email, refresh thread, recovery/reset, resend-confirmation, triggers auth→public, seed via service role). Legados `JWT_SECRET*`/`bcrypt`/`@nestjs/jwt` removidos. L6 (email verification) resolvido. |
 | 2026-09-14 | Fix fluxo de confirmação em produção: templates com link fixo `{{ .SiteURL }}/auth/callback` (`type=email`) e `reset-password` (`type=recovery`); register passa a expor o erro real do GoTrue (400 em vez de 409 genérico); login distingue "e-mail não confirmado"; boot valida `SUPABASE_URL` sem path; callback redireciona para o painel. |
 | 2026-09-27 | Revisão de consistência docs × código. Correções: `APP_FILTER` → `useGlobalFilters`; throttles por-handler listados corretamente (o de auth nunca existiu); rotas no plural → `/request` singular; removida a alegação de healthcheck `pg_isready` (não há serviço postgres); removida a alegação de check de 32 chars no secret (não implementado — registrado como M1); contagens de testes atualizadas (API 243, Web 76); `Remaining Items` expandido de 1 para 9 itens com lacunas reais (órfãos de storage, Budget/Rating sem superfície, ausência de e2e, error boundaries, logout sem revogação). |
+| 2026-10-08 | WORKER_FLOW: orçamentos (`Budget`/`BudgetStatus`), avaliação (`Rating`), bloqueios por prestador/empresa (`CondominiumRestriction`), vínculo empresa↔prestador (`CompanyMembership`) e cadastro de empresas. Atalhos de status do síndico e reabrir `BUDGETING→OPEN` removidos. M3 (orçamento/avaliação sem superfície) resolvido; índice `User(companyId)` removido; 21 `@@index`; suítes API 29/404 e web 15/140. |

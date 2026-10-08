@@ -536,6 +536,31 @@
           "response": []
         },
         {
+          "name": "GET /users/prospects",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/users/prospects",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "users",
+                "prospects"
+              ],
+              "variable": []
+            },
+            "description": "Lista usuários com cadastro pendente (membership PENDING) dos condomínios que o solicitante administra.\n\nRequer papel: PLATFORM_ADMIN, SYNDIC."
+          },
+          "response": []
+        },
+        {
           "name": "GET /users/:id",
           "request": {
             "method": "GET",
@@ -875,6 +900,58 @@
           "response": []
         },
         {
+          "name": "GET /condominium/:id/stats",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/condominium/{{condominiumId}}/stats",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "condominium",
+                "{{condominiumId}}",
+                "stats"
+              ],
+              "variable": []
+            },
+            "description": "Retorna estatísticas agregadas do condomínio (solicitações por status, etc.)."
+          },
+          "response": []
+        },
+        {
+          "name": "GET /condominium/:id/details",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/condominium/{{condominiumId}}/details",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "condominium",
+                "{{condominiumId}}",
+                "details"
+              ],
+              "variable": []
+            },
+            "description": "Retorna os dados do condomínio com campos derivados/estendidos (detalhes)."
+          },
+          "response": []
+        },
+        {
           "name": "GET /condominium/:id",
           "request": {
             "method": "GET",
@@ -1055,6 +1132,110 @@
               ]
             },
             "description": "\n\nRequer papel: PLATFORM_ADMIN, SYNDIC."
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "Companies",
+      "item": [
+        {
+          "name": "POST /companies",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/companies",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "companies"
+              ],
+              "variable": []
+            },
+            "description": "Cadastra uma empresa (catálogo global).\n\nRequer papel: PLATFORM_ADMIN.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Residencial Solar Serviços\",\n  \"cnpj\": \"11222333000181\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "GET /companies",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/companies",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "companies"
+              ],
+              "variable": []
+            },
+            "description": "Lista as empresas do sistema. Aceita `?search=` para filtrar por nome ou CNPJ.\n\nRequer papel: PLATFORM_ADMIN."
+          },
+          "response": []
+        },
+        {
+          "name": "PATCH /companies/:id",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/companies/{{companyId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "companies",
+                "{{companyId}}"
+              ],
+              "variable": []
+            },
+            "description": "Atualiza nome/CNPJ de uma empresa. 409 se o CNPJ pertencer a outra empresa.\n\nRequer papel: PLATFORM_ADMIN.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Residencial Solar Serviços Ltda\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
           },
           "response": []
         }
@@ -1270,6 +1451,361 @@
               "variable": []
             },
             "description": "\n\nRequer papel: PLATFORM_ADMIN, SYNDIC.\n\nRetorna: 204 No Content."
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "Budgets",
+      "item": [
+        {
+          "name": "POST /request/:requestId/budgets",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/request/{{requestId}}/budgets",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "request",
+                "{{requestId}}",
+                "budgets"
+              ],
+              "variable": []
+            },
+            "description": "Prestador envia um orçamento. O primeiro orçamento move a solicitação PENDING→BUDGETING.\n\nRequer papel: WORKER (da área da solicitação e não bloqueado).",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"price\": 450.0,\n  \"estimatedDays\": 3,\n  \"startDate\": \"2026-11-01\",\n  \"description\": \"Mão de obra + material básico\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "GET /request/:requestId/budgets",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/request/{{requestId}}/budgets",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "request",
+                "{{requestId}}",
+                "budgets"
+              ],
+              "variable": []
+            },
+            "description": "Lista os orçamentos da solicitação. O worker vê apenas a própria proposta; síndico/admin veem todas."
+          },
+          "response": []
+        },
+        {
+          "name": "POST /request/:requestId/budgets/:budgetId/approve",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/request/{{requestId}}/budgets/{{budgetId}}/approve",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "request",
+                "{{requestId}}",
+                "budgets",
+                "{{budgetId}}",
+                "approve"
+              ],
+              "variable": []
+            },
+            "description": "Aprova um orçamento (BUDGETING→APPROVED); as demais propostas viram REJECTED e o prestador é atribuído.\n\nRequer papel: PLATFORM_ADMIN, SYNDIC."
+          },
+          "response": []
+        },
+        {
+          "name": "PATCH /budgets/:id",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/budgets/{{budgetId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "budgets",
+                "{{budgetId}}"
+              ],
+              "variable": []
+            },
+            "description": "Atualiza a própria proposta (apenas enquanto SUBMITTED).\n\nRequer papel: WORKER (autor do orçamento).",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"price\": 480.0,\n  \"estimatedDays\": 2,\n  \"description\": \"Mão de obra + material básico atualizado\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "DELETE /budgets/:id",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/budgets/{{budgetId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "budgets",
+                "{{budgetId}}"
+              ],
+              "variable": []
+            },
+            "description": "Remove a própria proposta.\n\nRequer papel: WORKER (autor do orçamento)."
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "Ratings",
+      "item": [
+        {
+          "name": "POST /request/:requestId/rating",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/request/{{requestId}}/rating",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "request",
+                "{{requestId}}",
+                "rating"
+              ],
+              "variable": []
+            },
+            "description": "Avalia o serviço após COMPLETED (1 por solicitação — 409 se já existir).\n\nRequer papel: RESIDENT, SYNDIC.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"score\": 5,\n  \"comment\": \"Serviço excelente e pontual\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "GET /request/:requestId/rating",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/request/{{requestId}}/rating",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "request",
+                "{{requestId}}",
+                "rating"
+              ],
+              "variable": []
+            },
+            "description": "Retorna a avaliação da solicitação (ou null)."
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "Restrictions",
+      "item": [
+        {
+          "name": "GET /condominium/:id/restrictions",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/condominium/{{condominiumId}}/restrictions",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "condominium",
+                "{{condominiumId}}",
+                "restrictions"
+              ],
+              "variable": []
+            },
+            "description": "Lista os bloqueios do condomínio.\n\nRequer papel: PLATFORM_ADMIN, SYNDIC."
+          },
+          "response": []
+        },
+        {
+          "name": "GET /condominium/:id/restrictions/targets",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/condominium/{{condominiumId}}/restrictions/targets",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "condominium",
+                "{{condominiumId}}",
+                "restrictions",
+                "targets"
+              ],
+              "variable": []
+            },
+            "description": "Lista os alvos bloqueáveis: prestadores vinculados a este condomínio e suas empresas.\n\nRequer papel: PLATFORM_ADMIN, SYNDIC."
+          },
+          "response": []
+        },
+        {
+          "name": "POST /condominium/:id/restrictions",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/condominium/{{condominiumId}}/restrictions",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "condominium",
+                "{{condominiumId}}",
+                "restrictions"
+              ],
+              "variable": []
+            },
+            "description": "Bloqueia um prestador (workerId) OU uma empresa (companyId) — mutuamente exclusivos.\n\nRequer papel: PLATFORM_ADMIN, SYNDIC.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"workerId\": \"{{userId}}\",\n  \"reason\": \"Relatos de atraso no último serviço\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "DELETE /condominium/:id/restrictions/:restrictionId",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/condominium/{{condominiumId}}/restrictions/{{restrictionId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "condominium",
+                "{{condominiumId}}",
+                "restrictions",
+                "{{restrictionId}}"
+              ],
+              "variable": []
+            },
+            "description": "Remove um bloqueio.\n\nRequer papel: PLATFORM_ADMIN, SYNDIC."
           },
           "response": []
         }
