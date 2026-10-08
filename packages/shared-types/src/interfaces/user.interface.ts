@@ -2,6 +2,7 @@ import type { EffectiveRole } from '../enums/effective-role.js'
 import type { GlobalRole } from '../enums/global-role.js'
 import type { CondominiumRole } from '../enums/condominium-role.js'
 import type { MembershipStatus } from '../enums/membership-status.js'
+import type { ServiceArea } from '../enums/service-area.js'
 
 /**
  * Resumo de um vínculo, usado pelo switcher de condomínio.
@@ -32,7 +33,13 @@ export interface IUser {
    * offers condomínios onde a pessoa ainda não entrou.
    */
   membershipsWithStatus?: IUserMembershipSummary[]
+  /** Prestador: vínculo de empresa ativo (área + média vivem na relação). */
   companyId?: string
+  companyName?: string
+  trade?: ServiceArea | null
+  ratingAvg?: number | null
+  ratingCount?: number
+  phone?: string | null
   avatarUrl?: string | null
   isActive?: boolean
 }

@@ -11,6 +11,7 @@ import {
   GlobalRole,
   MembershipStatus,
   RequestStatus,
+  ServiceArea,
 } from '@condo-app/shared-types';
 
 type RequestPrismaMock = {
@@ -29,6 +30,7 @@ type RequestPrismaMock = {
   budget: { deleteMany: jest.Mock };
   attachment: { deleteMany: jest.Mock };
   rating: { deleteMany: jest.Mock };
+  condominiumRestriction: { findMany: jest.Mock };
   $transaction: jest.Mock<
     Promise<unknown>,
     [((tx: RequestPrismaMock) => Promise<unknown>) | Array<Promise<unknown>>]
@@ -57,6 +59,9 @@ const mockPrismaService: RequestPrismaMock = {
   rating: {
     deleteMany: jest.fn(),
   },
+  condominiumRestriction: {
+    findMany: jest.fn(),
+  },
   $transaction: jest.fn((arg) =>
     typeof arg === 'function' ? arg(mockPrismaService) : Promise.all(arg),
   ),
@@ -66,19 +71,20 @@ const mockRequest = {
   id: 'req1',
   title: 'Vazamento na pia',
   description: 'Pia vazando',
-  area: 'HYDRAULIC',
-  status: 'OPEN',
+  area: ServiceArea.HYDRAULIC,
+  status: RequestStatus.OPEN,
   createdAt: new Date(),
   updatedAt: new Date(),
   requesterId: 'user1',
   condominiumId: 'condo1',
+  assignedWorkerId: null,
 };
 
 const mockHistory = [
   {
     id: 'hist1',
     oldStatus: null,
-    newStatus: 'OPEN',
+    newStatus: RequestStatus.OPEN,
     changedAt: new Date(),
     comment: null,
   },
@@ -113,21 +119,25 @@ const otherSyndic = {
   condominiumId: 'condo2',
   membershipStatus: MembershipStatus.APPROVED,
 };
+// WORKER_FLOW: o prestador agora tem trade (área do vínculo) — sem trade o
+// findAll e a política de acesso não enxergam nada.
 const workerUser = {
   id: 'worker1',
   role: GlobalRole.WORKER,
   condominiumId: null,
+  trade: ServiceArea.HYDRAULIC,
 };
+
+const listInclude = {
+  requester: { select: { name: true } },
+  assignedWorker: { select: { name: true } },
+};
+const listOrder = { createdAt: 'desc' as const };
 
 describe('ALLOWED_TRANSITIONS', () => {
   const ALL_STATUSES = Object.values(RequestStatus);
 
   it('should keep a rule for every role and every status', () => {
-    // A divisão do enum re-tipou a tabela para `Record<EffectiveRole, ...>`, e o
-    // compilador garante as 4 chaves de role. O que ele não garante é a chave
-    // interna: um status novo que ninguém listasse viraria `undefined` no
-    // lookup e o `?.includes` cairia para `allowed = undefined`, recusando
-    // qualquer transição daquele status.
     expect(Object.keys(ALLOWED_TRANSITIONS).sort()).toEqual(
       [
         CondominiumRole.RESIDENT,
@@ -155,20 +165,38 @@ describe('ALLOWED_TRANSITIONS', () => {
   });
 
   it('should leave the request lifecycle to the platform admin and the syndic', () => {
-    // Âncoras que o resto do sistema pressupõe: o prestador só executa o
-    // que já foi aprovado, o morador não move status nenhum, e quem opera o
-    // dia a dia é o síndico.
     const admin = ALLOWED_TRANSITIONS[GlobalRole.PLATFORM_ADMIN];
     expect(admin[RequestStatus.OPEN]).toContain(RequestStatus.PENDING);
     expect(admin[RequestStatus.OPEN]).toContain(RequestStatus.CANCELED);
-    expect(admin[RequestStatus.APPROVED]).toContain(RequestStatus.IN_PROGRESS);
+    expect(admin[RequestStatus.PENDING]).toContain(RequestStatus.BUDGETING);
+    expect(admin[RequestStatus.APPROVED]).toEqual([
+      RequestStatus.IN_PROGRESS,
+      RequestStatus.CANCELED,
+    ]);
+    expect(admin[RequestStatus.VALIDATING]).toContain(RequestStatus.COMPLETED);
 
     const syndic = ALLOWED_TRANSITIONS[CondominiumRole.SYNDIC];
-    expect(syndic[RequestStatus.OPEN]).toContain(RequestStatus.COMPLETED);
-    expect(syndic[RequestStatus.BUDGETING]).toContain(RequestStatus.APPROVED);
+    expect(syndic[RequestStatus.OPEN]).toContain(RequestStatus.PENDING);
+    expect(syndic[RequestStatus.VALIDATING]).toContain(RequestStatus.COMPLETED);
+    expect(syndic[RequestStatus.ADJUSTING]).toContain(RequestStatus.BUDGETING);
+    // Decisão 4/5 (WORKER_FLOW): sem atalhos — conclusão/abertura saíram do
+    // síndico, e `BUDGETING → APPROVED` só existe via aprovação de orçamento.
+    expect(syndic[RequestStatus.OPEN]).not.toContain(RequestStatus.COMPLETED);
+    expect(syndic[RequestStatus.BUDGETING]).not.toContain(
+      RequestStatus.APPROVED,
+    );
+    expect(syndic[RequestStatus.VALIDATING]).not.toContain(
+      RequestStatus.IN_PROGRESS,
+    );
 
     const worker = ALLOWED_TRANSITIONS[GlobalRole.WORKER];
     expect(worker[RequestStatus.APPROVED]).toEqual([RequestStatus.IN_PROGRESS]);
+    expect(worker[RequestStatus.IN_PROGRESS]).toEqual([
+      RequestStatus.VALIDATING,
+    ]);
+    expect(worker[RequestStatus.ADJUSTING]).toEqual([
+      RequestStatus.IN_PROGRESS,
+    ]);
     expect(worker[RequestStatus.OPEN]).toEqual([]);
 
     const resident = ALLOWED_TRANSITIONS[CondominiumRole.RESIDENT];
@@ -194,6 +222,8 @@ describe('RequestService', () => {
     prisma = module.get(PrismaService);
 
     jest.clearAllMocks();
+    // Sem restrição simulada, o worker enxerga a fila normalmente.
+    prisma.condominiumRestriction.findMany.mockResolvedValue([]);
   });
 
   it('should be defined', () => {
@@ -210,7 +240,7 @@ describe('RequestService', () => {
       const dto = {
         title: 'Vazamento na pia',
         description: 'Pia vazando',
-        area: 'HYDRAULIC' as const,
+        area: ServiceArea.HYDRAULIC,
         condominiumId: 'condo1',
       };
 
@@ -221,21 +251,21 @@ describe('RequestService', () => {
           title: dto.title,
           description: dto.description,
           area: dto.area,
-          status: 'OPEN',
+          status: RequestStatus.OPEN,
           requesterId: 'user1',
           condominiumId: 'condo1',
-          history: { create: { newStatus: 'OPEN' } },
+          history: { create: { newStatus: RequestStatus.OPEN } },
         },
         include: { requester: { select: { name: true } } },
       });
-      expect(result.status).toEqual('OPEN');
+      expect(result.status).toEqual(RequestStatus.OPEN);
     });
 
     it('should throw ForbiddenException if RESIDENT tries to create for another condominium', async () => {
       const dto = {
         title: 'Vazamento',
         description: 'Teste',
-        area: 'HYDRAULIC' as const,
+        area: ServiceArea.HYDRAULIC,
         condominiumId: 'condo2',
       };
 
@@ -248,7 +278,7 @@ describe('RequestService', () => {
       const dto = {
         title: 'Vazamento',
         description: 'Teste',
-        area: 'HYDRAULIC' as const,
+        area: ServiceArea.HYDRAULIC,
         condominiumId: 'condo1',
       };
 
@@ -266,7 +296,7 @@ describe('RequestService', () => {
       const dto = {
         title: 'Vazamento',
         description: 'Teste',
-        area: 'HYDRAULIC' as const,
+        area: ServiceArea.HYDRAULIC,
         condominiumId: 'condo1',
       };
 
@@ -284,7 +314,7 @@ describe('RequestService', () => {
       const dto = {
         title: 'Vazamento',
         description: 'Teste',
-        area: 'HYDRAULIC' as const,
+        area: ServiceArea.HYDRAULIC,
         condominiumId: 'condo2',
       };
 
@@ -302,7 +332,7 @@ describe('RequestService', () => {
       const dto = {
         title: 'Vazamento',
         description: 'Teste',
-        area: 'HYDRAULIC' as const,
+        area: ServiceArea.HYDRAULIC,
         condominiumId: 'condo999',
       };
 
@@ -321,8 +351,8 @@ describe('RequestService', () => {
 
       expect(prisma.request.findMany).toHaveBeenCalledWith({
         where: { condominiumId: 'condo1' },
-        include: { requester: { select: { name: true } } },
-        orderBy: { createdAt: 'desc' },
+        include: listInclude,
+        orderBy: listOrder,
       });
     });
 
@@ -335,8 +365,8 @@ describe('RequestService', () => {
 
       expect(prisma.request.findMany).toHaveBeenCalledWith({
         where: { condominiumId: 'condo1' },
-        include: { requester: { select: { name: true } } },
-        orderBy: { createdAt: 'desc' },
+        include: listInclude,
+        orderBy: listOrder,
       });
     });
 
@@ -349,8 +379,8 @@ describe('RequestService', () => {
 
       expect(prisma.request.findMany).toHaveBeenCalledWith({
         where: {},
-        include: { requester: { select: { name: true } } },
-        orderBy: { createdAt: 'desc' },
+        include: listInclude,
+        orderBy: listOrder,
       });
     });
 
@@ -359,12 +389,12 @@ describe('RequestService', () => {
         { ...mockRequest, history: [] },
       ]);
 
-      await service.findAll({ status: 'OPEN' }, syndicUser);
+      await service.findAll({ status: RequestStatus.OPEN }, syndicUser);
 
       expect(prisma.request.findMany).toHaveBeenCalledWith({
-        where: { status: 'OPEN', condominiumId: 'condo1' },
-        include: { requester: { select: { name: true } } },
-        orderBy: { createdAt: 'desc' },
+        where: { status: RequestStatus.OPEN, condominiumId: 'condo1' },
+        include: listInclude,
+        orderBy: listOrder,
       });
     });
 
@@ -377,8 +407,8 @@ describe('RequestService', () => {
 
       expect(prisma.request.findMany).toHaveBeenCalledWith({
         where: { condominiumId: 'condo1' },
-        include: { requester: { select: { name: true } } },
-        orderBy: { createdAt: 'desc' },
+        include: listInclude,
+        orderBy: listOrder,
       });
     });
 
@@ -389,8 +419,8 @@ describe('RequestService', () => {
 
       expect(prisma.request.findMany).toHaveBeenCalledWith({
         where: { requesterId: 'user1', condominiumId: 'condo1' },
-        include: { requester: { select: { name: true } } },
-        orderBy: { createdAt: 'desc' },
+        include: listInclude,
+        orderBy: listOrder,
       });
     });
 
@@ -401,39 +431,111 @@ describe('RequestService', () => {
 
       expect(prisma.request.findMany).toHaveBeenCalledWith({
         where: { requesterId: 'admin1' },
-        include: { requester: { select: { name: true } } },
-        orderBy: { createdAt: 'desc' },
+        include: listInclude,
+        orderBy: listOrder,
       });
     });
 
-    it('should list all condominiums for WORKER excluding OPEN', async () => {
+    it('should return empty list for WORKER without trade', async () => {
+      const noTradeWorker = { ...workerUser, trade: undefined };
+
+      const result = await service.findAll({}, noTradeWorker);
+
+      expect(result).toEqual([]);
+      expect(prisma.condominiumRestriction.findMany).not.toHaveBeenCalled();
+      expect(prisma.request.findMany).not.toHaveBeenCalled();
+    });
+
+    it('should list quoting queue and attributed services for WORKER', async () => {
       prisma.request.findMany.mockResolvedValue([]);
 
       await service.findAll({}, workerUser);
 
+      expect(prisma.condominiumRestriction.findMany).toHaveBeenCalledWith({
+        where: { OR: [{ workerId: 'worker1' }] },
+        select: { condominiumId: true },
+      });
       expect(prisma.request.findMany).toHaveBeenCalledWith({
-        where: { status: { not: 'OPEN' } },
-        include: { requester: { select: { name: true } } },
-        orderBy: { createdAt: 'desc' },
+        where: {
+          OR: [
+            {
+              area: ServiceArea.HYDRAULIC,
+              status: { in: [RequestStatus.PENDING, RequestStatus.BUDGETING] },
+            },
+            {
+              assignedWorkerId: 'worker1',
+              status: {
+                in: [
+                  RequestStatus.APPROVED,
+                  RequestStatus.IN_PROGRESS,
+                  RequestStatus.VALIDATING,
+                  RequestStatus.ADJUSTING,
+                  RequestStatus.COMPLETED,
+                  RequestStatus.CANCELED,
+                ],
+              },
+            },
+          ],
+        },
+        include: listInclude,
+        orderBy: listOrder,
       });
     });
 
-    it('should apply WORKER status filter on top of excluded OPEN', async () => {
+    it('should hide condominiums where the worker or company is blocked', async () => {
+      prisma.condominiumRestriction.findMany.mockResolvedValue([
+        { condominiumId: 'condo-blocked' },
+      ]);
       prisma.request.findMany.mockResolvedValue([]);
 
-      await service.findAll({ status: 'PENDING' }, workerUser);
+      await service.findAll({}, workerUser);
+
+      expect(prisma.request.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: expect.objectContaining({
+            condominiumId: { notIn: ['condo-blocked'] },
+          }) as unknown,
+        }),
+      );
+    });
+
+    it('should apply WORKER status filter within the queue', async () => {
+      prisma.request.findMany.mockResolvedValue([]);
+
+      await service.findAll({ status: RequestStatus.PENDING }, workerUser);
 
       expect(prisma.request.findMany).toHaveBeenCalledWith({
-        where: { status: 'PENDING' },
-        include: { requester: { select: { name: true } } },
-        orderBy: { createdAt: 'desc' },
+        where: {
+          OR: [
+            {
+              area: ServiceArea.HYDRAULIC,
+              status: { in: [RequestStatus.PENDING] },
+            },
+            { assignedWorkerId: 'worker1', status: { in: [] } },
+          ],
+        },
+        include: listInclude,
+        orderBy: listOrder,
       });
     });
 
     it('should return empty list for WORKER requesting OPEN status', async () => {
       prisma.request.findMany.mockResolvedValue([]);
 
-      const result = await service.findAll({ status: 'OPEN' }, workerUser);
+      const result = await service.findAll(
+        { status: RequestStatus.OPEN },
+        workerUser,
+      );
+
+      expect(result).toEqual([]);
+      expect(prisma.request.findMany).not.toHaveBeenCalled();
+    });
+
+    it('should return empty list when WORKER filters a foreign area', async () => {
+      const result = await service.findAll(
+        { area: ServiceArea.ELECTRICAL },
+        workerUser,
+      );
 
       expect(result).toEqual([]);
       expect(prisma.request.findMany).not.toHaveBeenCalled();
@@ -443,14 +545,14 @@ describe('RequestService', () => {
       prisma.request.findMany.mockResolvedValue([]);
 
       await service.findAll(
-        { status: 'PENDING', condominiumId: 'condo5' },
+        { status: RequestStatus.PENDING, condominiumId: 'condo5' },
         adminUser,
       );
 
       expect(prisma.request.findMany).toHaveBeenCalledWith({
-        where: { status: 'PENDING', condominiumId: 'condo5' },
-        include: { requester: { select: { name: true } } },
-        orderBy: { createdAt: 'desc' },
+        where: { status: RequestStatus.PENDING, condominiumId: 'condo5' },
+        include: listInclude,
+        orderBy: listOrder,
       });
     });
   });
@@ -511,7 +613,7 @@ describe('RequestService', () => {
     it('should block WORKER from seeing an OPEN request', async () => {
       prisma.request.findUnique.mockResolvedValue({
         ...mockRequest,
-        status: 'OPEN',
+        status: RequestStatus.OPEN,
         history: mockHistory,
       });
 
@@ -520,16 +622,31 @@ describe('RequestService', () => {
       );
     });
 
-    it('should allow WORKER to see a non-OPEN request from any condominium', async () => {
+    it('should allow WORKER to see a PENDING request from a free condominium', async () => {
       prisma.request.findUnique.mockResolvedValue({
         ...mockRequest,
-        status: 'PENDING',
+        status: RequestStatus.PENDING,
         history: mockHistory,
       });
 
       const result = await service.findOne('req1', workerUser);
 
       expect(result.id).toEqual('req1');
+    });
+
+    it('should block WORKER from a condominium where the company is blocked', async () => {
+      prisma.condominiumRestriction.findMany.mockResolvedValue([
+        { companyId: 'company1', workerId: null },
+      ]);
+      prisma.request.findUnique.mockResolvedValue({
+        ...mockRequest,
+        status: RequestStatus.PENDING,
+        history: mockHistory,
+      });
+
+      await expect(
+        service.findOne('req1', { ...workerUser, companyId: 'company1' }),
+      ).rejects.toThrow(ForbiddenException);
     });
   });
 
@@ -571,6 +688,7 @@ describe('RequestService', () => {
         id: 'userX',
         role: CondominiumRole.RESIDENT,
         condominiumId: 'condo1',
+        membershipStatus: MembershipStatus.APPROVED,
       };
 
       await expect(
@@ -603,7 +721,7 @@ describe('RequestService', () => {
       expect(prisma.request.update).toHaveBeenCalledWith({
         where: { id: 'req1' },
         data: { title: 'Novo', description: 'Nova descrição' },
-        include: { requester: { select: { name: true } } },
+        include: listInclude,
       });
     });
 
@@ -622,7 +740,7 @@ describe('RequestService', () => {
         .mockResolvedValueOnce(mockRequest)
         .mockResolvedValueOnce({
           ...mockRequest,
-          status: 'PENDING',
+          status: RequestStatus.PENDING,
           history: [],
           requester: { name: 'Test User' },
         });
@@ -631,22 +749,69 @@ describe('RequestService', () => {
 
       const result = await service.updateStatus(
         'req1',
-        { status: 'PENDING' },
+        { status: RequestStatus.PENDING },
         syndicUser,
       );
 
-      expect(result.status).toEqual('PENDING');
+      expect(result.status).toEqual(RequestStatus.PENDING);
       expect(prisma.request.updateMany).toHaveBeenCalledWith({
         where: { id: 'req1', updatedAt: mockRequest.updatedAt },
-        data: { status: 'PENDING' },
+        data: { status: RequestStatus.PENDING },
       });
       expect(prisma.statusHistory.create).toHaveBeenCalledWith({
         data: {
           requestId: 'req1',
-          oldStatus: 'OPEN',
-          newStatus: 'PENDING',
+          oldStatus: RequestStatus.OPEN,
+          newStatus: RequestStatus.PENDING,
           comment: undefined,
         },
+      });
+    });
+
+    it('should block WORKER from executing a service they are not assigned to', async () => {
+      prisma.request.findUnique.mockResolvedValue({
+        ...mockRequest,
+        status: RequestStatus.APPROVED,
+      });
+
+      await expect(
+        service.updateStatus(
+          'req1',
+          { status: RequestStatus.IN_PROGRESS },
+          workerUser,
+        ),
+      ).rejects.toThrow(ForbiddenException);
+      expect(prisma.request.updateMany).not.toHaveBeenCalled();
+      expect(prisma.statusHistory.create).not.toHaveBeenCalled();
+    });
+
+    it('should allow WORKER to start an assigned service', async () => {
+      const assignedMock = {
+        ...mockRequest,
+        status: RequestStatus.APPROVED,
+        assignedWorkerId: 'worker1',
+      };
+      prisma.request.findUnique
+        .mockResolvedValueOnce(assignedMock)
+        .mockResolvedValueOnce({
+          ...assignedMock,
+          status: RequestStatus.IN_PROGRESS,
+          history: [],
+          requester: { name: 'Test User' },
+        });
+      prisma.request.updateMany.mockResolvedValue({ count: 1 });
+      prisma.statusHistory.create.mockResolvedValue({});
+
+      const result = await service.updateStatus(
+        'req1',
+        { status: RequestStatus.IN_PROGRESS },
+        workerUser,
+      );
+
+      expect(result.status).toEqual(RequestStatus.IN_PROGRESS);
+      expect(prisma.request.updateMany).toHaveBeenCalledWith({
+        where: { id: 'req1', updatedAt: assignedMock.updatedAt },
+        data: { status: RequestStatus.IN_PROGRESS },
       });
     });
 
@@ -670,7 +835,7 @@ describe('RequestService', () => {
       await expect(
         service.updateStatus(
           'req1',
-          { status: 'PENDING' as const },
+          { status: RequestStatus.PENDING },
           otherSyndic,
         ),
       ).rejects.toThrow(ForbiddenException);
@@ -682,7 +847,7 @@ describe('RequestService', () => {
       await expect(
         service.updateStatus(
           'req1',
-          { status: 'IN_PROGRESS' as const },
+          { status: RequestStatus.IN_PROGRESS },
           syndicUser,
         ),
       ).rejects.toThrow(ForbiddenException);
@@ -694,7 +859,7 @@ describe('RequestService', () => {
       await expect(
         service.updateStatus(
           'nonexistent',
-          { status: 'PENDING' as const },
+          { status: RequestStatus.PENDING },
           adminUser,
         ),
       ).rejects.toThrow(NotFoundException);

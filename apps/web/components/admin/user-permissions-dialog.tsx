@@ -12,10 +12,13 @@ import {
   CondominiumRole,
   GlobalRole,
   type ICondominium,
+  type ICompany,
   type IUser,
   type IUserMembershipSummary,
+  type ServiceArea,
 } from "@condo-app/shared-types";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import {
   Dialog,
   DialogContent,
@@ -40,8 +43,11 @@ import {
 import { addUserMembership, removeUserMembership } from "@/services/users";
 import { updateUser } from "@/services/users";
 import { searchCondominiums } from "@/services/condominium";
+import { listCompanies } from "@/services/companies";
+import { AREA_OPTIONS } from "@/lib/service-area";
 
 const NO_CONDOMINIUM = "__none";
+const NO_WORKER_VALUE = "__none";
 
 const GLOBAL_OPTIONS: { value: GlobalScope; label: string; hint: string }[] = [
   {
@@ -138,6 +144,16 @@ function PermissionsForm({
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
 
+  // Dados do prestador (revisão 4.1): empresa + área + telefone são exigidos
+  // pelo backend para (re)tornar alguém WORKER num único PATCH.
+  const initialScope = scopeOf(user);
+  const [companies, setCompanies] = useState<ICompany[]>([]);
+  const [companyId, setCompanyId] = useState<string>(
+    user.companyId ?? NO_WORKER_VALUE
+  );
+  const [trade, setTrade] = useState<string>(user.trade ?? NO_WORKER_VALUE);
+  const [phone, setPhone] = useState<string>(user.phone ?? "");
+
   useEffect(() => {
     let cancelled = false;
     searchCondominiums("")
@@ -147,6 +163,22 @@ function PermissionsForm({
       .catch(() => {
         if (!cancelled) {
           setError("Não foi possível carregar a lista de condomínios.");
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    listCompanies()
+      .then((list) => {
+        if (!cancelled) setCompanies(list);
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setError("Não foi possível carregar a lista de empresas.");
         }
       });
     return () => {
@@ -183,22 +215,61 @@ function PermissionsForm({
   };
 
   const handleScopeChange = async (next: GlobalScope) => {
+    if (next === scope) return;
     const previous = scope;
-    // O botão troca de estado na hora, mas se o PUT falhar volta atrás: sem
-    // isso a tela affirmaria um cargo que o banco não aceitou.
+    // O botão troca de estado na hora, mas se a chamada falhar volta atrás:
+    // sem isso a tela afirmaria um cargo que o banco não aceitou.
     setScope(next);
+
+    if (next === "WORKER") {
+      // Tornar alguém prestador exige `companyId` + `trade` + `phone` no mesmo
+      // PATCH (revisão 4.1). O botão acima só troca a seleção; o vínculo é
+      // concluído na seção "Dados do prestador" com o payload completo.
+      setError(null);
+      setSuccess(null);
+      return;
+    }
+
     const ok = await run(`scope:${next}`, async () => {
       const platformRole =
-        next === "PLATFORM_ADMIN"
-          ? GlobalRole.PLATFORM_ADMIN
-          : next === "WORKER"
-            ? GlobalRole.WORKER
-            : null;
+        next === "PLATFORM_ADMIN" ? GlobalRole.PLATFORM_ADMIN : null;
       const updated = await updateUser(user.id, { platformRole });
       onSaved(updated);
       return `Cargo global alterado para ${GLOBAL_OPTIONS.find((o) => o.value === next)?.label}.`;
     });
     if (!ok) setScope(previous);
+  };
+
+  const hasWorkerData =
+    companyId !== NO_WORKER_VALUE &&
+    trade !== NO_WORKER_VALUE &&
+    phone.trim().length > 0;
+
+  const handleWorkerSave = async () => {
+    if (!hasWorkerData) {
+      setError("Preencha empresa, área e telefone do prestador.");
+      return;
+    }
+    const ok = await run("worker", async () => {
+      const updated = await updateUser(user.id, {
+        companyId,
+        trade: trade as ServiceArea,
+        phone: phone.trim(),
+        // Cargo pendente (NONE → WORKER) é promovido aqui, junto do vínculo.
+        ...(initialScope !== "WORKER"
+          ? { platformRole: GlobalRole.WORKER }
+          : {}),
+      });
+      onSaved(updated);
+      setCompanyId(updated.companyId ?? NO_WORKER_VALUE);
+      setTrade(updated.trade ?? NO_WORKER_VALUE);
+      setPhone(updated.phone ?? "");
+      return initialScope === "WORKER"
+        ? "Dados do prestador salvos."
+        : "Prestador criado com vínculo de empresa.";
+    });
+    // Cargo não confirmou: devolve a seleção para o estado real do backend.
+    if (!ok) setScope(initialScope);
   };
 
   const handleRoleChange = async (condominiumId: string, role: CondominiumRole) => {
@@ -290,6 +361,85 @@ function PermissionsForm({
               })}
             </div>
           </section>
+
+          {scope === "WORKER" && (
+            <section className="space-y-3">
+              <div>
+                <h3 className="text-sm font-semibold">Dados do prestador</h3>
+                <p className="text-xs text-muted-foreground">
+                  Empresa, área e telefone. Todos são obrigatórios para o cargo
+                  de prestador (revisão 4.1).
+                </p>
+              </div>
+
+              {initialScope !== "WORKER" && (
+                <p className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800 dark:border-amber-900/30 dark:bg-amber-950/30 dark:text-amber-400">
+                  O cargo ainda não foi salvo: conclua com o botão abaixo para
+                  tornar o usuário prestador.
+                </p>
+              )}
+
+              <Select
+                value={companyId}
+                onValueChange={setCompanyId}
+                disabled={busyKey !== null}
+              >
+                <SelectTrigger aria-label="Empresa do prestador">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value={NO_WORKER_VALUE} className="text-muted-foreground">
+                    Selecione a empresa
+                  </SelectItem>
+                  {companies.map((company) => (
+                    <SelectItem key={company.id} value={company.id}>
+                      {company.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+
+              <Select
+                value={trade}
+                onValueChange={setTrade}
+                disabled={busyKey !== null}
+              >
+                <SelectTrigger aria-label="Área de atuação do prestador">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value={NO_WORKER_VALUE} className="text-muted-foreground">
+                    Selecione a área
+                  </SelectItem>
+                  {AREA_OPTIONS.map((option) => (
+                    <SelectItem key={option.value} value={option.value}>
+                      {option.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+
+              <Input
+                label="Telefone"
+                type="tel"
+                placeholder="(11) 99999-0000"
+                disabled={busyKey !== null}
+                value={phone}
+                onChange={(e) => setPhone(e.target.value)}
+              />
+
+              <Button
+                type="button"
+                onClick={() => void handleWorkerSave()}
+                isLoading={busyKey === "worker"}
+                disabled={busyKey !== null && busyKey !== "worker"}
+              >
+                {initialScope === "WORKER"
+                  ? "Salvar dados do prestador"
+                  : "Salvar e tornar prestador"}
+              </Button>
+            </section>
+          )}
 
           <section className="space-y-3">
             <div>

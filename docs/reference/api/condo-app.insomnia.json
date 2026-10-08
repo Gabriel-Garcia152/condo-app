@@ -21,7 +21,11 @@
         "userId": "",
         "requestId": "",
         "attachmentId": "",
-        "filename": ""
+        "filename": "",
+        "companyId": "",
+        "budgetId": "",
+        "workerId": "",
+        "restrictionId": ""
       }
     },
     {
@@ -1020,6 +1024,260 @@
       "authentication": {},
       "description": "Remove o vínculo. Se o removido era o condomínio ativo, o escopo migra para outro aprovado ou para null. Retorna 204.",
       "workspaceId": "0dc890b8-6948-40a3-83bf-b0401dc97339"
+    },
+    {
+      "_type": "request_group",
+      "_id": "730cfbf2-a8b6-4644-8bf5-9b2e0be57313",
+      "parentId": "0dc890b8-6948-40a3-83bf-b0401dc97339",
+      "name": "Companies"
+    },
+    {
+      "_type": "request",
+      "_id": "bbb4eb01-b994-4efb-b86b-d1716588b02c",
+      "parentId": "730cfbf2-a8b6-4644-8bf5-9b2e0be57313",
+      "name": "POST /companies",
+      "method": "POST",
+      "url": "{{ baseUrl }}/companies",
+      "authentication": {},
+      "description": "Cadastra uma empresa.\n\nRequer papel: PLATFORM_ADMIN.",
+      "body": {
+        "mimeType": "application/json",
+        "text": "{\n  \"name\": \"Residencial Solar Serviços\",\n  \"cnpj\": \"11222333000181\"\n}"
+      },
+      "headers": [
+        {
+          "name": "Content-Type",
+          "value": "application/json"
+        }
+      ]
+    },
+    {
+      "_type": "request",
+      "_id": "801cde31-dedd-47d8-bff2-d9e0c946f590",
+      "parentId": "730cfbf2-a8b6-4644-8bf5-9b2e0be57313",
+      "name": "GET /companies",
+      "method": "GET",
+      "url": "{{ baseUrl }}/companies",
+      "authentication": {},
+      "description": "Lista as empresas. `?search=` filtra por nome/CNPJ.\n\nRequer papel: PLATFORM_ADMIN."
+    },
+    {
+      "_type": "request",
+      "_id": "523bfa6b-3f18-4c4b-89f9-9863e6c33005",
+      "parentId": "730cfbf2-a8b6-4644-8bf5-9b2e0be57313",
+      "name": "PATCH /companies/:id",
+      "method": "PATCH",
+      "url": "{{ baseUrl }}/companies/{{ companyId }}",
+      "authentication": {},
+      "description": "Atualiza nome/CNPJ.\n\nRequer papel: PLATFORM_ADMIN.",
+      "body": {
+        "mimeType": "application/json",
+        "text": "{\n  \"name\": \"Residencial Solar Serviços Ltda\"\n}"
+      },
+      "headers": [
+        {
+          "name": "Content-Type",
+          "value": "application/json"
+        }
+      ]
+    },
+    {
+      "_type": "request_group",
+      "_id": "19c21101-c78a-42de-af6f-cb0fa2902bbe",
+      "parentId": "0dc890b8-6948-40a3-83bf-b0401dc97339",
+      "name": "Budgets"
+    },
+    {
+      "_type": "request",
+      "_id": "46909803-b3f9-48d9-b921-eaf5641e0b77",
+      "parentId": "19c21101-c78a-42de-af6f-cb0fa2902bbe",
+      "name": "POST /request/:requestId/budgets",
+      "method": "POST",
+      "url": "{{ baseUrl }}/request/{{ requestId }}/budgets",
+      "authentication": {},
+      "description": "Prestador envia orçamento; o primeiro move PENDING→BUDGETING.\n\nRequer papel: WORKER.",
+      "body": {
+        "mimeType": "application/json",
+        "text": "{\n  \"price\": 450.0,\n  \"estimatedDays\": 3,\n  \"startDate\": \"2026-11-01\",\n  \"description\": \"Mão de obra + material básico\"\n}"
+      },
+      "headers": [
+        {
+          "name": "Content-Type",
+          "value": "application/json"
+        }
+      ]
+    },
+    {
+      "_type": "request",
+      "_id": "7f52d4f1-9363-453e-89e9-9e6ad79f598e",
+      "parentId": "19c21101-c78a-42de-af6f-cb0fa2902bbe",
+      "name": "GET /request/:requestId/budgets",
+      "method": "GET",
+      "url": "{{ baseUrl }}/request/{{ requestId }}/budgets",
+      "authentication": {},
+      "description": "Lista os orçamentos da solicitação."
+    },
+    {
+      "_type": "request",
+      "_id": "b9e55d6a-bd7b-4713-bdf2-4d978c5e148b",
+      "parentId": "19c21101-c78a-42de-af6f-cb0fa2902bbe",
+      "name": "POST /request/:requestId/budgets/:budgetId/approve",
+      "method": "POST",
+      "url": "{{ baseUrl }}/request/{{ requestId }}/budgets/{{ budgetId }}/approve",
+      "authentication": {},
+      "description": "Aprova um orçamento (BUDGETING→APPROVED).\n\nRequer papel: PLATFORM_ADMIN, SYNDIC."
+    },
+    {
+      "_type": "request",
+      "_id": "5239d963-ab55-4c11-b40f-e7b46de27d6f",
+      "parentId": "19c21101-c78a-42de-af6f-cb0fa2902bbe",
+      "name": "PATCH /budgets/:id",
+      "method": "PATCH",
+      "url": "{{ baseUrl }}/budgets/{{ budgetId }}",
+      "authentication": {},
+      "description": "Atualiza a própria proposta.\n\nRequer papel: WORKER.",
+      "body": {
+        "mimeType": "application/json",
+        "text": "{\n  \"price\": 480.0,\n  \"estimatedDays\": 2,\n  \"description\": \"Mão de obra + material básico atualizado\"\n}"
+      },
+      "headers": [
+        {
+          "name": "Content-Type",
+          "value": "application/json"
+        }
+      ]
+    },
+    {
+      "_type": "request",
+      "_id": "a3e34163-e054-4b2d-b10c-de40757fdc5f",
+      "parentId": "19c21101-c78a-42de-af6f-cb0fa2902bbe",
+      "name": "DELETE /budgets/:id",
+      "method": "DELETE",
+      "url": "{{ baseUrl }}/budgets/{{ budgetId }}",
+      "authentication": {},
+      "description": "Remove a própria proposta.\n\nRequer papel: WORKER."
+    },
+    {
+      "_type": "request_group",
+      "_id": "d2c5b891-c930-4b85-a75a-da069fb67b1d",
+      "parentId": "0dc890b8-6948-40a3-83bf-b0401dc97339",
+      "name": "Ratings"
+    },
+    {
+      "_type": "request",
+      "_id": "ce337ae5-3ace-49b0-a925-0cc6c782c899",
+      "parentId": "d2c5b891-c930-4b85-a75a-da069fb67b1d",
+      "name": "POST /request/:requestId/rating",
+      "method": "POST",
+      "url": "{{ baseUrl }}/request/{{ requestId }}/rating",
+      "authentication": {},
+      "description": "Avalia o serviço após COMPLETED (1 por solicitação).\n\nRequer papel: RESIDENT, SYNDIC.",
+      "body": {
+        "mimeType": "application/json",
+        "text": "{\n  \"score\": 5,\n  \"comment\": \"Serviço excelente e pontual\"\n}"
+      },
+      "headers": [
+        {
+          "name": "Content-Type",
+          "value": "application/json"
+        }
+      ]
+    },
+    {
+      "_type": "request",
+      "_id": "8a185d00-26fc-4b87-8ef0-29471836f435",
+      "parentId": "d2c5b891-c930-4b85-a75a-da069fb67b1d",
+      "name": "GET /request/:requestId/rating",
+      "method": "GET",
+      "url": "{{ baseUrl }}/request/{{ requestId }}/rating",
+      "authentication": {},
+      "description": "Retorna a avaliação da solicitação."
+    },
+    {
+      "_type": "request_group",
+      "_id": "cdfafb86-06fc-4957-bb00-349b2b385bc9",
+      "parentId": "0dc890b8-6948-40a3-83bf-b0401dc97339",
+      "name": "Restrictions"
+    },
+    {
+      "_type": "request",
+      "_id": "5823cdbe-c52b-4637-a458-fa18074d94ed",
+      "parentId": "cdfafb86-06fc-4957-bb00-349b2b385bc9",
+      "name": "GET /condominium/:id/restrictions",
+      "method": "GET",
+      "url": "{{ baseUrl }}/condominium/{{ condominiumId }}/restrictions",
+      "authentication": {},
+      "description": "Lista bloqueios do condomínio.\n\nRequer papel: PLATFORM_ADMIN, SYNDIC."
+    },
+    {
+      "_type": "request",
+      "_id": "d8ec1595-a2ee-4339-bf16-bb6b1384d318",
+      "parentId": "cdfafb86-06fc-4957-bb00-349b2b385bc9",
+      "name": "GET /condominium/:id/restrictions/targets",
+      "method": "GET",
+      "url": "{{ baseUrl }}/condominium/{{ condominiumId }}/restrictions/targets",
+      "authentication": {},
+      "description": "Lista alvos bloqueáveis (prestadores/empresas).\n\nRequer papel: PLATFORM_ADMIN, SYNDIC."
+    },
+    {
+      "_type": "request",
+      "_id": "0f3559dc-10f4-49b3-a53f-ec0425306010",
+      "parentId": "cdfafb86-06fc-4957-bb00-349b2b385bc9",
+      "name": "POST /condominium/:id/restrictions",
+      "method": "POST",
+      "url": "{{ baseUrl }}/condominium/{{ condominiumId }}/restrictions",
+      "authentication": {},
+      "description": "Bloqueia prestador (workerId) OU empresa (companyId).\n\nRequer papel: PLATFORM_ADMIN, SYNDIC.",
+      "body": {
+        "mimeType": "application/json",
+        "text": "{\n  \"workerId\": \"{{ userId }}\",\n  \"reason\": \"Relatos de atraso no último serviço\"\n}"
+      },
+      "headers": [
+        {
+          "name": "Content-Type",
+          "value": "application/json"
+        }
+      ]
+    },
+    {
+      "_type": "request",
+      "_id": "24d154de-c81f-4d27-9913-c99558a1bd33",
+      "parentId": "cdfafb86-06fc-4957-bb00-349b2b385bc9",
+      "name": "DELETE /condominium/:id/restrictions/:restrictionId",
+      "method": "DELETE",
+      "url": "{{ baseUrl }}/condominium/{{ condominiumId }}/restrictions/{{ restrictionId }}",
+      "authentication": {},
+      "description": "Remove um bloqueio.\n\nRequer papel: PLATFORM_ADMIN, SYNDIC."
+    },
+    {
+      "_type": "request",
+      "_id": "ead54755-f922-4dbc-a7a5-bb1660c03338",
+      "parentId": "e4f406b2-c48f-4873-8876-b93ca6744626",
+      "name": "GET /users/prospects",
+      "method": "GET",
+      "url": "{{ baseUrl }}/users/prospects",
+      "authentication": {},
+      "description": "Lista usuários com cadastro pendente.\n\nRequer papel: PLATFORM_ADMIN, SYNDIC."
+    },
+    {
+      "_type": "request",
+      "_id": "08221a1d-a8c7-434c-8718-1ea6521f7b76",
+      "parentId": "e9348b32-5116-401f-8b79-a3bbf225a008",
+      "name": "GET /condominium/:id/stats",
+      "method": "GET",
+      "url": "{{ baseUrl }}/condominium/{{ condominiumId }}/stats",
+      "authentication": {},
+      "description": "Estatísticas agregadas do condomínio."
+    },
+    {
+      "_type": "request",
+      "_id": "937089a3-df40-46dc-8360-6c7e8a686a9b",
+      "parentId": "e9348b32-5116-401f-8b79-a3bbf225a008",
+      "name": "GET /condominium/:id/details",
+      "method": "GET",
+      "url": "{{ baseUrl }}/condominium/{{ condominiumId }}/details",
+      "authentication": {},
+      "description": "Dados do condomínio com campos derivados."
     }
   ]
 }

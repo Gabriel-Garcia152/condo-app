@@ -13,6 +13,7 @@ import {
   GearSix,
   ChartBar,
   Buildings,
+  ShieldSlash,
   type Icon,
 } from "@phosphor-icons/react";
 import { useAuth } from "@/providers/auth-context";
@@ -58,6 +59,12 @@ const NAV_ITEMS: NavItem[] = [
     label: "Estatísticas",
     icon: ChartBar,
     roles: [CondominiumRole.SYNDIC],
+  },
+  {
+    href: "/dashboard/bloqueios",
+    label: "Bloqueios",
+    icon: ShieldSlash,
+    roles: [CondominiumRole.SYNDIC, GlobalRole.PLATFORM_ADMIN],
   },
   {
     href: "/dashboard/admin",

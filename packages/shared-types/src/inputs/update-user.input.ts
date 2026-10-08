@@ -1,5 +1,6 @@
 import type { GlobalRole } from '../enums/global-role.js'
 import type { CondominiumRole } from '../enums/condominium-role.js'
+import type { ServiceArea } from '../enums/service-area.js'
 
 /**
  * `platformRole` edita `User.platformRole` (só `PLATFORM_ADMIN`/`WORKER`).
@@ -15,6 +16,9 @@ export interface IUpdateUserInput {
   role?: CondominiumRole
   condominiumId?: string | null
   companyId?: string | null
+  /** Área do prestador (vínculo de empresa ativo). */
+  trade?: ServiceArea
+  phone?: string | null
   /** `false` desativa o acesso sem apagar o histórico. */
   isActive?: boolean
 }

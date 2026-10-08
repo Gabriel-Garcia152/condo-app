@@ -18,18 +18,25 @@ type Transition = {
   icon: React.ReactNode;
 };
 
+/**
+ * Espelho do `ALLOWED_TRANSITIONS` do backend (request.service.ts).
+ *
+ * Duas diferenças em relação à versão antiga, ambas decididas no WORKER_FLOW:
+ * - `BUDGETING → APPROVED` não é botão de status: passa pela aprovação do
+ *   orçamento no painel de propostas (decisão 4), que também atribui o
+ *   prestador;
+ * - os atalhos de síndico `→ COMPLETED` a partir de `OPEN/PENDING/BUDGETING/
+ *   APPROVED/IN_PROGRESS` foram removidos; só quem executa valida (`VALIDATING`).
+ *
+ * O prestador entra com as três transições dele e nada mais: ele não abre,
+ * cancela nem conclui por status.
+ */
 const TRANSITIONS_BY_ROLE: Record<string, Record<string, Transition[]>> = {
   [CondominiumRole.SYNDIC]: {
     [RequestStatus.OPEN]: [
       {
         to: RequestStatus.PENDING,
         label: "Aprovar Solicitação",
-        variant: "primary",
-        icon: <Check size={16} weight="bold" />,
-      },
-      {
-        to: RequestStatus.COMPLETED,
-        label: "Concluir Solicitação",
         variant: "primary",
         icon: <Check size={16} weight="bold" />,
       },
@@ -42,46 +49,34 @@ const TRANSITIONS_BY_ROLE: Record<string, Record<string, Transition[]>> = {
     ],
     [RequestStatus.PENDING]: [
       {
-        to: RequestStatus.COMPLETED,
-        label: "Concluir Solicitação",
-        variant: "primary",
-        icon: <Check size={16} weight="bold" />,
+        to: RequestStatus.CANCELED,
+        label: "Cancelar Solicitação",
+        variant: "destructive",
+        icon: <X size={16} weight="bold" />,
       },
     ],
     [RequestStatus.BUDGETING]: [
       {
-        to: RequestStatus.APPROVED,
-        label: "Aprovar Orçamento",
-        variant: "primary",
-        icon: <Check size={16} weight="bold" />,
-      },
-      {
-        to: RequestStatus.COMPLETED,
-        label: "Concluir Solicitação",
-        variant: "primary",
-        icon: <Check size={16} weight="bold" />,
-      },
-      {
-        to: RequestStatus.OPEN,
-        label: "Solicitar Ajustes",
-        variant: "secondary",
-        icon: <ArrowClockwise size={16} weight="bold" />,
+        to: RequestStatus.CANCELED,
+        label: "Cancelar Solicitação",
+        variant: "destructive",
+        icon: <X size={16} weight="bold" />,
       },
     ],
     [RequestStatus.APPROVED]: [
       {
-        to: RequestStatus.COMPLETED,
-        label: "Concluir Solicitação",
-        variant: "primary",
-        icon: <Check size={16} weight="bold" />,
+        to: RequestStatus.CANCELED,
+        label: "Cancelar Solicitação",
+        variant: "destructive",
+        icon: <X size={16} weight="bold" />,
       },
     ],
     [RequestStatus.IN_PROGRESS]: [
       {
-        to: RequestStatus.COMPLETED,
-        label: "Concluir Solicitação",
-        variant: "primary",
-        icon: <Check size={16} weight="bold" />,
+        to: RequestStatus.CANCELED,
+        label: "Cancelar Solicitação",
+        variant: "destructive",
+        icon: <X size={16} weight="bold" />,
       },
     ],
     [RequestStatus.VALIDATING]: [
@@ -97,19 +92,33 @@ const TRANSITIONS_BY_ROLE: Record<string, Record<string, Transition[]>> = {
         variant: "secondary",
         icon: <ArrowClockwise size={16} weight="bold" />,
       },
+      {
+        to: RequestStatus.CANCELED,
+        label: "Cancelar",
+        variant: "destructive",
+        icon: <X size={16} weight="bold" />,
+      },
     ],
     [RequestStatus.ADJUSTING]: [
       {
-        to: RequestStatus.COMPLETED,
-        label: "Concluir Solicitação",
-        variant: "primary",
-        icon: <Check size={16} weight="bold" />,
-      },
-      {
         to: RequestStatus.BUDGETING,
-        label: "Reiniciar Orçamento",
+        label: "Reabrir Cotação",
         variant: "primary",
         icon: <ArrowClockwise size={16} weight="bold" />,
+      },
+      {
+        to: RequestStatus.CANCELED,
+        label: "Cancelar",
+        variant: "destructive",
+        icon: <X size={16} weight="bold" />,
+      },
+    ],
+    [RequestStatus.COMPLETED]: [
+      {
+        to: RequestStatus.CANCELED,
+        label: "Cancelar",
+        variant: "destructive",
+        icon: <X size={16} weight="bold" />,
       },
     ],
   },
@@ -117,7 +126,7 @@ const TRANSITIONS_BY_ROLE: Record<string, Record<string, Transition[]>> = {
     [RequestStatus.OPEN]: [
       {
         to: RequestStatus.PENDING,
-        label: "Avançar para Pendente",
+        label: "Aprovar Solicitação",
         variant: "primary",
         icon: <Check size={16} weight="bold" />,
       },
@@ -131,7 +140,7 @@ const TRANSITIONS_BY_ROLE: Record<string, Record<string, Transition[]>> = {
     [RequestStatus.PENDING]: [
       {
         to: RequestStatus.BUDGETING,
-        label: "Avançar para Orçamento",
+        label: "Abrir Cotação",
         variant: "primary",
         icon: <Check size={16} weight="bold" />,
       },
@@ -144,16 +153,10 @@ const TRANSITIONS_BY_ROLE: Record<string, Record<string, Transition[]>> = {
     ],
     [RequestStatus.BUDGETING]: [
       {
-        to: RequestStatus.APPROVED,
-        label: "Aprovar Orçamento",
-        variant: "primary",
-        icon: <Check size={16} weight="bold" />,
-      },
-      {
-        to: RequestStatus.OPEN,
-        label: "Voltar para Aberto",
-        variant: "secondary",
-        icon: <ArrowClockwise size={16} weight="bold" />,
+        to: RequestStatus.CANCELED,
+        label: "Cancelar",
+        variant: "destructive",
+        icon: <X size={16} weight="bold" />,
       },
     ],
     [RequestStatus.APPROVED]: [
@@ -177,6 +180,12 @@ const TRANSITIONS_BY_ROLE: Record<string, Record<string, Transition[]>> = {
         variant: "primary",
         icon: <Check size={16} weight="bold" />,
       },
+      {
+        to: RequestStatus.CANCELED,
+        label: "Cancelar",
+        variant: "destructive",
+        icon: <X size={16} weight="bold" />,
+      },
     ],
     [RequestStatus.VALIDATING]: [
       {
@@ -191,11 +200,63 @@ const TRANSITIONS_BY_ROLE: Record<string, Record<string, Transition[]>> = {
         variant: "secondary",
         icon: <ArrowClockwise size={16} weight="bold" />,
       },
+      {
+        to: RequestStatus.CANCELED,
+        label: "Cancelar",
+        variant: "destructive",
+        icon: <X size={16} weight="bold" />,
+      },
     ],
     [RequestStatus.ADJUSTING]: [
       {
         to: RequestStatus.BUDGETING,
-        label: "Reiniciar Orçamento",
+        label: "Reabrir Cotação",
+        variant: "primary",
+        icon: <ArrowClockwise size={16} weight="bold" />,
+      },
+      {
+        to: RequestStatus.IN_PROGRESS,
+        label: "Retomar Execução",
+        variant: "secondary",
+        icon: <Check size={16} weight="bold" />,
+      },
+      {
+        to: RequestStatus.CANCELED,
+        label: "Cancelar",
+        variant: "destructive",
+        icon: <X size={16} weight="bold" />,
+      },
+    ],
+    [RequestStatus.COMPLETED]: [
+      {
+        to: RequestStatus.CANCELED,
+        label: "Cancelar",
+        variant: "destructive",
+        icon: <X size={16} weight="bold" />,
+      },
+    ],
+  },
+  [GlobalRole.WORKER]: {
+    [RequestStatus.APPROVED]: [
+      {
+        to: RequestStatus.IN_PROGRESS,
+        label: "Iniciar Execução",
+        variant: "primary",
+        icon: <Check size={16} weight="bold" />,
+      },
+    ],
+    [RequestStatus.IN_PROGRESS]: [
+      {
+        to: RequestStatus.VALIDATING,
+        label: "Concluir Serviço",
+        variant: "primary",
+        icon: <Check size={16} weight="bold" />,
+      },
+    ],
+    [RequestStatus.ADJUSTING]: [
+      {
+        to: RequestStatus.IN_PROGRESS,
+        label: "Retomar Execução",
         variant: "primary",
         icon: <ArrowClockwise size={16} weight="bold" />,
       },

@@ -50,6 +50,12 @@ export class RequestResponseDto implements IRequest {
   @ApiProperty()
   condominiumId!: string;
 
+  @ApiPropertyOptional({ description: 'Prestador responsável (atribuído).' })
+  assignedWorkerId?: string;
+
+  @ApiPropertyOptional()
+  assignedWorkerName?: string;
+
   @ApiPropertyOptional({ type: [StatusHistoryEntry] })
   history?: StatusHistoryEntry[];
 }

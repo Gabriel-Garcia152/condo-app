@@ -209,6 +209,10 @@ export class AuthService {
           include: { condominium: { select: { name: true } } },
           orderBy: { createdAt: 'asc' },
         },
+        companyMemberships: {
+          include: { company: { select: { id: true, name: true } } },
+          orderBy: { createdAt: 'asc' },
+        },
       },
     });
 
@@ -225,6 +229,8 @@ export class AuthService {
       memberships: dbUser.memberships,
     });
 
+    const membership = dbUser.companyMemberships?.[0];
+
     return {
       id: dbUser.id,
       name: dbUser.name,
@@ -234,7 +240,15 @@ export class AuthService {
       condominiumId: context.condominiumId,
       membershipStatus: context.membershipStatus,
       memberships: [...context.approvedMemberships],
-      companyId: dbUser.companyId ?? undefined,
+      companyId: membership?.company.id ?? undefined,
+      companyName: membership?.company.name,
+      trade: membership?.trade ?? undefined,
+      ratingAvg:
+        membership?.ratingAvg != null
+          ? Number(membership.ratingAvg)
+          : undefined,
+      ratingCount: membership?.ratingCount,
+      phone: dbUser.phone ?? undefined,
       avatarUrl: dbUser.avatarUrl ?? undefined,
       isActive: dbUser.isActive,
     };

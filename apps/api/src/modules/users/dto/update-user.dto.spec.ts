@@ -1,6 +1,6 @@
 import { plainToInstance } from 'class-transformer';
 import { validate } from 'class-validator';
-import { GlobalRole } from '@condo-app/shared-types';
+import { GlobalRole, ServiceArea } from '@condo-app/shared-types';
 import { CreateUserDto } from './create-user.dto';
 import { UpdateUserDto } from './update-user.dto';
 
@@ -89,6 +89,7 @@ describe('CreateUserDto', () => {
         ...base,
         platformRole,
         companyId: uuid,
+        trade: ServiceArea.MASONRY,
         condominiumId: uuid,
       });
       expect(errors).toHaveLength(1);
@@ -98,11 +99,13 @@ describe('CreateUserDto', () => {
 
   it('rejects a provider that also claims a condominium', async () => {
     // A regra vale para os dois cargos: prestador não mora em condomínio
-    // nenhum. Só o `WORKER` que exige `companyId` continua adiado, para quando
-    // existir a tabela de membresia empresa↔prestador.
+    // nenhum. Desde a revisão da decisão 4.1 o `WORKER` exige `companyId` +
+    // `trade` (CompanyMembership real) na criação.
     const errors = await errorsOf({
       ...base,
       platformRole: GlobalRole.WORKER,
+      companyId: uuid,
+      trade: ServiceArea.MASONRY,
       condominiumId: uuid,
     });
     expect(errors).toHaveLength(1);

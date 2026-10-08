@@ -12,3 +12,14 @@ export type {
   IRequestStats,
   IUserStats,
 } from './stats.interface.js'
+export type { IBudget, ICreateBudgetInput, IUpdateBudgetInput } from './budget.interface.js'
+export type { IRating, ICreateRatingInput } from './rating.interface.js'
+export type {
+  ICompany,
+  ICompanyMembership,
+  ICondominiumRestriction,
+  ICreateRestrictionInput,
+  IWorkerSummary,
+  ICompanySummary,
+  IRestrictionTargets,
+} from './company.interface.js'

@@ -14,18 +14,15 @@ flowchart TD
 
     C -- Aprova --> D[Solicitação vai para PENDING]
     C -- Cancela --> Cancelada[Solicitação CANCELED]
-    C -- Resolve direto --> Concluida1[Solicitação COMPLETED]
 
-    D --> E{Síndico encaminha?}
+    D --> E{Prestador da área envia orçamento?}
 
-    E -- Orçamento --> F[Status: BUDGETING]
-    E -- Resolve direto --> Concluida2[Solicitação COMPLETED]
+    E -- Primeiro orçamento --> F[Status: BUDGETING]
+    F --> G{Síndico aprova um orçamento?}
+    G -- Aprova --> H[Status: APPROVED<br/>demais propostas REJECTED<br/>assignedWorkerId definido]
+    G -- Cancela --> Cancelada
 
-    F --> G{Prestador avalia}
-    G -- Aceita --> H[Status: APPROVED]
-    G -- Reabre --> I[Status: OPEN]
-
-    H --> J[Prestador inicia serviço]
+    H --> J[Prestador atribuído inicia serviço]
     J --> K[Status: IN_PROGRESS]
     K --> L[Prestador conclui serviço]
     L --> M[Status: VALIDATING]
@@ -34,14 +31,14 @@ flowchart TD
 
     N -- Aprova --> O[Status: COMPLETED]
     N -- Solicita ajuste --> P[Status: ADJUSTING]
+    N -- Cancela --> Cancelada
 
-    P --> Q[Retorna para BUDGETING]
+    P -- Mesmo prestador reexecuta --> J
+    P -- Reabre cotação --> F
 
-    Cancelada --> End((Fim))
-    Concluida1 --> End
-    Concluida2 --> End
-    O --> End
-    I --> E
+    O --> R[Avaliação do morador/síndico<br/>1 por solicitação]
+    R --> End((Fim))
+    Cancelada --> End
 ```
 
 ---
@@ -63,23 +60,23 @@ flowchart TD
     %% Fase 2: Análise
     subgraph Fase2["Fase 2 — Análise do Síndico"]
         A3 --> B{Síndico decide}
-        B -- Aprova --> B1[Encaminha para orçamento — PENDING]
+        B -- Aprova --> B1[Libera para cotação — PENDING]
         B -- Cancela --> B2[CANCELED]
-        B -- Resolve direto --> B3[COMPLETED]
     end
 
     %% Fase 3: Orçamento
-    subgraph Fase3["Fase 3 — Orçamento"]
-        B1 --> C[Prestador avalia o problema]
-        C --> C1[Lança orçamento — BUDGETING]
-        C1 --> C2{Síndico aprova orçamento?}
-        C2 -- Sim --> C3[APPROVED]
-        C2 -- Não --> C4[Reabre — OPEN]
+    subgraph Fase3["Fase 3 — Orçamento (worker)"]
+        B1 --> C[Prestadores da área vêem a fila]
+        C --> C1[Primeiro orçamento<br/>PENDING → BUDGETING]
+        C1 --> C2{Síndico decide o orçamento}
+        C2 -- Aprova um --> C3[APPROVED<br/>demais propostas REJECTED<br/>assignedWorkerId definido]
+        C2 -- Rejeita --> C5[Orçamento REJECTED<br/>solicitação segue BUDGETING]
+        C5 --> C2
     end
 
     %% Fase 4: Execução
     subgraph Fase4["Fase 4 — Execução"]
-        C3 --> D[Prestador inicia serviço — IN_PROGRESS]
+        C3 --> D[Prestador atribuído inicia — IN_PROGRESS]
         D --> D1[Prestador executa manutenção]
         D1 --> D2[Marca como concluído — VALIDATING]
     end
@@ -89,15 +86,20 @@ flowchart TD
         D2 --> E{Síndico valida?}
         E -- Aprova --> E1[COMPLETED]
         E -- Solicita ajuste --> E2[ADJUSTING]
-        E2 --> E3[Retorna para BUDGETING]
-        E3 --> C1
+        E2 -- Reabre cotação --> E3[Retorna para BUDGETING<br/>zera propostas + assignedWorkerId]
+        E2 -- Worker reexecuta --> D
+        E3 --> C
+    end
+
+    %% Fase 6: Avaliação
+    subgraph Fase6["Fase 6 — Avaliação"]
+        E1 --> F1[Morador/Síndico avalia<br/>1 vez por solicitação]
+        F1 --> F2[Média recalculada<br/>no vínculo do worker]
     end
 
     %% Estados finais
     B2 --> End((Fim))
-    B3 --> End
-    C4 --> B
-    E1 --> End
+    F2 --> End
 
     %% Estilo
     style Fase1 fill:#1a1a2e,stroke:#4ade80
@@ -105,6 +107,7 @@ flowchart TD
     style Fase3 fill:#1a1a2e,stroke:#60a5fa
     style Fase4 fill:#1a1a2e,stroke:#f97316
     style Fase5 fill:#1a1a2e,stroke:#a78bfa
+    style Fase6 fill:#1a1a2e,stroke:#f472b6
 ```
 
 ---
@@ -242,7 +245,7 @@ flowchart TD
     A[Usuário clica Excluir] --> B{Diálogo de confirmação}
     B -- Cancela --> C[Fecha diálogo]
     B -- Confirma --> D["DELETE /request/:id<br/>(singular)"]
-    D --> E{Permitido?<br/>ADMIN ou SYNDIC do condomínio}
+    D --> E{Permitido?<br/>PLATFORM_ADMIN ou SYNDIC do condomínio}
 
     E -- Não --> K[403 Forbidden]
     E -- Sim --> F["$transaction:<br/>StatusHistory → Budget →<br/>Attachment → Rating → Request"]

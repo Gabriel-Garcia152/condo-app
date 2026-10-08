@@ -10,6 +10,7 @@ import {
   UploadedFile,
   HttpCode,
   HttpStatus,
+  BadRequestException,
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import {
@@ -45,6 +46,7 @@ export class AttachmentController {
     CondominiumRole.RESIDENT,
     CondominiumRole.SYNDIC,
     GlobalRole.PLATFORM_ADMIN,
+    GlobalRole.WORKER,
   )
   @UseInterceptors(
     FileInterceptor('file', {
@@ -52,8 +54,10 @@ export class AttachmentController {
         fileSize: Number(process.env.MAX_FILE_SIZE) || 5 * 1024 * 1024,
       },
       fileFilter: (_req, file, cb) => {
+        // `FileInterceptor` não intercepta erro de filtro: `cb(new Error())`
+        // vira 500. Exception do Nest vira 400 no filtro global.
         if (!file.mimetype.startsWith('image/')) {
-          cb(new Error('Apenas imagens são permitidas'), false);
+          cb(new BadRequestException('Apenas imagens são permitidas'), false);
         } else {
           cb(null, true);
         }

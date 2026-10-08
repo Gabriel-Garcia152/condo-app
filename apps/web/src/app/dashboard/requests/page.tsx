@@ -3,11 +3,9 @@
 import { useState, useEffect, useCallback, useMemo } from "react";
 import Link from "next/link";
 import type { IRequest } from "@condo-app/shared-types";
-import {
-  RequestStatus,
-  ServiceArea,
-} from "@condo-app/shared-types";
+import { RequestStatus, GlobalRole } from "@condo-app/shared-types";
 import { listRequests } from "@/services/requests";
+import { AREA_OPTIONS } from "@/lib/service-area";
 import { useAuth } from "@/providers/auth-context";
 import { getCondominium } from "@/services/condominium";
 import { Button } from "@/components/ui/button";
@@ -53,9 +51,7 @@ const STATUS_FILTERS: { value: string; label: string }[] = [
 
 const AREA_FILTERS: { value: string; label: string }[] = [
   { value: ALL, label: "Todas as áreas" },
-  { value: ServiceArea.HYDRAULIC, label: "Hidráulica" },
-  { value: ServiceArea.ELECTRICAL, label: "Elétrica" },
-  { value: ServiceArea.CONSTRUCTION, label: "Obra" },
+  ...AREA_OPTIONS,
 ];
 
 const AUTHOR_FILTERS: { value: string; label: string }[] = [
@@ -75,6 +71,9 @@ export default function RequestsPage() {
   const [condominiumName, setCondominiumName] = useState<string | null>(null);
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [hideBar, setHideBar] = useState(false);
+  const [workerTab, setWorkerTab] = useState<"queue" | "executions">("queue");
+
+  const isWorker = user?.role === GlobalRole.WORKER;
 
   useEffect(() => {
     let lastScrollY = window.scrollY;
@@ -100,7 +99,7 @@ export default function RequestsPage() {
       const params: { area?: string; status?: string; mine?: boolean } = {};
       if (areaFilter !== ALL) params.area = areaFilter;
       if (statusFilter !== ALL) params.status = statusFilter;
-      if (authorFilter === "mine") params.mine = true;
+      if (authorFilter === "mine" && !isWorker) params.mine = true;
       const data = await listRequests(
         Object.keys(params).length > 0 ? params : undefined
       );
@@ -110,7 +109,7 @@ export default function RequestsPage() {
     } finally {
       setIsLoading(false);
     }
-  }, [areaFilter, statusFilter, authorFilter]);
+  }, [areaFilter, statusFilter, authorFilter, isWorker]);
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
@@ -126,13 +125,24 @@ export default function RequestsPage() {
   }, [user?.condominiumId, condominiumName]);
 
   const filtered = useMemo(() => {
+    // Fila do prestador (WORKER_FLOW): aba "Fila de cotação" são as da própria
+    // área em cotação; aba "Minhas execuções" são as atribuídas a ele.
+    const scoped = isWorker
+      ? requests.filter((request) =>
+          workerTab === "queue"
+            ? request.status === RequestStatus.PENDING ||
+              request.status === RequestStatus.BUDGETING
+            : request.assignedWorkerId != null &&
+              request.assignedWorkerId === user?.id
+        )
+      : requests;
     const term = search.trim().toLowerCase();
-    if (!term) return requests;
-    return requests.filter((request) => {
+    if (!term) return scoped;
+    return scoped.filter((request) => {
       const haystack = `${request.title} ${request.description} ${request.requesterName}`.toLowerCase();
       return haystack.includes(term);
     });
-  }, [requests, search]);
+  }, [requests, search, isWorker, workerTab, user?.id]);
 
   const hasActiveFilters =
     areaFilter !== ALL || statusFilter !== ALL || authorFilter !== ALL;
@@ -149,24 +159,28 @@ export default function RequestsPage() {
 
   const filterSelects = (
     <>
-      <FilterSelect
-        value={areaFilter}
-        onValueChange={setAreaFilter}
-        options={AREA_FILTERS}
-        ariaLabel="Filtrar por categoria"
-      />
+      {!isWorker && (
+        <FilterSelect
+          value={areaFilter}
+          onValueChange={setAreaFilter}
+          options={AREA_FILTERS}
+          ariaLabel="Filtrar por categoria"
+        />
+      )}
       <FilterSelect
         value={statusFilter}
         onValueChange={setStatusFilter}
         options={STATUS_FILTERS}
         ariaLabel="Filtrar por status"
       />
-      <FilterSelect
-        value={authorFilter}
-        onValueChange={setAuthorFilter}
-        options={AUTHOR_FILTERS}
-        ariaLabel="Filtrar por autor"
-      />
+      {!isWorker && (
+        <FilterSelect
+          value={authorFilter}
+          onValueChange={setAuthorFilter}
+          options={AUTHOR_FILTERS}
+          ariaLabel="Filtrar por autor"
+        />
+      )}
     </>
   );
 
@@ -182,17 +196,40 @@ export default function RequestsPage() {
               Solicitações
             </h1>
             <p className="text-sm text-muted-foreground truncate">
-              {condominiumName ?? "Solicitações do condomínio"}
+              {isWorker
+                ? "Fila de cotação e execuções"
+                : condominiumName ?? "Solicitações do condomínio"}
             </p>
           </div>
         </div>
-        <Link href="/dashboard/requests/new" className="shrink-0">
-          <Button className="sm:w-auto">
-            <Plus size={16} weight="bold" />
-            <span className="hidden sm:inline">Nova Solicitação</span>
-          </Button>
-        </Link>
+        {!isWorker && (
+          <Link href="/dashboard/requests/new" className="shrink-0">
+            <Button className="sm:w-auto">
+              <Plus size={16} weight="bold" />
+              <span className="hidden sm:inline">Nova Solicitação</span>
+            </Button>
+          </Link>
+        )}
       </div>
+
+      {isWorker && (
+        <div className="mb-4 flex gap-2">
+          <Button
+            variant={workerTab === "queue" ? "primary" : "outline"}
+            size="sm"
+            onClick={() => setWorkerTab("queue")}
+          >
+            Fila de cotação
+          </Button>
+          <Button
+            variant={workerTab === "executions" ? "primary" : "outline"}
+            size="sm"
+            onClick={() => setWorkerTab("executions")}
+          >
+            Minhas execuções
+          </Button>
+        </div>
+      )}
 
       <div
         className={`sticky top-14 z-20 -mx-4 -mt-2 mb-6 border-b border-border bg-background/80 px-4 py-3 backdrop-blur transition-transform duration-300 sm:-mx-8 sm:px-8 ${
@@ -240,7 +277,11 @@ export default function RequestsPage() {
           )}
         </div>
 
-        <div className="mt-3 hidden gap-3 md:grid md:grid-cols-3">
+        <div
+          className={`mt-3 hidden gap-3 md:grid ${
+            isWorker ? "md:grid-cols-1 md:max-w-xs" : "md:grid-cols-3"
+          }`}
+        >
           {filterSelects}
         </div>
       </div>
@@ -317,11 +358,15 @@ export default function RequestsPage() {
             <ClipboardText size={40} weight="thin" />
           </div>
           <p className="text-muted-foreground text-sm mb-1">
-            {hasActiveFilters || search
-              ? "Nenhuma solicitação encontrada com esses filtros."
-              : "Nenhuma solicitação encontrada."}
+            {isWorker
+              ? workerTab === "queue"
+                ? "Nenhuma solicitação aguardando orçamento na sua área."
+                : "Você ainda não tem execuções atribuídas."
+              : hasActiveFilters || search
+                ? "Nenhuma solicitação encontrada com esses filtros."
+                : "Nenhuma solicitação encontrada."}
           </p>
-          {!hasActiveFilters && !search && (
+          {!hasActiveFilters && !search && !isWorker && (
             <Link href="/dashboard/requests/new">
               <Button variant="outline" className="mt-4" size="sm">
                 <Plus size={16} />

@@ -12,6 +12,10 @@ import { AuthModule } from './modules/auth/auth.module';
 import { PrismaModule } from './modules/prisma/prisma.module';
 import { StorageModule } from './modules/storage/storage.module';
 import { AttachmentModule } from './modules/attachment/attachment.module';
+import { BudgetModule } from './modules/budget/budget.module';
+import { RatingModule } from './modules/rating/rating.module';
+import { RestrictionModule } from './modules/restriction/restriction.module';
+import { CompanyModule } from './modules/company/company.module';
 
 @Module({
   imports: [
@@ -38,6 +42,10 @@ import { AttachmentModule } from './modules/attachment/attachment.module';
     CondominiumModule,
     RequestModule,
     AttachmentModule,
+    BudgetModule,
+    RatingModule,
+    RestrictionModule,
+    CompanyModule,
   ],
   controllers: [AppController],
   providers: [

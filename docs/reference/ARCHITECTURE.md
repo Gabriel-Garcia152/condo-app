@@ -31,7 +31,7 @@ condo-app/
 | Documentação | Swagger (@nestjs/swagger), apenas com `SWAGGER_ENABLED=true` |
 | Upload | Multer (via @nestjs/platform-express) |
 
-> **Rotas sem prefixo global e sem versionamento:** `app.setGlobalPrefix()` não é chamado. Os controllers declaram os caminhos diretamente (`auth`, `users`, `condominium`, `request`, `attachments`). Atenção: `request` e `condominium` são **singulares** no código — as rotas reais são `/request` e `/condominium`.
+> **Rotas sem prefixo global e sem versionamento:** `app.setGlobalPrefix()` não é chamado. Os controllers declaram os caminhos diretamente (`auth`, `users`, `condominium`, `request`, `attachments`, `companies`, `budget`, `rating`, `restriction`). Atenção: `request` e `condominium` são **singulares** no código — as rotas reais são `/request` e `/condominium`. Os controllers de `budget`/`rating`/`restriction` não têm prefixo próprio: declaram rotas aninhadas (`/request/:id/budgets`, `/request/:id/rating`, `/condominium/:id/restrictions`).
 
 ### Organização Modular
 
@@ -50,6 +50,10 @@ src/
     users/         # CRUD de usuários + avatar + perfil (/me) + prospects + acesso
     condominium/   # CRUD de condomínios + membros + estatísticas + join
     request/       # CRUD de solicitações + máquina de estados + cron de limpeza
+    budget/        # Orçamentos do prestador + aprovação do síndico (WORKER_FLOW)
+    rating/        # Avaliação pós-conclusão (morador/síndico) + média no vínculo
+    restriction/   # Bloqueios por condomínio (prestador ou empresa) + alvos
+    company/       # Catálogo e cadastro de empresas (admin)
     attachment/    # Upload e gerenciamento de anexos
 ```
 
@@ -100,24 +104,29 @@ stateDiagram-v2
     [*] --> OPEN
     OPEN --> PENDING: ADMIN/SYNDIC aprova
     OPEN --> CANCELED: ADMIN/SYNDIC cancela
-    OPEN --> COMPLETED: SYNDIC resolve direto
-    PENDING --> BUDGETING: ADMIN encaminha
-    PENDING --> CANCELED: ADMIN cancela
-    PENDING --> COMPLETED: SYNDIC resolve direto
-    BUDGETING --> APPROVED: ADMIN/SYNDIC aprova orçamento
-    BUDGETING --> OPEN: ADMIN/SYNDIC reabre
-    APPROVED --> IN_PROGRESS: ADMIN/WORKER inicia
-    APPROVED --> CANCELED: ADMIN cancela
-    APPROVED --> COMPLETED: SYNDIC resolve direto
+    PENDING --> BUDGETING: primeiro orçamento (automático)
+    PENDING --> CANCELED: ADMIN/SYNDIC cancela
+    BUDGETING --> APPROVED: aprovação de um orçamento
+    BUDGETING --> CANCELED: ADMIN/SYNDIC cancela
+    APPROVED --> IN_PROGRESS: ADMIN/WORKER (atribuído) inicia
+    APPROVED --> CANCELED: ADMIN/SYNDIC cancela
     IN_PROGRESS --> VALIDATING: ADMIN/WORKER conclui
-    IN_PROGRESS --> COMPLETED: SYNDIC resolve direto
+    IN_PROGRESS --> CANCELED: ADMIN/SYNDIC cancela
     VALIDATING --> COMPLETED: ADMIN/SYNDIC valida
     VALIDATING --> ADJUSTING: ADMIN/SYNDIC solicita ajuste
-    ADJUSTING --> BUDGETING: retorna para orçamento
-    ADJUSTING --> COMPLETED: SYNDIC resolve direto
+    VALIDATING --> CANCELED: ADMIN/SYNDIC cancela
+    ADJUSTING --> BUDGETING: reabre cotação (zera propostas)
+    ADJUSTING --> IN_PROGRESS: WORKER reexecuta
+    ADJUSTING --> CANCELED: ADMIN/SYNDIC cancela
+    COMPLETED --> CANCELED: ADMIN/SYNDIC
     COMPLETED --> [*]
     CANCELED --> [*]
 ```
+
+> O diagrama completo — transições por papel e o fluxo do prestador (`PENDING→BUDGETING`,
+> `BUDGETING→APPROVED`, `ADJUSTING→*`) — está em [`STATE_DIAGRAM.md`](STATE_DIAGRAM.md). As
+> rotas de orçamento são implementadas em `budget.service.ts`; os "atalhos" antigos do síndico
+> para `COMPLETED` e o reabrir `BUDGETING→OPEN` foram removidos (WORKER_FLOW, decisão 4).
 
 Cada transição gera um registro em `StatusHistory`, garantindo rastreabilidade completa.
 
@@ -156,29 +165,34 @@ src/app/
       page.tsx                      # Lista de solicitações com filtro
       new/page.tsx                  # Criar nova solicitação (com upload)
       [id]/page.tsx                 # Detalhes + timeline + anexos + ações
-    moradores/page.tsx               # Gestão de moradores (SYNDIC, ADMIN)
+    moradores/page.tsx               # Gestão de moradores (SYNDIC, PLATFORM_ADMIN)
     estatisticas/page.tsx           # Estatísticas do condomínio (SYNDIC)
-    admin/page.tsx                  # Área administrativa (ADMIN, checagem client-side)
+    bloqueios/page.tsx              # Bloqueios por prestador/empresa (SYNDIC, PLATFORM_ADMIN)
+    admin/page.tsx                  # Área administrativa (PLATFORM_ADMIN, checagem client-side)
     profile/page.tsx                # Perfil do usuário (nome + avatar)
 ```
 
 O grupo `(auth)` não contribui segmento de URL. **Não existem** `error.tsx`, `not-found.tsx`, `loading.tsx` nem route handlers (`src/app/api/`) — são lacunas conhecidas.
 
-A navegação do `DashboardShell` é filtrada por papel: `requests` (todos), `moradores` (`SYNDIC`, `ADMIN`), `estatisticas` (`SYNDIC`), `admin` (`ADMIN`), `profile` (todos).
+A navegação do `DashboardShell` é filtrada por papel: `requests` (todos), `moradores` (`SYNDIC`, `PLATFORM_ADMIN`), `estatisticas` (`SYNDIC`), `bloqueios` (`SYNDIC`, `PLATFORM_ADMIN`), `admin` (`PLATFORM_ADMIN`), `profile` (todos).
 
 ### Componentes
 
 ```
 components/
   admin/
-    admin-dashboard.tsx             # Painel administrativo com abas
-    user-permissions-dialog.tsx     # Modal: cargo global + vínculos por condomínio
+    admin-dashboard.tsx             # Painel administrativo com abas (condomínios, empresas, entradas, usuários)
+    condominium-edit-dialog.tsx     # Modal: editar nome/CNPJ/endereço do condomínio
+    company-edit-dialog.tsx         # Modal: editar nome/CNPJ da empresa
+    user-permissions-dialog.tsx     # Modal: cargo global + vínculos por condomínio + dados do prestador
   auth/
     login-form.tsx                  # Formulário de login
     register-form.tsx               # Formulário de cadastro
     forgot-password-form.tsx        # Solicitação de link de recuperação
     reset-password-form.tsx         # Definição da nova senha
     avatar-upload.tsx               # Upload de avatar com preview circular
+  bloqueios/
+    restriction-dialogs.tsx         # Diálogos de bloquear/desbloquear prestador/empresa (compartilhados)
   condominium/
     condominium-search.tsx          # Busca de condomínio para join
     pending-approval.tsx            # Estado "aguardando aprovação" (membership PENDING)
@@ -193,11 +207,13 @@ components/
     condominium-select-menu.tsx     # Menu de condomínio: troca + adicionar (sidebar)
   requests/
     request-form.tsx                # Criação com upload de imagens
-    request-detail.tsx              # Detalhes + status actions + delete
+    request-detail.tsx              # Detalhes + status actions + orçamentos + avaliação + delete
     request-attachments.tsx         # Grid de anexos com preview de imagens
     request-edit-dialog.tsx         # Edição de solicitação
-    status-actions.tsx              # Botões de transição por papel
+    status-actions.tsx              # Botões de transição por papel (`TRANSITIONS_BY_ROLE`)
     request-card.tsx                # Card de listagem
+    budget-panel.tsx                # Seção de orçamentos (proposta do worker / aprovação do síndico)
+    rating-section.tsx              # Formulário de avaliação pós-`COMPLETED`
   ui/                               # shadcn/ui (Radix UI + CVA)
     avatar, badge, button, card, dialog, dropdown-menu, input, label,
     popover, select, separator, sheet, table, textarea
@@ -219,11 +235,15 @@ services/
   requests.ts      # listRequests, getRequest, createRequest, updateRequest,
                    # updateRequestStatus, deleteRequest
   attachments.ts   # uploadAttachment, getAttachmentsByRequest, deleteAttachment, uploadAvatar
-  condominium.ts   # getCondominium, searchCondominiums, createCondominium,
-                   # getDashboardStats, joinCondominium
+  condominium.ts   # getCondominium, getCondominiumDetails, searchCondominiums,
+                   # createCondominium, updateCondominium, getDashboardStats, joinCondominium
+  budgets.ts       # listBudgets, createBudget, updateBudget, deleteBudget, approveBudget
+  ratings.ts       # getRating, createRating
+  restrictions.ts  # listRestrictions, listRestrictionTargets, createRestriction, deleteRestriction
+  companies.ts     # listCompanies, searchCompanies, createCompany, updateCompany
 ```
 
-`lib/` contém apenas módulos de decisão pura, sem I/O: `axios.ts` (instâncias + interceptor de refresh), `error-handler.ts` (mensagens por código HTTP), `utils.ts` (`cn()`), `condominium-link.ts` (o seletor de condomínio mostra o quê) e `admin-users.ts` (rótulos, status e filtros da tabela de usuários). **Não há** wrapper `fetch` alternativo — todo o tráfego HTTP passa pelo Axios.
+`lib/` contém apenas módulos de decisão pura, sem I/O: `axios.ts` (instâncias + interceptor de refresh), `error-handler.ts` (mensagens por código HTTP), `utils.ts` (`cn()`), `cnpj.ts` (máscara/limpeza de CNPJ), `service-area.ts` (rótulos das áreas), `condominium-link.ts` (o seletor de condomínio mostra o quê) e `admin-users.ts` (rótulos, status e filtros da tabela de usuários). **Não há** wrapper `fetch` alternativo — todo o tráfego HTTP passa pelo Axios.
 
 As regras de negócio ficam fora do componente de propósito: o ambiente de teste do web é `node` (`jest.config.ts`), sem React, então é assim que "usuário pendente não pode ser considerado ativo" e "filtro de condomínio é por vínculo, não pelo ponteiro ativo" viram teste de verdade, e não uma asserção sobre um snapshot de árvore.
 
@@ -260,9 +280,9 @@ Browser → POST /api/auth/login  (mesma origem)
 
 Contém definições de tipos que transitam entre frontend e backend:
 
-- **6 Enums** — `GlobalRole`, `CondominiumRole`, `EffectiveRole`, `MembershipStatus`, `RequestStatus`, `ServiceArea`, `AttachmentType` — declarados como `const` + type export (padrão compatível com Prisma 7). O `UserRole` monolítico foi dividido em `GlobalRole` (papel global, em `User.platformRole`) e `CondominiumRole` (papel por vínculo, em `CondominiumMembership.role`); `EffectiveRole` é a união dos dois, devolvida como `req.user.role`
-- **16 Interfaces** — `IUser`, `ICondominium`, `IMember`, `IRequest`, `IStatusHistoryEntry`, `IAttachment`, `IJwtPayload`, `ICurrentUser`, `IAuthResponse`, `IRegisterResult`, `IUserProspect`, `IDashboardStats`, `IRequestStats`, `IUserStats`, entre outras
-- **16 Inputs** — `ICreateUserInput`, `ICreateRequestInput`, `ICreateAttachmentInput`, `ILoginInput`, `IJoinCondominiumInput`, `IUpdateUserAccessInput`, entre outros
+- **7 Enums** — `GlobalRole`, `CondominiumRole`, `MembershipStatus`, `RequestStatus`, `ServiceArea`, `BudgetStatus`, `AttachmentType` — declarados como `const` + type export (padrão compatível com Prisma 7), além do type `EffectiveRole`. O `UserRole` monolítico foi dividido em `GlobalRole` (papel global, em `User.platformRole`) e `CondominiumRole` (papel por vínculo, em `CondominiumMembership.role`); `EffectiveRole` é a união dos dois, devolvida como `req.user.role`
+- **28 Interfaces** — `IUser`, `ICondominium`, `ICondominiumDetails`, `IMember`, `IRequest`, `IStatusHistoryEntry`, `IAttachment`, `IBudget`, `IRating`, `ICompany`, `ICompanyMembership`, `ICondominiumRestriction`, `IWorkerSummary`, `ICompanySummary`, `IRestrictionTargets`, `IJwtPayload`, `ICurrentUser`, `IAuthResponse`, `IRegisterResult`, `IUserProspect`, `IDashboardStats`, `IRequestStats`, `IUserStats`, entre outras
+- **20 Inputs** — `ICreateUserInput`, `ICreateCondominiumInput`, `ICreateCompanyInput`, `ICreateRequestInput`, `ICreateAttachmentInput`, `ICreateBudgetInput`, `ICreateRatingInput`, `ICreateRestrictionInput`, `ILoginInput`, `IJoinCondominiumInput`, `IUpdateUserAccessInput`, entre outros
 
 O frontend consome via `transpilePackages` no `next.config.ts`; o backend implementa essas interfaces nos DTOs. Build com `tsc` (`dist/`), consumido por ambos os apps.
 
@@ -315,9 +335,9 @@ A interface adota uma abordagem **mobile-first**: todas as telas são projetadas
 
 | Workspace | Suites | Testes | Comando |
 |-----------|--------|--------|---------|
-| `apps/api` | 22 | 243 | `npm run test -w @condo-app/api` |
-| `apps/web` | 8 | 76 | `npm run test -w web` |
+| `apps/api` | 29 | 404 | `npm run test -w @condo-app/api` |
+| `apps/web` | 15 | 140 | `npm run test -w web` |
 
-*Verificado em 2026-09-27. `apps/api` também tem 1 spec e2e (`test/app.e2e-spec.ts`), executado à parte via `npm run test:e2e -w @condo-app/api`.*
+*Verificado em 2026-10-08. `apps/api` também tem 1 spec e2e (`test/app.e2e-spec.ts`), executado à parte via `npm run test:e2e -w @condo-app/api`.*
 
 > Os números podem derivar conforme a suíte cresce. Para recontar: `npm run test -w @condo-app/api` e `npm run test -w web`.

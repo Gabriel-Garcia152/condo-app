@@ -82,14 +82,33 @@ export default function RequestDetailPage() {
 
   const canEdit = user?.role === GlobalRole.PLATFORM_ADMIN || isOwner;
 
+  // Espelho da política de anexos do backend (attachment.service):
+  // - BUDGET_DOC só em status de cotação na própria área;
+  // - WORK_PROOF/INVOICE só para o prestador executante;
+  // - ISSUE_EVIDENCE é sempre do morador.
+  const isWorker = user?.role === GlobalRole.WORKER;
+  const isAssignee = isWorker && request?.assignedWorkerId === user?.id;
+  const canQuote =
+    isWorker &&
+    (request?.status === RequestStatus.PENDING ||
+      request?.status === RequestStatus.BUDGETING) &&
+    request?.area === user?.trade;
+
   const canManageAttachments =
     user?.role === GlobalRole.PLATFORM_ADMIN ||
     user?.role === CondominiumRole.SYNDIC ||
+    isWorker ||
     (isOwner &&
       (user?.role !== CondominiumRole.RESIDENT || request?.status === RequestStatus.OPEN));
 
-  const allowedAttachmentTypes =
-    user?.role === CondominiumRole.RESIDENT
+  const allowedAttachmentTypes = isWorker
+    ? [
+        ...(canQuote ? [AttachmentType.BUDGET_DOC] : []),
+        ...(isAssignee
+          ? [AttachmentType.WORK_PROOF, AttachmentType.INVOICE]
+          : []),
+      ]
+    : user?.role === CondominiumRole.RESIDENT
       ? [AttachmentType.ISSUE_EVIDENCE]
       : [
           AttachmentType.ISSUE_EVIDENCE,
@@ -177,6 +196,7 @@ export default function RequestDetailPage() {
         <RequestDetail
           request={request}
           userRole={user?.role ?? ""}
+          userId={user?.id}
           onStatusChange={handleStatusChange}
         />
 

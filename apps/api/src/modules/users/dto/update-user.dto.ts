@@ -1,6 +1,10 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
-import { IsEnum, IsOptional, IsUUID } from 'class-validator';
-import { CondominiumRole, GlobalRole } from '@condo-app/shared-types';
+import { IsEnum, IsOptional, IsUUID, Matches } from 'class-validator';
+import {
+  CondominiumRole,
+  GlobalRole,
+  ServiceArea,
+} from '@condo-app/shared-types';
 import type { IUpdateUserInput } from '@condo-app/shared-types';
 
 /**
@@ -16,6 +20,10 @@ import type { IUpdateUserInput } from '@condo-app/shared-types';
  *
  * A exclusividade que o create garante aqui é conferida no service, com uma
  * mensagem que diz o que falta, e não por validação de formato.
+ *
+ * Regras do prestador (`WORKER`) também vivem no service: `companyId` + `trade`
+ * são exigidos (ou removidos) conforme a transição de `platformRole`, e a
+ * mensagem explica o que falta.
  */
 export class UpdateUserDto implements IUpdateUserInput {
   @ApiPropertyOptional()
@@ -49,10 +57,23 @@ export class UpdateUserDto implements IUpdateUserInput {
   @IsUUID()
   condominiumId?: string | null;
 
-  @ApiPropertyOptional()
+  @ApiPropertyOptional({
+    description:
+      'Empresa do vínculo do prestador. Requer `platformRole=WORKER`.',
+  })
   @IsOptional()
   @IsUUID()
   companyId?: string | null;
+
+  @ApiPropertyOptional({ enum: ServiceArea })
+  @IsOptional()
+  @IsEnum(ServiceArea)
+  trade?: ServiceArea;
+
+  @ApiPropertyOptional({ example: '11999990000' })
+  @IsOptional()
+  @Matches(/^\+?[\d\s().-]{8,20}$/, { message: 'Telefone inválido' })
+  phone?: string | null;
 
   @ApiPropertyOptional()
   @IsOptional()

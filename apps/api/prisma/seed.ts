@@ -21,6 +21,7 @@ import {
   GlobalRole,
   type Condominium,
   type Company,
+  type ServiceArea,
 } from '@prisma/client';
 
 const DEMO_PASSWORD = 'SenhaSegura123';
@@ -69,7 +70,10 @@ interface SeedUser {
   /** Role do vínculo, quando não há `platformRole`. */
   role?: CondominiumRole;
   condominium?: Condominium;
+  /** Prestador: vira vínculo de empresa (CompanyMembership). Requer `trade`. */
   company?: Company;
+  trade?: ServiceArea;
+  phone?: string;
   /** Aprova a membership PENDING criada pelo trigger (RESIDENT pendente fica PENDING). */
   approveMembership: boolean;
 }
@@ -79,8 +83,17 @@ async function ensureUser(
   admin: SupabaseClient,
   user: SeedUser,
 ): Promise<void> {
-  const { email, name, platformRole, role, condominium, company, approveMembership } =
-    user;
+  const {
+    email,
+    name,
+    platformRole,
+    role,
+    condominium,
+    company,
+    trade,
+    phone,
+    approveMembership,
+  } = user;
 
   const existing = await prisma.user.findUnique({ where: { email } });
   if (existing) {
@@ -118,8 +131,18 @@ async function ensureUser(
   // PENDING (se condominiumId no metadata). Aqui ajusta a semântica real.
   await prisma.user.update({
     where: { id: data.user.id },
-    data: { platformRole: platformRole ?? null, companyId: company?.id ?? null },
+    data: { platformRole: platformRole ?? null, phone: phone ?? null },
   });
+
+  if (company && trade) {
+    await prisma.companyMembership.upsert({
+      where: {
+        userId_companyId: { userId: data.user.id, companyId: company.id },
+      },
+      update: { trade },
+      create: { userId: data.user.id, companyId: company.id, trade },
+    });
+  }
 
   if (condominium && approveMembership) {
     await prisma.condominiumMembership.update({
@@ -204,12 +227,56 @@ async function main(): Promise<void> {
       name: 'Prestador Demo',
       platformRole: GlobalRole.WORKER,
       company: alfa,
+      trade: 'MASONRY' as ServiceArea,
+      phone: '11999990001',
+      approveMembership: false,
+    },
+    {
+      email: 'eletricista@condo.app',
+      name: 'Eletricista Demo',
+      platformRole: GlobalRole.WORKER,
+      company: alfa,
+      trade: 'ELECTRICAL' as ServiceArea,
+      phone: '11999990002',
+      approveMembership: false,
+    },
+    {
+      email: 'pintor@condo.app',
+      name: 'Pintor Demo',
+      platformRole: GlobalRole.WORKER,
+      company: alfa,
+      trade: 'PAINTING' as ServiceArea,
+      phone: '11999990003',
       approveMembership: false,
     },
   ];
 
   for (const user of users) {
     await ensureUser(prisma, admin, user);
+  }
+
+  // Restrição de exemplo: eletricista bloqueado no Villa Verde (idempotente).
+  const eletricista = await prisma.user.findUnique({
+    where: { email: 'eletricista@condo.app' },
+  });
+  const sindico = await prisma.user.findUnique({
+    where: { email: 'sindico@condo.app' },
+  });
+  if (eletricista && sindico) {
+    const existing = await prisma.condominiumRestriction.findFirst({
+      where: { condominiumId: villaVerde.id, workerId: eletricista.id },
+    });
+    if (!existing) {
+      await prisma.condominiumRestriction.create({
+        data: {
+          condominiumId: villaVerde.id,
+          workerId: eletricista.id,
+          addedById: sindico.id,
+          reason: 'Relatos de atraso no último serviço',
+        },
+      });
+      console.log('restriction eletricista@condo.app em Villa Verde criada');
+    }
   }
 
   console.log(`\nSeed concluído. Senha de demonstração: ${DEMO_PASSWORD}`);

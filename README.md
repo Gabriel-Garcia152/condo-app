@@ -113,18 +113,18 @@ DATABASE_URL="<supabase-connection-string>" npx prisma migrate deploy
 
 ### API (`apps/api`)
 
-Backend NestJS com autenticação via Supabase Auth (GoTrue), CRUD de usuários/condomínios/solicitações, máquina de status com validação por papel (RESIDENT, SYNDIC, WORKER, ADMIN), upload de imagens (attachments + avatar), armazenamento em MinIO (S3) ou local, e documentação Swagger em `/api`.
+Backend NestJS com autenticação via Supabase Auth (GoTrue), CRUD de usuários/condomínios/empresas/solicitações, máquina de status com validação por papel (`GlobalRole.PLATFORM_ADMIN`/`WORKER` + `CondominiumRole.RESIDENT`/`SYNDIC`), fluxo do prestador (orçamentos, avaliação e bloqueios por prestador/empresa), upload de imagens (attachments + avatar), armazenamento em MinIO (S3) ou local, e documentação Swagger em `/api`.
 
 Comandos úteis:
 
 ```bash
-npm run test -w @condo-app/api    # Testes unitários (22 suites / 243 testes)
+npm run test -w @condo-app/api    # Testes unitários (29 suites / 404 testes)
 npm run -w @condo-app/api prisma:studio # Interface do banco
 ```
 
 ### Web (`apps/web`)
 
-Frontend Next.js com formulários de login/cadastro, dashboard com avatar do usuário, lista de solicitações com filtro por área, criação de solicitação com upload de imagens (preview + validação), página de detalhes com timeline de histórico, galeria de anexos com preview de imagens, transições de status por papel, exclusão com confirmação, página de perfil do usuário (edição de nome + avatar) e proteção de rotas via middleware.
+Frontend Next.js com formulários de login/cadastro, dashboard com avatar do usuário, lista de solicitações com filtro por área, criação de solicitação com upload de imagens (preview + validação), página de detalhes com timeline de histórico, galeria de anexos com preview de imagens, transições de status por papel, fila do prestador, painel de orçamentos (proposta do prestador + aprovação do síndico), avaliação pós-conclusão, tela de bloqueios (prestador/empresa), tela de administração (condomínios, empresas, entradas e usuários), estatísticas e gestão de moradores, página de perfil do usuário (edição de nome + avatar) e proteção de rotas via middleware.
 
 ---
 
@@ -145,28 +145,32 @@ Autenticação via **Supabase Auth (GoTrue)** — Supabase é a fonte de identid
 
 ## Máquina de status
 
+> A matriz canônica é `ALLOWED_TRANSITIONS` em `apps/api/src/modules/request/request.service.ts`. O detalhamento por papel (incluindo as rotas de orçamento) está em [`docs/reference/STATE_DIAGRAM.md`](docs/reference/STATE_DIAGRAM.md); o diagrama abaixo resume.
+
 ### Transições permitidas por papel
 
 | Papel | Transições |
 |-------|------------|
-| **ADMIN** | OPEN→PENDING/CANCELED, PENDING→BUDGETING/CANCELED, BUDGETING→APPROVED/OPEN, APPROVED→IN_PROGRESS/CANCELED, IN_PROGRESS→VALIDATING, VALIDATING→COMPLETED/ADJUSTING, ADJUSTING→BUDGETING |
-| **SYNDIC** | OPEN→PENDING/COMPLETED/CANCELED, PENDING→COMPLETED, BUDGETING→APPROVED/COMPLETED/OPEN, APPROVED→COMPLETED, IN_PROGRESS→COMPLETED, VALIDATING→COMPLETED/ADJUSTING, ADJUSTING→COMPLETED/BUDGETING |
-| **WORKER** | APPROVED→IN_PROGRESS, IN_PROGRESS→VALIDATING |
+| **PLATFORM_ADMIN** | OPEN→PENDING/CANCELED, PENDING→CANCELED, BUDGETING→CANCELED, APPROVED→IN_PROGRESS/CANCELED, IN_PROGRESS→VALIDATING/CANCELED, VALIDATING→COMPLETED/ADJUSTING/CANCELED, ADJUSTING→BUDGETING/IN_PROGRESS/CANCELED, COMPLETED→CANCELED. Aprova orçamento (`BUDGETING→APPROVED`). |
+| **SYNDIC** | OPEN→PENDING/CANCELED, PENDING→CANCELED, BUDGETING→CANCELED, APPROVED→CANCELED, IN_PROGRESS→CANCELED, VALIDATING→COMPLETED/ADJUSTING/CANCELED, ADJUSTING→BUDGETING/CANCELED, COMPLETED→CANCELED. Aprova orçamento (`BUDGETING→APPROVED`). |
+| **WORKER** | Participa da cotação (`PENDING`/`BUDGETING` via endpoints de orçamento, escopo por área) e executa `APPROVED→IN_PROGRESS`, `IN_PROGRESS→VALIDATING` e `ADJUSTING→IN_PROGRESS` (somente se for o `assignedWorkerId`). |
 | **RESIDENT** | Abertura de solicitações (sem transições de status) |
+
+> `PENDING→BUDGETING` é automático ao enviar o **primeiro** orçamento; `BUDGETING→APPROVED` só existe via aprovação de um orçamento (não há mais atalhos do síndico para `COMPLETED` nem reabrir `BUDGETING→OPEN`).
 
 ### Leitura de solicitações por perfil
 
 A política de acesso é centralizada em `apps/api/src/common/access/request-access.policy.ts`:
 
-- `ADMIN` — vê solicitações de todos os condomínios.
+- `PLATFORM_ADMIN` — vê solicitações de todos os condomínios.
 - `SYNDIC` / `RESIDENT` — vêem apenas solicitações do **próprio condomínio** e exigem cadastro de membro **aprovado**.
-- `WORKER` — vê solicitações de todos os condomínios, **exceto** as de status `OPEN` (listagem, detalhe e anexos).
+- `WORKER` — vê a **fila de cotação** (solicitações `PENDING`/`BUDGETING` cuja `area` bate com o `trade` do vínculo) e as solicitações em que é o `assignedWorkerId` (execução + histórico). Não vê solicitações `OPEN` nem de outras áreas/empresas, e é filtrado por `CondominiumRestriction` própria ou da sua empresa.
 - Membros com cadastro pendente/recusado podem se autenticar (para o próprio `/users/me`), mas recebem `403 Forbidden` em recursos que exigem aprovação.
 
 ### Gestão de usuários por perfil
 
-- `GET /users` e `GET /users/:id` — `SYNDIC` enxerga apenas usuários do **próprio condomínio** (inclusive via membership); `ADMIN` enxerga todos.
-- `PATCH /users/:id/access` — `SYNDIC` só aprova/revoga membros do **próprio condomínio**, exige cadastro aprovado, e não pode alterar o próprio acesso nem o acesso de `ADMIN`s.
+- `GET /users` e `GET /users/:id` — `SYNDIC` enxerga apenas usuários do **próprio condomínio** (inclusive via membership); `PLATFORM_ADMIN` enxerga todos.
+- `PATCH /users/:id/access` — `SYNDIC` só aprova/revoga membros do **próprio condomínio**, exige cadastro aprovado, e não pode alterar o próprio acesso nem o acesso de `PLATFORM_ADMIN`s.
 
 ---
 
@@ -223,8 +227,9 @@ Anexos de solicitações e avatares de usuário são salvos via `POST /attachmen
 - [x] Structured audit log
 - [x] Stale request cleanup (cron)
 - [x] Fluxo de aprovação de acesso (`GET /users/prospects`, `PATCH /users/:id/access`)
-- [ ] Troca de condomínio ativa + role por condomínio — parcial: ver [`docs/plans/MULTI_CONDOMINIUM_PLAN.md`](docs/plans/MULTI_CONDOMINIUM_PLAN.md)
-- [ ] Orçamento (`Budget`) e avaliação (`Rating`) — existem no schema, sem módulo nem UI
+- [x] Troca de condomínio ativa + role por condomínio
+- [x] Fluxo do prestador: vínculo empresa↔prestador (`CompanyMembership`), orçamentos (`Budget` + `BudgetStatus`), avaliação (`Rating`) e bloqueios por prestador/empresa (`CondominiumRestriction`)
+- [x] Cadastro de empresas (admin) e novas áreas de serviço
 - [ ] PWA instalável + leitura offline — ver [`docs/plans/PWA_IMPLEMENTATION_PLAN.md`](docs/plans/PWA_IMPLEMENTATION_PLAN.md)
 - [ ] Termos legais e política de privacidade — ver [`docs/plans/LEGAL_TERMS_PRIVACY_PLAN.md`](docs/plans/LEGAL_TERMS_PRIVACY_PLAN.md)
 - [ ] Notificações em tempo real
