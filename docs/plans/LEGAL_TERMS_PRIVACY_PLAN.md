@@ -29,6 +29,15 @@ Lacunas mapeadas (LGPD):
   prospects (`users.service.ts:156`), `requesterName` em cards/detalhe.
 - CPF previsto em `docs/reference/REQUISITOS.md` mas não implementado (cuidado antes
   de adicionar dado sensível sem justificativa).
+- **Contato de prestadores (decisão WORKER_FLOW §9):** nome, **telefone**, área de atuação
+  e avaliação média do prestador ficarão **visíveis a síndicos e a moradores com solicitação
+  aprovada**. É exposição a um público definido — precisa constar na política (finalidade:
+  contratação do serviço; base legal: execução do contrato/legítimo interesse) e no fluxo de
+  cadastro de prestador (transparência no momento da coleta). Ver `docs/plans/WORKER_FLOW.md`.
+
+  Ponto de atenção LGPD: `phone` entra como dado pessoal obrigatório para `WORKER`; a
+  política deve declarar não haver transferência a terceiros fora dos operadores, e que a
+  visibilidade se restringe ao síndico e ao morador com solicitação aprovada.
 
 Pontos que já mitigam (devem ser citados na política como garantias): cookies
 httpOnly + secure + sameSite (`auth.controller.ts:131-162`), refresh com rotação, rate
@@ -79,6 +88,10 @@ declarado na política.
 
 - Dados coletados: nome, e-mail, senha (hash em operador), CNPJ + endereço do
   condomínio, fotos, texto livre, metadados de aprovação.
+- Dados de prestadores: nome, e-mail, **telefone**, área de atuação e avaliação média —
+  coletados para o fluxo de cotação/execução; **visíveis a síndico e morador com solicitação
+  aprovada** (§9 do WORKER_FLOW). Base legal: execução do contrato / legítimo interesse
+  (necessidade de contato para prestar o serviço); transparência no cadastro do prestador.
 - Finalidades e bases legais por operação.
 - Exposição interna: e-mail visível a síndico/admin; `requesterName` em solicitações.
 - Operadores/processadores: Supabase (Auth + Postgres + e-mail transacional), MinIO/S3.
@@ -105,6 +118,9 @@ declarado na política.
    Alternativa: apenas checkbox no frontend neste escopo.
 2. **Contato/encarregado**: usar placeholder `contato@condogarcia.com` ou e-mail real.
 3. **Links legais**: só no footer da landing ou também mini-rodapé no `register`/`login`.
+4. **Transparência no cadastro de prestador** (WORKER_FLOW §9): confirmar se o aviso de
+   visibilidade do telefone entra no formulário de cadastro (checkbox/nota) já nesta entrega
+   ou apenas na política — recomendado nota no formulário quando o campo `phone` for criado.
 
 ## Ordem de execução sugerida
 

@@ -1,0 +1,6 @@
+[
+  "prisma",
+  "@prisma/config",
+  "deepmerge-ts",
+  "mysql2"
+]

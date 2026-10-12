@@ -1,6 +1,7 @@
 # Diagrama de Estados — Solicitações
 
-> Modelo de estados implementado em `request.service.ts`. Cada transição gera um registro em `StatusHistory`.
+> Modelo de estados implementado em `request.service.ts` + `budget.service.ts` (WORKER_FLOW).
+> Cada transição gera um registro em `StatusHistory`.
 
 ---
 
@@ -14,35 +15,46 @@ stateDiagram-v2
 
     OPEN --> PENDING: ADMIN / SYNDIC aprova
     OPEN --> CANCELED: ADMIN / SYNDIC cancela
-    OPEN --> COMPLETED: SYNDIC resolve direto
 
-    PENDING --> BUDGETING: ADMIN encaminha para orçamento
+    PENDING --> BUDGETING: primeiro orçamento de um prestador (decisão 1)
     PENDING --> CANCELED: ADMIN cancela
-    PENDING --> COMPLETED: SYNDIC resolve direto
 
-    BUDGETING --> APPROVED: ADMIN / SYNDIC aprova orçamento
-    BUDGETING --> OPEN: ADMIN / SYNDIC reabre
+    BUDGETING --> APPROVED: ADMIN / SYNDIC aprova um orçamento (decisão 4)
+    BUDGETING --> CANCELED: ADMIN / SYNDIC cancela
 
     APPROVED --> IN_PROGRESS: ADMIN / WORKER inicia execução
     APPROVED --> CANCELED: ADMIN cancela
-    APPROVED --> COMPLETED: SYNDIC resolve direto
 
     IN_PROGRESS --> VALIDATING: ADMIN / WORKER conclui serviço
-    IN_PROGRESS --> COMPLETED: SYNDIC resolve direto
+    IN_PROGRESS --> CANCELED: ADMIN cancela
 
     VALIDATING --> COMPLETED: ADMIN / SYNDIC valida
     VALIDATING --> ADJUSTING: ADMIN / SYNDIC solicita ajuste
+    VALIDATING --> CANCELED: ADMIN / SYNDIC cancela
 
-    ADJUSTING --> BUDGETING: ADMIN / SYNDIC retorna para orçamento
-    ADJUSTING --> COMPLETED: SYNDIC resolve direto
+    ADJUSTING --> BUDGETING: ADMIN / SYNDIC retorna para orçamento (decisão 5)
+    ADJUSTING --> IN_PROGRESS: ADMIN / WORKER reexecuta
+    ADJUSTING --> CANCELED: ADMIN / SYNDIC cancela
 
+    COMPLETED --> CANCELED: ADMIN / SYNDIC
     COMPLETED --> [*]
     CANCELED --> [*]
 ```
 
+> **Decisões do WORKER_FLOW (2026-10-07):** removidos os "atalhos" do síndico
+> (`OPEN/PENDING/BUDGETING/APPROVED/IN_PROGRESS/ADJUSTING → COMPLETED`) e o reabrir
+> cotação (`BUDGETING → OPEN`). `BUDGETING → APPROVED` só existe via aprovação de um
+> orçamento, e `PENDING → BUDGETING` é automático no envio do **primeiro** orçamento.
+> `ADJUSTING → BUDGETING` rejeita as propostas vigentes e limpa `assignedWorkerId` (a
+> decisão 4.5 não é mais alcançável por este caminho — quem decide é o orçamento).
+
 ---
 
 ## Transições por Papel
+
+A matriz canônica é `ALLOWED_TRANSITIONS` em `apps/api/src/modules/request/request.service.ts`.
+As rotas de orçamento (`PENDING → BUDGETING`, `BUDGETING → APPROVED`) vivem em
+`apps/api/src/modules/budget/budget.service.ts`.
 
 ### ADMIN — Controle total
 
@@ -56,19 +68,23 @@ stateDiagram-v2
     PENDING --> BUDGETING
     PENDING --> CANCELED
 
-    BUDGETING --> APPROVED
-    BUDGETING --> OPEN
+    BUDGETING --> CANCELED
 
     APPROVED --> IN_PROGRESS
     APPROVED --> CANCELED
 
     IN_PROGRESS --> VALIDATING
+    IN_PROGRESS --> CANCELED
 
     VALIDATING --> COMPLETED
     VALIDATING --> ADJUSTING
+    VALIDATING --> CANCELED
 
     ADJUSTING --> BUDGETING
+    ADJUSTING --> IN_PROGRESS
+    ADJUSTING --> CANCELED
 
+    COMPLETED --> CANCELED
     COMPLETED --> [*]
     CANCELED --> [*]
 ```
@@ -80,43 +96,56 @@ stateDiagram-v2
     [*] --> OPEN
 
     OPEN --> PENDING
-    OPEN --> COMPLETED
     OPEN --> CANCELED
 
-    PENDING --> COMPLETED
+    PENDING --> CANCELED
 
-    BUDGETING --> APPROVED
-    BUDGETING --> COMPLETED
-    BUDGETING --> OPEN
+    BUDGETING --> CANCELED
 
-    APPROVED --> COMPLETED
+    APPROVED --> CANCELED
 
-    IN_PROGRESS --> COMPLETED
+    IN_PROGRESS --> CANCELED
 
     VALIDATING --> COMPLETED
     VALIDATING --> ADJUSTING
+    VALIDATING --> CANCELED
 
     ADJUSTING --> BUDGETING
-    ADJUSTING --> COMPLETED
+    ADJUSTING --> CANCELED
 
+    COMPLETED --> CANCELED
     COMPLETED --> [*]
     CANCELED --> [*]
 ```
 
-### WORKER — Execução e validação
+### WORKER — Cotação e execução
 
 ```mermaid
 stateDiagram-v2
-    [*] --> APPROVED
+    [*] --> PENDING
+
+    PENDING --> BUDGETING
+
+    BUDGETING --> APPROVED
 
     APPROVED --> IN_PROGRESS
 
     IN_PROGRESS --> VALIDATING
 
-    VALIDATING --> [*]
+    ADJUSTING --> IN_PROGRESS
+
+    COMPLETED --> [*]
+    CANCELED --> [*]
 ```
 
-### RESIDENT — Somente leitura
+> O prestador **roteia** `PENDING/BUDGETING` pela área do vínculo (cotação) e executa
+> `APPROVED → IN_PROGRESS → VALIDATING`. As transições de orçamento aparecem aqui na
+> ótica de quem participa da cotação (envio de proposta dispara `PENDING→BUDGETING`;
+> aprovação da própria proposta dispara `BUDGETING→APPROVED`), mas são disparadas pelos
+> services de Budget, não por `ALLOWED_TRANSITIONS`. `VALIDATING` e `COMPLETED`/`CANCELED`
+> são terminais para ele no diagrama acima — o ciclo contínua nos diagramas de ADMIN/SYNDIC.
+
+### RESIDENT — Sem transições
 
 ```mermaid
 stateDiagram-v2
@@ -125,22 +154,31 @@ stateDiagram-v2
     OPEN --> [*]
 ```
 
+> O `RESIDENT` abre solicitações (criação) e gerencia anexos, mas não altera status.
+
 ---
 
 ## Controle de acesso por perfil
 
-Política centralizada em `apps/api/src/common/access/request-access.policy.ts`.
+Política centralizada em `apps/api/src/common/access/request-access.policy.ts`
+(`assertCanAccessRequest`, `isWorkerBlocked`, `WORKER_QUOTING_STATUSES` e
+`WORKER_ASSIGNED_STATUSES`).
 
-| Perfil | Pode ver solicitações de | Restrições |
+| Perfil | Pode ver solicitações | Restrições |
 |---|---|---|
-| `ADMIN` | Todos os condomínios | Filtra por condomínio quando informado na listagem |
-| `SYNDIC` | Apenas o próprio condomínio | Exige membro **aprovado** |
-| `RESIDENT` | Apenas o próprio condomínio | Exige membro **aprovado** |
-| `WORKER` | Todos os condomínios | **Nunca** vê solicitações `OPEN` (nem na listagem, nem no detalhe/anexos) |
+| `PLATFORM_ADMIN` | Todas | Nenhuma |
+| `SYNDIC` | Do próprio condomínio | Exige membro **aprovado** |
+| `RESIDENT` | Do próprio condomínio | Exige membro **aprovado** |
+| `WORKER` | Fila de cotação (`PENDING`/`BUDGETING`) com `area == trade`, e as próprias execuções/histórico (`assignedWorkerId` em `APPROVED…CANCELED`, Q3) | Bloqueado por restrição própria **ou** da empresa (decisão 8); nunca vê `OPEN`; não vê solicitações de área diferente nem de outro prestador |
 
-- A política é aplicada em `RequestService` (listagem, detalhe, edição, transição e remoção) e em `AttachmentService` (criação, listagem e remoção).
-- Membros com cadastro `PENDING`/`REJECTED` podem autenticar (para consultar o próprio `/users/me`), mas recebem `403 Forbidden` ao acessar recursos que exigem aprovação.
-- `GET /users/me` e o fluxo de "entrada em aprovação" não são bloqueados por `JwtStrategy`; a validação de membership acontece na camada de recursos.
+- A política é aplicada em `RequestService`, `AttachmentService`, `BudgetService`,
+  `RatingService` e `RestrictionService`.
+- Membros com cadastro `PENDING`/`REJECTED` autenticam e consultam o próprio `/users/me`,
+  mas recebem `403 Forbidden` nos recursos que exigem aprovação.
+- **O que o `JwtStrategy` faz e o que a política faz:** o `JwtStrategy` roda em *toda*
+  requisição autenticada (inclusive `GET /users/me`) e resolve `membershipStatus` a cada
+  request. O que **não** exige `APPROVED` é a camada de recursos — a checagem vive em
+  `request-access.policy.ts` (`assertApprovedMembership`), e é ela que devolve o `403`.
 
 ---
 
@@ -149,11 +187,11 @@ Política centralizada em `apps/api/src/common/access/request-access.policy.ts`.
 | Estado | Significado |
 |--------|-------------|
 | `OPEN` | Solicitação aberta, aguardando análise do síndico |
-| `PENDING` | Aprovada pelo síndico, aguardando encaminhamento |
-| `BUDGETING` | Em fase de orçamento |
+| `PENDING` | Aprovada pelo síndico, aguardando orçamento |
+| `BUDGETING` | Em fase de orçamento (aberta pelo primeiro orçamento) |
 | `APPROVED` | Orçamento aprovado, aguardando execução |
 | `IN_PROGRESS` | Serviço em execução pelo prestador |
 | `VALIDATING` | Serviço concluído, aguardando validação do síndico |
-| `ADJUSTING` | Ajuste solicitado, retorna para fase de orçamento |
+| `ADJUSTING` | Ajuste solicitado; retorna à cotação ou reexecução |
 | `COMPLETED` | Solicitação concluída (estado final) |
 | `CANCELED` | Solicitação cancelada (estado final) |

@@ -2,22 +2,40 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
+  ArrowCounterClockwise,
+  Briefcase,
   Buildings,
-  UserGear,
-  SignIn,
+  CheckCircle,
+  CircleDashed,
+  ClockCountdown,
+  CrownSimple,
+  DotsThreeVertical,
   MagnifyingGlass,
+  PencilSimple,
+  Plus,
+  SignIn,
+  UserGear,
+  UserMinus,
   WarningCircle,
   Check,
   X,
-  Plus,
 } from "@phosphor-icons/react";
-import { MembershipStatus, UserRole } from "@condo-app/shared-types";
+import { MembershipStatus } from "@condo-app/shared-types";
 import type {
   ICondominium,
+  ICompany,
   IUser,
+  IUserMembershipSummary,
   IUserProspect,
 } from "@condo-app/shared-types";
 import { createCondominium, searchCondominiums } from "@/services/condominium";
+import {
+  createCompany,
+  searchCompanies,
+} from "@/services/companies";
+import { CondominiumEditDialog } from "@/components/admin/condominium-edit-dialog";
+import { CompanyEditDialog } from "@/components/admin/company-edit-dialog";
+import { formatCnpj, onlyDigits } from "@/lib/cnpj";
 import {
   listProspects,
   listUsers,
@@ -28,6 +46,20 @@ import {
   getErrorMessage,
   getUpdateAccessErrorMessage,
 } from "@/lib/error-handler";
+import {
+  GLOBAL_SCOPE_LABELS,
+  USER_STATUS_LABELS,
+  VISIBLE_LINKS,
+  filterUsers,
+  formatLinkLabel,
+  getGlobalScope,
+  getInitials,
+  getUserLinks,
+  getUserStatus,
+  type GlobalScope,
+  type UserStatus,
+} from "@/lib/admin-users";
+import { UserPermissionsDialog } from "@/components/admin/user-permissions-dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -53,26 +85,26 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { Badge } from "@/components/ui/badge";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 
-const ROLE_LABELS: Record<UserRole, string> = {
-  [UserRole.RESIDENT]: "Morador",
-  [UserRole.SYNDIC]: "Síndico",
-  [UserRole.ADMIN]: "Admin",
-  [UserRole.WORKER]: "Prestador",
-};
-
-const ROLE_ORDER: UserRole[] = [
-  UserRole.ADMIN,
-  UserRole.SYNDIC,
-  UserRole.RESIDENT,
-  UserRole.WORKER,
-];
-
-const ALL = "__all";
+const ALL = "ALL";
 
 const CREATE_CONDOMINIUM_MESSAGES: Record<number, string> = {
   400: "Dados inválidos. Verifique as informações e tente novamente.",
   409: "Já existe um condomínio com este CNPJ.",
+};
+
+const CREATE_COMPANY_MESSAGES: Record<number, string> = {
+  400: "Dados inválidos. Verifique as informações e tente novamente.",
+  409: "Já existe uma empresa com este CNPJ.",
 };
 
 const UPDATE_USER_MESSAGES: Record<number, string> = {
@@ -80,7 +112,7 @@ const UPDATE_USER_MESSAGES: Record<number, string> = {
   403: "Você não tem permissão para alterar este usuário.",
 };
 
-type Tab = "condominiums" | "entradas" | "users";
+type Tab = "condominiums" | "companies" | "entradas" | "users";
 
 export function AdminDashboard({ currentUserId }: { currentUserId: string }) {
   const [tab, setTab] = useState<Tab>("condominiums");
@@ -90,11 +122,12 @@ export function AdminDashboard({ currentUserId }: { currentUserId: string }) {
       <div className="mb-6">
         <h1 className="text-xl sm:text-2xl font-bold">Administração</h1>
         <p className="mt-1 text-sm text-muted-foreground">
-          Cadastre condomínios e gerencie os cargos dos usuários do sistema.
+          Cadastre condomínios e empresas, e gerencie os cargos dos usuários do
+          sistema.
         </p>
       </div>
 
-      <div className="mb-6 flex items-center gap-2">
+      <div className="mb-6 flex flex-wrap items-center gap-2">
         <button
           onClick={() => setTab("condominiums")}
           className={`flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-semibold transition-colors cursor-pointer ${
@@ -105,6 +138,17 @@ export function AdminDashboard({ currentUserId }: { currentUserId: string }) {
         >
           <Buildings size={18} />
           Condomínios
+        </button>
+        <button
+          onClick={() => setTab("companies")}
+          className={`flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-semibold transition-colors cursor-pointer ${
+            tab === "companies"
+              ? "bg-primary text-primary-foreground"
+              : "bg-muted text-muted-foreground hover:bg-accent hover:text-accent-foreground"
+          }`}
+        >
+          <Briefcase size={18} />
+          Empresas
         </button>
         <button
           onClick={() => setTab("entradas")}
@@ -132,6 +176,8 @@ export function AdminDashboard({ currentUserId }: { currentUserId: string }) {
 
       {tab === "condominiums" ? (
         <CondominiumsTab />
+      ) : tab === "companies" ? (
+        <CompaniesTab />
       ) : tab === "entradas" ? (
         <ProspectsTab />
       ) : (
@@ -143,24 +189,13 @@ export function AdminDashboard({ currentUserId }: { currentUserId: string }) {
 
 /* ------------------------------ Condomínios ------------------------------ */
 
-function formatCnpj(digits: string): string {
-  const d = digits.replace(/\D/g, "").slice(0, 14);
-  if (d.length <= 2) return d;
-  if (d.length <= 5) return `${d.slice(0, 2)}.${d.slice(2)}`;
-  if (d.length <= 8) return `${d.slice(0, 2)}.${d.slice(2, 5)}.${d.slice(5)}`;
-  if (d.length <= 12)
-    return `${d.slice(0, 2)}.${d.slice(2, 5)}.${d.slice(5, 8)}/${d.slice(8)}`;
-  return `${d.slice(0, 2)}.${d.slice(2, 5)}.${d.slice(5, 8)}/${d.slice(
-    8,
-    12
-  )}-${d.slice(12)}`;
-}
-
 function CondominiumsTab() {
   const [condominiums, setCondominiums] = useState<ICondominium[]>([]);
   const [isLoadingList, setIsLoadingList] = useState(true);
   const [listError, setListError] = useState<string | null>(null);
   const [search, setSearch] = useState("");
+  const [editingCondominium, setEditingCondominium] =
+    useState<ICondominium | null>(null);
 
   const [name, setName] = useState("");
   const [cnpj, setCnpj] = useState("");
@@ -198,7 +233,7 @@ function CondominiumsTab() {
 
     const errors: typeof fieldErrors = {};
     if (name.trim().length < 3) errors.name = "Informe o nome do condomínio.";
-    if (cnpj.replace(/\D/g, "").length !== 14)
+    if (onlyDigits(cnpj).length !== 14)
       errors.cnpj = "CNPJ deve ter 14 dígitos.";
     if (!address.trim()) errors.address = "Informe o endereço.";
     setFieldErrors(errors);
@@ -208,7 +243,7 @@ function CondominiumsTab() {
     try {
       await createCondominium({
         name: name.trim(),
-        cnpj: cnpj.replace(/\D/g, ""),
+        cnpj: onlyDigits(cnpj),
         address: address.trim(),
       });
       setSuccess("Condomínio cadastrado com sucesso.");
@@ -338,26 +373,263 @@ function CondominiumsTab() {
 
           {!isLoadingList &&
             condominiums.map((condo) => (
-              <div
+              <button
                 key={condo.id}
-                className="flex items-start gap-3 rounded-xl border border-border p-3"
+                type="button"
+                onClick={() => setEditingCondominium(condo)}
+                aria-label={`Editar ${condo.name}`}
+                className="flex w-full cursor-pointer items-start gap-3 rounded-xl border border-border p-3 text-left transition-colors hover:border-blue-400 hover:bg-blue-50/40 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 dark:hover:border-blue-800 dark:hover:bg-blue-950/20"
               >
                 <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-blue-50 text-blue-600 dark:bg-blue-950/50 dark:text-blue-400">
                   <Buildings size={18} weight="duotone" />
                 </span>
-                <div className="min-w-0">
+                <div className="min-w-0 flex-1">
                   <p className="truncate text-sm font-medium">{condo.name}</p>
                   <p className="truncate text-xs text-muted-foreground">
                     {condo.address}
                   </p>
                 </div>
-              </div>
+                <PencilSimple
+                  size={16}
+                  className="mt-0.5 shrink-0 text-muted-foreground"
+                  aria-hidden="true"
+                />
+              </button>
             ))}
         </CardContent>
       </Card>
+
+      {editingCondominium ? (
+        <CondominiumEditDialog
+          condominium={editingCondominium}
+          open
+          onOpenChange={(next) => {
+            if (!next) setEditingCondominium(null);
+          }}
+          onSaved={(updated) =>
+            setCondominiums((prev) =>
+              prev.map((c) => (c.id === updated.id ? updated : c))
+            )
+          }
+        />
+      ) : null}
     </div>
   );
 }
+
+/* -------------------------------- Empresas -------------------------------- */
+
+function CompaniesTab() {
+  const [companies, setCompanies] = useState<ICompany[]>([]);
+  const [isLoadingList, setIsLoadingList] = useState(true);
+  const [listError, setListError] = useState<string | null>(null);
+  const [search, setSearch] = useState("");
+  const [editingCompany, setEditingCompany] = useState<ICompany | null>(null);
+
+  const [name, setName] = useState("");
+  const [cnpj, setCnpj] = useState("");
+  const [fieldErrors, setFieldErrors] = useState<{
+    name?: string;
+    cnpj?: string;
+  }>({});
+  const [isCreating, setIsCreating] = useState(false);
+  const [formError, setFormError] = useState<string | null>(null);
+  const [success, setSuccess] = useState<string | null>(null);
+
+  const loadCompanies = useCallback(async () => {
+    setIsLoadingList(true);
+    setListError(null);
+    try {
+      setCompanies(await searchCompanies(search.trim()));
+    } catch {
+      setListError("Erro ao carregar empresas. Tente novamente.");
+    } finally {
+      setIsLoadingList(false);
+    }
+  }, [search]);
+
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    loadCompanies();
+  }, [loadCompanies]);
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setFormError(null);
+    setSuccess(null);
+
+    const errors: typeof fieldErrors = {};
+    if (name.trim().length < 3) errors.name = "Informe o nome da empresa.";
+    if (onlyDigits(cnpj).length !== 14)
+      errors.cnpj = "CNPJ deve ter 14 dígitos.";
+    setFieldErrors(errors);
+    if (Object.keys(errors).length > 0) return;
+
+    setIsCreating(true);
+    try {
+      await createCompany({
+        name: name.trim(),
+        cnpj: onlyDigits(cnpj),
+      });
+      setSuccess("Empresa cadastrada com sucesso.");
+      setName("");
+      setCnpj("");
+      await loadCompanies();
+    } catch (err: unknown) {
+      setFormError(getErrorMessage(err, CREATE_COMPANY_MESSAGES));
+    } finally {
+      setIsCreating(false);
+    }
+  };
+
+  return (
+    <div className="grid gap-6 lg:grid-cols-2">
+      <Card className="h-fit">
+        <CardHeader>
+          <CardTitle>Cadastrar empresa</CardTitle>
+          <CardDescription>
+            A empresa fica disponível para vincular aos prestadores no
+            formulário de permissões.
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <form onSubmit={handleSubmit} className="space-y-4">
+            <Input
+              label="Nome"
+              value={name}
+              onChange={(e) => {
+                setName(e.target.value);
+                if (fieldErrors.name)
+                  setFieldErrors((prev) => ({ ...prev, name: undefined }));
+              }}
+              placeholder="Ex.: Alfa Manutenção"
+              error={fieldErrors.name}
+            />
+
+            <Input
+              label="CNPJ"
+              value={cnpj}
+              onChange={(e) => {
+                setCnpj(formatCnpj(e.target.value));
+                if (fieldErrors.cnpj)
+                  setFieldErrors((prev) => ({ ...prev, cnpj: undefined }));
+              }}
+              placeholder="00.000.000/0000-00"
+              inputMode="numeric"
+              error={fieldErrors.cnpj}
+            />
+
+            {formError && (
+              <div className="flex items-center gap-2 rounded-xl bg-red-50 p-3 text-sm text-red-800 border border-red-100 dark:bg-red-950/30 dark:border-red-900/30 dark:text-red-400">
+                <WarningCircle size={16} className="shrink-0" />
+                <span>{formError}</span>
+              </div>
+            )}
+
+            {success && (
+              <div className="flex items-center gap-2 rounded-xl bg-green-50 p-3 text-sm text-green-800 border border-green-100 dark:bg-green-950/30 dark:border-green-900/30 dark:text-green-400">
+                <Check size={16} className="shrink-0" />
+                <span>{success}</span>
+              </div>
+            )}
+
+            <Button type="submit" isLoading={isCreating} className="w-full">
+              <Plus size={16} weight="bold" />
+              Cadastrar empresa
+            </Button>
+          </form>
+        </CardContent>
+      </Card>
+
+      <Card className="h-fit">
+        <CardHeader>
+          <CardTitle>Empresas cadastradas</CardTitle>
+          <CardDescription>
+            {companies.length} empresa(s) no sistema
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          <div className="relative">
+            <MagnifyingGlass
+              size={16}
+              className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground"
+            />
+            <Input
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Buscar por nome ou CNPJ..."
+              className="pl-9"
+            />
+          </div>
+
+          {isLoadingList && (
+            <p className="text-sm text-muted-foreground text-center py-6">
+              Carregando...
+            </p>
+          )}
+
+          {listError && (
+            <div className="flex items-center gap-2 rounded-xl bg-red-50 p-3 text-sm text-red-800 border border-red-100 dark:bg-red-950/30 dark:border-red-900/30 dark:text-red-400">
+              <WarningCircle size={16} className="shrink-0" />
+              <span>{listError}</span>
+            </div>
+          )}
+
+          {!isLoadingList && !listError && companies.length === 0 && (
+            <p className="text-sm text-muted-foreground text-center py-6">
+              {search.trim()
+                ? "Nenhuma empresa encontrada com essa busca."
+                : "Nenhuma empresa cadastrada ainda."}
+            </p>
+          )}
+
+          {!isLoadingList &&
+            companies.map((company) => (
+              <button
+                key={company.id}
+                type="button"
+                onClick={() => setEditingCompany(company)}
+                aria-label={`Editar ${company.name}`}
+                className="flex w-full cursor-pointer items-start gap-3 rounded-xl border border-border p-3 text-left transition-colors hover:border-blue-400 hover:bg-blue-50/40 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 dark:hover:border-blue-800 dark:hover:bg-blue-950/20"
+              >
+                <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-blue-50 text-blue-600 dark:bg-blue-950/50 dark:text-blue-400">
+                  <Briefcase size={18} weight="duotone" />
+                </span>
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-sm font-medium">{company.name}</p>
+                  <p className="truncate text-xs text-muted-foreground">
+                    {formatCnpj(company.cnpj)}
+                  </p>
+                </div>
+                <PencilSimple
+                  size={16}
+                  className="mt-0.5 shrink-0 text-muted-foreground"
+                  aria-hidden="true"
+                />
+              </button>
+            ))}
+        </CardContent>
+      </Card>
+
+      {editingCompany ? (
+        <CompanyEditDialog
+          company={editingCompany}
+          open
+          onOpenChange={(next) => {
+            if (!next) setEditingCompany(null);
+          }}
+          onSaved={(updated) =>
+            setCompanies((prev) =>
+              prev.map((c) => (c.id === updated.id ? updated : c))
+            )
+          }
+        />
+      ) : null}
+    </div>
+  );
+}
+
+/* -------------------------------- Utilidades ------------------------------ */
 
 function formatDate(date: Date | string): string {
   return new Intl.DateTimeFormat("pt-BR", {
@@ -538,48 +810,77 @@ function ProspectsTab() {
 
 /* --------------------------------- Usuários -------------------------------- */
 
+/**
+ * Colunas da tabela de usuários.
+ *
+ * A versão anterior tinha "Condomínio" e "Cargo" e tentava jogar escopo global
+ * e escopo por condomínio na mesma coluna. Depois da divisão do enum isso é
+ * falso: um síndico do Horizon pode ser morador do Flores e, ao mesmo tempo,
+ * nada disso compete com um cargo global. Por isso a tabela separa
+ * "Nível Global" de "Condomínios Vinculados" — são dois eixos, e nenhum dos
+ * dois é o "cargo" do usuário.
+ */
+
+const GLOBAL_FILTER_OPTIONS: {
+  value: GlobalScope | "ALL";
+  label: string;
+}[] = [
+  { value: ALL, label: "Todos" },
+  { value: "PLATFORM_ADMIN", label: "Apenas Admins" },
+  { value: "WORKER", label: "Apenas Prestadores" },
+  { value: "NONE", label: "Apenas Usuários" },
+];
+
 function UsersTab({ currentUserId }: { currentUserId: string }) {
   const [users, setUsers] = useState<IUser[]>([]);
+  const [condominiums, setCondominiums] = useState<ICondominium[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [roleFilter, setRoleFilter] = useState<string>(ALL);
-  const [search, setSearch] = useState("");
-  const [savingUserId, setSavingUserId] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
+  const [savingUserId, setSavingUserId] = useState<string | null>(null);
+
+  const [search, setSearch] = useState("");
+  const [scope, setScope] = useState<GlobalScope | "ALL">("ALL");
+  const [condominiumFilter, setCondominiumFilter] = useState<string>("ALL");
+
+  const [editingUser, setEditingUser] = useState<IUser | null>(null);
 
   const fetchUsers = useCallback(async () => {
     setIsLoading(true);
     setError(null);
     try {
-      const params =
-        roleFilter !== ALL ? { role: roleFilter as UserRole } : undefined;
-      setUsers(await listUsers(params));
+      // Sem parâmetros: os filtros são de client, porque a lista já vem com
+      // todos os vínculos e o balde "Usuários comuns" (sem cargo global) não
+      // tem como ser perguntado à API.
+      setUsers(await listUsers());
+      setCondominiums(await searchCondominiums(""));
     } catch {
       setError("Erro ao carregar usuários. Tente novamente.");
     } finally {
       setIsLoading(false);
     }
-  }, [roleFilter]);
+  }, []);
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
     fetchUsers();
   }, [fetchUsers]);
 
-  const filtered = useMemo(() => {
-    const term = search.trim().toLowerCase();
-    if (!term) return users;
-    return users.filter((u) =>
-      `${u.name} ${u.email}`.toLowerCase().includes(term)
-    );
-  }, [users, search]);
+  const filtered = useMemo(
+    () => filterUsers(users, { search, scope, condominiumId: condominiumFilter }),
+    [users, search, scope, condominiumFilter]
+  );
 
-  const handleRoleChange = async (user: IUser, role: UserRole) => {
-    if (role === user.role || savingUserId) return;
+  const handleSaved = (updated: IUser) => {
+    setUsers((prev) => prev.map((u) => (u.id === updated.id ? updated : u)));
+  };
+
+  const handleToggleActive = async (user: IUser) => {
+    if (savingUserId) return;
     setSavingUserId(user.id);
     setActionError(null);
     try {
-      const updated = await updateUser(user.id, { role });
+      const updated = await updateUser(user.id, { isActive: !user.isActive });
       setUsers((prev) => prev.map((u) => (u.id === user.id ? updated : u)));
     } catch (err: unknown) {
       setActionError(getErrorMessage(err, UPDATE_USER_MESSAGES));
@@ -600,19 +901,41 @@ function UsersTab({ currentUserId }: { currentUserId: string }) {
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Buscar por nome ou e-mail..."
+            aria-label="Buscar por nome ou e-mail"
             className="pl-9"
           />
         </div>
 
-        <Select value={roleFilter} onValueChange={setRoleFilter}>
-          <SelectTrigger>
+        <Select
+          value={scope}
+          onValueChange={(value) =>
+            setScope(value as GlobalScope | "ALL")
+          }
+        >
+          <SelectTrigger className="w-44" aria-label="Filtrar por nível global">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
-            <SelectItem value={ALL}>Todos os cargos</SelectItem>
-            {ROLE_ORDER.map((role) => (
-              <SelectItem key={role} value={role}>
-                {ROLE_LABELS[role]}
+            {GLOBAL_FILTER_OPTIONS.map((option) => (
+              <SelectItem key={option.value} value={option.value}>
+                {option.label}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+
+        <Select
+          value={condominiumFilter}
+          onValueChange={setCondominiumFilter}
+        >
+          <SelectTrigger className="w-56" aria-label="Filtrar por condomínio">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value={ALL}>Todos os condomínios</SelectItem>
+            {condominiums.map((condo) => (
+              <SelectItem key={condo.id} value={condo.id}>
+                {condo.name}
               </SelectItem>
             ))}
           </SelectContent>
@@ -639,7 +962,7 @@ function UsersTab({ currentUserId }: { currentUserId: string }) {
         </div>
       ) : filtered.length === 0 ? (
         <p className="text-center text-sm text-muted-foreground py-20">
-          {roleFilter !== ALL || search
+          {search || scope !== ALL || condominiumFilter !== ALL
             ? "Nenhum usuário encontrado com os filtros."
             : "Nenhum usuário cadastrado."}
         </p>
@@ -649,8 +972,12 @@ function UsersTab({ currentUserId }: { currentUserId: string }) {
             <TableHeader>
               <TableRow>
                 <TableHead>Usuário</TableHead>
-                <TableHead>Condomínio</TableHead>
-                <TableHead>Cargo</TableHead>
+                <TableHead>Nível Global</TableHead>
+                <TableHead>Condomínios Vinculados</TableHead>
+                <TableHead>Status</TableHead>
+                <TableHead className="w-12 text-right">
+                  <span className="sr-only">Ações</span>
+                </TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -663,12 +990,7 @@ function UsersTab({ currentUserId }: { currentUserId: string }) {
                       <div className="flex items-center gap-3">
                         <Avatar>
                           <AvatarFallback>
-                            {u.name
-                              .split(" ")
-                              .map((part) => part[0])
-                              .slice(0, 2)
-                              .join("")
-                              .toUpperCase()}
+                            {getInitials(u.name)}
                           </AvatarFallback>
                         </Avatar>
                         <div className="min-w-0">
@@ -686,37 +1008,56 @@ function UsersTab({ currentUserId }: { currentUserId: string }) {
                         </div>
                       </div>
                     </TableCell>
+
                     <TableCell>
-                      <span className="text-xs text-muted-foreground">
-                        {u.condominiumId
-                          ? u.condominiumId.slice(0, 8)
-                          : "—"}
-                      </span>
+                      <GlobalScopeBadge scope={getGlobalScope(u)} />
                     </TableCell>
+
                     <TableCell>
-                      <Select
-                        value={u.role}
-                        onValueChange={(value) =>
-                          handleRoleChange(u, value as UserRole)
-                        }
-                        disabled={isSelf || isSaving}
-                      >
-                        <SelectTrigger className={isSaving ? "opacity-60" : ""}>
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                          {ROLE_ORDER.map((role) => (
-                            <SelectItem key={role} value={role}>
-                              {ROLE_LABELS[role]}
-                            </SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                      {isSelf && (
-                        <p className="mt-1 text-[11px] text-muted-foreground">
-                          Você não pode alterar o próprio cargo.
-                        </p>
-                      )}
+                      <CondominiumLinks links={getUserLinks(u)} />
+                    </TableCell>
+
+                    <TableCell>
+                      <UserStatusBadge status={getUserStatus(u)} />
+                    </TableCell>
+
+                    <TableCell className="text-right">
+                      <DropdownMenu>
+                        <DropdownMenuTrigger asChild>
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            className="size-8"
+                            aria-label={`Ações para ${u.name}`}
+                            disabled={isSaving}
+                          >
+                            <DotsThreeVertical size={16} weight="bold" />
+                          </Button>
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent align="end">
+                          <DropdownMenuItem
+                            onSelect={() => setEditingUser(u)}
+                          >
+                            <PencilSimple size={16} />
+                            Editar Permissões &amp; Vínculos
+                          </DropdownMenuItem>
+                          <DropdownMenuSeparator />
+                          <DropdownMenuItem
+                            variant="destructive"
+                            disabled={isSelf}
+                            onSelect={() => void handleToggleActive(u)}
+                          >
+                            {u.isActive === false ? (
+                              <ArrowCounterClockwise size={16} />
+                            ) : (
+                              <UserMinus size={16} />
+                            )}
+                            {u.isActive === false
+                              ? "Reativar Usuário"
+                              : "Desativar Usuário"}
+                          </DropdownMenuItem>
+                        </DropdownMenuContent>
+                      </DropdownMenu>
                     </TableCell>
                   </TableRow>
                 );
@@ -725,6 +1066,146 @@ function UsersTab({ currentUserId }: { currentUserId: string }) {
           </Table>
         </div>
       )}
+
+      {editingUser ? (
+        <UserPermissionsDialog
+          user={editingUser}
+          open
+          onOpenChange={(open) => {
+            if (!open) setEditingUser(null);
+          }}
+          onSaved={handleSaved}
+          onChanged={fetchUsers}
+        />
+      ) : null}
+    </div>
+  );
+}
+
+/**
+ * Badge do nível global. As três variantes existem para que o admin leia a
+ * diferença de privilégio sem abrir nada: admin global se destaca, prestador
+ * fica em tom neutro e "usuário comum" some visualmente — que é o certo, já
+ * que é a maioria e não tem nada de excepcional.
+ */
+function GlobalScopeBadge({ scope }: { scope: GlobalScope }) {
+  if (scope === "PLATFORM_ADMIN") {
+    return (
+      <Badge className="gap-1 border-blue-500/30 bg-blue-50 text-blue-700 dark:bg-blue-950/50 dark:text-blue-300">
+        <CrownSimple size={12} weight="fill" />
+        {GLOBAL_SCOPE_LABELS.PLATFORM_ADMIN}
+      </Badge>
+    );
+  }
+
+  if (scope === "WORKER") {
+    return (
+      <Badge variant="secondary" className="gap-1">
+        <Briefcase size={12} weight="fill" />
+        {GLOBAL_SCOPE_LABELS.WORKER}
+      </Badge>
+    );
+  }
+
+  return (
+    <Badge variant="outline" className="text-muted-foreground">
+      {GLOBAL_SCOPE_LABELS.NONE}
+    </Badge>
+  );
+}
+
+function UserStatusBadge({ status }: { status: UserStatus }) {
+  if (status === "INACTIVE") {
+    return (
+      <Badge variant="destructive" className="gap-1">
+        <CircleDashed size={12} weight="fill" />
+        {USER_STATUS_LABELS.INACTIVE}
+      </Badge>
+    );
+  }
+
+  if (status === "PENDING") {
+    return (
+      <Badge className="gap-1 border-amber-500/30 bg-amber-50 text-amber-700 dark:bg-amber-950/50 dark:text-amber-300">
+        <ClockCountdown size={12} weight="fill" />
+        {USER_STATUS_LABELS.PENDING}
+      </Badge>
+    );
+  }
+
+  return (
+    <Badge className="gap-1 border-emerald-500/30 bg-emerald-50 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300">
+      <CheckCircle size={12} weight="fill" />
+      {USER_STATUS_LABELS.ACTIVE}
+    </Badge>
+  );
+}
+
+/**
+ * Lista de condomínios com o cargo local entre parênteses.
+ *
+ * Mostra o nome, nunca o id: `0b90f232` não diz nada a ninguém, e era
+ * exatamente o que a coluna antiga exibia. Acima de dois vínculos o resto vai
+ * para um popover, senão a linha vira uma parede de badges e a tabela perde a
+ * leitura de relance.
+ */
+function CondominiumLinks({ links }: { links: IUserMembershipSummary[] }) {
+  if (links.length === 0) {
+    return <span className="text-xs text-muted-foreground">Sem vínculo</span>;
+  }
+
+  const [visible, hidden] = [
+    links.slice(0, VISIBLE_LINKS),
+    links.slice(VISIBLE_LINKS),
+  ];
+
+  return (
+    <div className="flex flex-wrap items-center gap-1.5">
+      {visible.map((link) => (
+        <Badge
+          key={link.condominiumId}
+          variant="outline"
+          className="max-w-56 gap-1 font-normal"
+        >
+          <Buildings size={12} weight="duotone" className="shrink-0" />
+          <span className="truncate">{formatLinkLabel(link)}</span>
+        </Badge>
+      ))}
+
+      {hidden.length > 0 ? (
+        <Popover>
+          <PopoverTrigger asChild>
+            <button
+              type="button"
+              className="rounded-md border border-border px-2 py-0.5 text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-accent-foreground"
+            >
+              +{hidden.length} mais
+            </button>
+          </PopoverTrigger>
+          <PopoverContent align="start" className="w-64">
+            <p className="mb-2 text-xs font-medium text-muted-foreground">
+              Todos os vínculos
+            </p>
+            <ul className="space-y-1.5">
+              {links.map((link) => (
+                <li
+                  key={link.condominiumId}
+                  className="flex items-center gap-2 text-sm"
+                >
+                  <Buildings
+                    size={14}
+                    weight="duotone"
+                    className="shrink-0 text-muted-foreground"
+                  />
+                  <span className="min-w-0 flex-1 truncate">
+                    {formatLinkLabel(link)}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </PopoverContent>
+        </Popover>
+      ) : null}
     </div>
   );
 }

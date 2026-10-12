@@ -2,7 +2,7 @@
 
 ## 1. Modular Monolith (NestJS Modules)
 
-O backend organiza a lógica em módulos NestJS, cada um encapsulando um domínio (auth, users, condominium, request, attachment). Módulos de infraestrutura (`prisma`, `password`, `storage`) são declarados como **globais** para evitar reimportação.
+O backend organiza a lógica em módulos NestJS, cada um encapsulando um domínio (auth, users, condominium, request, attachment). Módulos de infraestrutura (`prisma`, `storage`) são declarados como **globais** para evitar reimportação.
 
 ```typescript
 @Global()
@@ -15,7 +15,6 @@ export class StorageModule {}
 
 Módulos globais atuais:
 - **PrismaModule** — expõe `PrismaService`
-- **PasswordModule** — expõe `PasswordService`
 - **StorageModule** — expõe `StorageServiceFacade`
 
 **Benefício**: Separação clara de responsabilidades, testabilidade e potencial para extração futura para microsserviços.
@@ -44,18 +43,29 @@ export class UsersService {
 
 Duas estratégias coexistem no projeto, ambas selecionadas em runtime:
 
-### JWT Strategy
+### Token Verification Strategy
 
-A autenticação usa Passport com estratégia JWT. A `JwtStrategy` implementa a lógica de validação do token:
+O Supabase Auth (GoTrue) é a **fonte de identidade**; a API apenas *verifica* o access token. A verificação tem duas camadas:
+
+1. **Matemática (stateless)** — `JwtVerifierService` valida assinatura/claims via JWKS (`/auth/v1/.well-known/jwks.json`, cache 10 min) com fallback HS256 (`SUPABASE_JWT_SECRET`) quando o token é `HS256`. Usada pelo middleware de `/uploads`, sem round-trip ao banco.
+2. **Banco (stateful)** — `JwtStrategy.validate()` recarrega o usuário do Postgres a cada request, para que `isActive` e o estado da membership reflitam o banco e não o token.
 
 ```typescript
 @Injectable()
 export class JwtStrategy extends PassportStrategy(Strategy) {
   async validate(payload: IJwtPayload): Promise<ICurrentUser> {
-    return { sub: payload.sub, email: payload.email, role: payload.role, condominiumId: payload.condominiumId };
+    // 1. extrai o token do cookie `auth-token` ou do header Bearer
+    // 2. valida aud='authenticated', iss=${SUPABASE_URL}/auth/v1, clockTolerance: 30
+    // 3. busca o usuário por `payload.sub` no Prisma
+    //    → não encontrado  ⇒ UnauthorizedException('Sessão inválida')
+    //    → isActive=false  ⇒ UnauthorizedException('Usuário inativo ou não encontrado')
+    // 4. resolve CondominiumMembership.status
+    return { id, email, role, condominiumId, companyId, isActive, membershipStatus };
   }
 }
 ```
+
+> **Por que o banco?** Sem o passo 3, desativar um usuário (`isActive`) ou revogar um acesso (`MembershipStatus`) exigiria esperar o token expirar. O custo é uma query por request — aceitável no volume atual.
 
 ### Storage Strategy
 
@@ -67,25 +77,37 @@ export interface StorageService {
   delete(key: string): Promise<void>;
   getPublicUrl(): string;
 }
+
+export interface UploadOptions {
+  buffer: Buffer;
+  originalName: string;
+  mimeType: string;
+  folder: string;
+}
+
+export interface UploadResult {
+  url: string;
+  key: string;
+}
 ```
 
-- **S3StorageService** (`STORAGE_DRIVER=s3`) — upload/delete via AWS SDK para MinIO
-- **LocalStorageService** (`STORAGE_DRIVER=local`) — salva em `./uploads/`, servido via `express.static`
-- **StorageServiceFacade** — fachada que delega para o driver correto
+- **S3StorageService** (`STORAGE_DRIVER=s3`) — upload/delete via AWS SDK para MinIO (`forcePathStyle: true`)
+- **LocalStorageService** (`STORAGE_DRIVER=local`) — salva em `./uploads/`, servido via `express.static`, com guarda contra path traversal
+- **StorageServiceFacade** — fachada que delega para o driver correto, resolvida via DI
 
 ```typescript
 @Injectable()
 export class StorageServiceFacade implements StorageService {
-  constructor(private readonly config: ConfigService) {
-    const driver = this.config.get<string>('STORAGE_DRIVER');
-    this.delegate = driver === 's3'
-      ? new S3StorageService(config)
-      : new LocalStorageService(config);
+  constructor(private readonly s3: S3StorageService, private readonly local: LocalStorageService) {}
+
+  private get driver() {
+    return this.config.get<string>('STORAGE_DRIVER') === 'local' ? this.local : this.s3;
   }
+  // upload/delete/getPublicUrl delegam para this.driver
 }
 ```
 
-**Benefício**: Permite trocar estratégia de auth (JWT → OAuth2) ou storage (S3 → GCS) sem alterar controllers.
+**Benefício**: Permite trocar estratégia de auth (GoTrue → OAuth2) ou storage (S3 → GCS) sem alterar controllers.
 
 ---
 
@@ -97,7 +119,7 @@ Dois guards encadeados controlam acesso:
 2. **RolesGuard** — autorização (verifica `@Roles()` decorator no handler)
 
 ```typescript
-@Roles(UserRole.ADMIN, UserRole.SYNDIC)
+@Roles(GlobalRole.PLATFORM_ADMIN, CondominiumRole.SYNDIC)
 @UseGuards(JwtAuthGuard, RolesGuard)
 @Post()
 create(@Body() dto: CreateCondominiumDto) { ... }
@@ -153,8 +175,13 @@ export class CondominiumResponseDto implements ICondominium {
 As transições de status de solicitação são modeladas como uma **matriz de adjacência** indexada por role. Cada role tem acesso explícito a quais status pode transitar:
 
 ```typescript
-const ALLOWED_TRANSITIONS: Record<UserRole, Record<RequestStatus, RequestStatus[]>> = {
-  [UserRole.ADMIN]: {
+// `EffectiveRole` é a união de `GlobalRole` e `CondominiumRole`: a matriz
+// indexa pelo papel efetivo devolvido em `req.user.role`, não por coluna.
+const ALLOWED_TRANSITIONS: Record<
+  EffectiveRole,
+  Record<RequestStatus, RequestStatus[]>
+> = {
+  [GlobalRole.PLATFORM_ADMIN]: {
     [RequestStatus.OPEN]: [RequestStatus.PENDING, RequestStatus.CANCELED],
     [RequestStatus.PENDING]: [RequestStatus.BUDGETING, RequestStatus.CANCELED],
     [RequestStatus.BUDGETING]: [RequestStatus.APPROVED, RequestStatus.OPEN],
@@ -165,16 +192,16 @@ const ALLOWED_TRANSITIONS: Record<UserRole, Record<RequestStatus, RequestStatus[
     [RequestStatus.COMPLETED]: [],
     [RequestStatus.CANCELED]: [],
   },
-  [UserRole.SYNDIC]: {
+  [CondominiumRole.SYNDIC]: {
     [RequestStatus.OPEN]: [RequestStatus.PENDING, RequestStatus.COMPLETED, RequestStatus.CANCELED],
     // SYNDIC pode resolver direto em qualquer etapa
   },
-  [UserRole.WORKER]: {
+  [GlobalRole.WORKER]: {
     [RequestStatus.APPROVED]: [RequestStatus.IN_PROGRESS],
     [RequestStatus.IN_PROGRESS]: [RequestStatus.VALIDATING],
     // WORKER só executa
   },
-  [UserRole.RESIDENT]: {
+  [CondominiumRole.RESIDENT]: {
     // RESIDENT apenas visualiza — sem transições
   },
 };
@@ -191,16 +218,21 @@ O estado de autenticação é gerenciado via React Context (`AuthProvider`), que
 ```typescript
 interface AuthContextType {
   user: IUser | null;
-  token: string | null;
   isAuthenticated: boolean;
   isLoading: boolean;
   login: (data: ILoginInput) => Promise<void>;
+  register: (data: ICreateUserInput) => Promise<void>;
+  verifyEmail: (data: IVerifyEmailInput) => Promise<void>;
   logout: () => void;
   updateUser: (data: Partial<IUser>) => void;
 }
 ```
 
-O `updateUser` permite atualizar dados do usuário (ex: avatar, nome) sem refazer login, sincronizando `state` + `localStorage`. O token é sincronizado entre `localStorage` e cookie para atender tanto o cliente React quanto o middleware Next.js.
+**Não há `token` no contexto nem nada de sessão no `localStorage`.** A sessão vive exclusivamente em cookies httpOnly (`auth-token` + `auth-refresh-token`) que o browser envia sozinho (`withCredentials: true`) — o JavaScript da aplicação nunca tem acesso ao token.
+
+O provider chama `GET /users/me` no mount para reidratar `user` a partir do cookie. O `updateUser` permite refletir avatar/nome sem refazer login, sincronizando o contexto (e o componente) — não o storage.
+
+O único uso de `localStorage` no frontend é o `next-themes`, para persistir o tema.
 
 **Benefício**: Estado global sem dependências externas (Redux/Zustand), simples e suficiente para o domínio atual.
 
@@ -208,26 +240,33 @@ O `updateUser` permite atualizar dados do usuário (ex: avatar, nome) sem refaze
 
 ## 9. Interceptor Pattern (Axios)
 
-O Axios usa interceptors para:
-- **Request**: injetar `Authorization: Bearer <token>` automaticamente.
-- **Response**: capturar 401, limpar sessão (localStorage + cookie) e redirecionar para `/login`.
+O Axios usa interceptors de **response** para manter a sessão viva de forma transparente:
 
 ```typescript
+// Duas instâncias: `api` (toda chamada) e `refreshApi` (só o refresh, para
+// não entrar no próprio interceptor que dispara o refresh)
 api.interceptors.response.use(
   (response) => response,
-  (error) => {
-    if (error.response?.status === 401) {
-      localStorage.removeItem("token");
-      localStorage.removeItem("user");
-      document.cookie = "auth-token=; path=/; max-age=0";
-      window.location.href = "/login";
-    }
+  async (error) => {
+    if (error.response?.status !== 401) return Promise.reject(error);
+    if (alreadyRetried) return Promise.reject(error);            // evita loop
+    if (AUTH_PAGES.includes(window.location.pathname)) return Promise.reject(error);
+
+    // promise lock: N requisições concorrentes → 1 único refresh
+    const refreshed = await (refreshPromise ??= doRefresh().finally(() => (refreshPromise = null)));
+    if (refreshed) return api(error.config);                    // replay do original
+
+    await logoutService();                                      // POST /auth/logout
+    if (!isRedirectingToLogin) window.location.href = '/login';
     return Promise.reject(error);
   }
 );
 ```
 
-**Benefício**: Centraliza lógica de autenticação HTTP sem poluir chamadas individuais.
+- **Request**: nada é injetado. A autenticação é implícita no cookie.
+- **Response**: em `401`, tenta `POST /auth/refresh` uma única vez; em sucesso faz replay da requisição original; em falha encerra a sessão no servidor e redireciona.
+
+**Benefício**: Centraliza a renovação de sessão sem poluir chamadas individuais e sem expor tokens ao cliente.
 
 ---
 
@@ -237,7 +276,15 @@ Tipos e interfaces são definidos em `packages/shared-types` e consumidos por am
 
 ```typescript
 // shared-types define
-export interface ICreateUserInput { name: string; email: string; password: string; role: UserRole; condominiumId: string; }
+// `platformRole` e `role` são mutuamente exclusivos: sem `platformRole`, a
+// pessoa é morador/síndico e `condominiumId` é obrigatório.
+export interface ICreateUserInput {
+  name: string; email: string; password: string;
+  platformRole?: GlobalRole;
+  role?: CondominiumRole;
+  condominiumId?: string;
+  companyId?: string;
+}
 
 // Backend implementa
 export class CreateUserDto implements ICreateUserInput { ... }
@@ -252,17 +299,27 @@ async function createUser(data: ICreateUserInput): Promise<IUser> { ... }
 
 ## 11. Monorepo com Turborepo
 
-O Turborepo orquestra pipelines com cache inteligente e paralelismo:
+O Turborepo orquestra pipelines com cache inteligente e paralelismo. O `turbo.json` usa a chave **`tasks`** (não `pipeline`):
 
 ```json
 {
-  "pipeline": {
-    "build": { "dependsOn": ["^build", "test"], "outputs": ["dist/**", ".next/**"] },
-    "test": { "dependsOn": ["typecheck"] },
-    "typecheck": { "dependsOn": ["^typecheck"] }
+  "globalEnv": ["API_URL"],
+  "tasks": {
+    "dev":     { "dependsOn": ["^build"], "cache": false, "persistent": true },
+    "lint":    { "outputs": [] },
+    "typecheck": { "dependsOn": ["^typecheck"], "outputs": [] },
+    "test":    { "dependsOn": ["typecheck", "^test"], "outputs": ["coverage/**"] },
+    "build":   { "dependsOn": ["^build"], "outputs": ["dist/**", ".next/**"] },
+    "docker":  { "dependsOn": ["build"], "cache": false }
   }
 }
 ```
+
+Pontos que importam:
+- `^build` roda o build das **dependências** (ex.: `shared-types`) antes do app que as consome
+- `test` depende de `typecheck` do próprio workspace, então tipagem quebrada falha antes dos testes
+- `API_URL` está em `globalEnv` para que alterações nele invalidem o cache de `build` do web
+- `npm run -w web build` **não** dispara `test` — build e testes são independentes no grafo
 
 **Benefício**: Builds incrementais, cache entre execuções, dependências explícitas entre pacotes.
 
@@ -292,18 +349,22 @@ A exclusão de solicitações segue uma ordem estrita dentro de uma transação 
 
 ```typescript
 async remove(id: string): Promise<void> {
-  await this.findOne(id);
+  await this.assertCanAccessRequest(id);              // authorize + 404 se não existir
   await this.prisma.$transaction([
     this.prisma.statusHistory.deleteMany({ where: { requestId: id } }),
+    this.prisma.budget.deleteMany({ where: { requestId: id } }),
     this.prisma.attachment.deleteMany({ where: { requestId: id } }),
+    this.prisma.rating.deleteMany({ where: { requestId: id } }),
     this.prisma.request.delete({ where: { id } }),
   ]);
 }
 ```
 
-**Ordem de exclusão**: StatusHistory → Attachment → Request
+**Ordem de exclusão**: StatusHistory → Budget → Attachment → Rating → Request
 
 **Benefício**: Exclusão segura e atômica. O `$transaction` garante que todas as operações succeedam ou falhem juntas. A deleção é feita no service layer (não via cascade do banco) para manter controle explícito.
+
+> Os objetos do storage **não** são removidos aqui: os registros `Attachment` são apagados, mas os arquivos permanecem no MinIO. É uma lacuna conhecida.
 
 ---
 

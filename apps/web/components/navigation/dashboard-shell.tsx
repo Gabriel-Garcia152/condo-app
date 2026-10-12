@@ -12,9 +12,12 @@ import {
   Building,
   GearSix,
   ChartBar,
+  Buildings,
+  ShieldSlash,
   type Icon,
 } from "@phosphor-icons/react";
 import { useAuth } from "@/providers/auth-context";
+import { CondominiumSelectMenu } from "@/components/navigation/condominium-select-menu";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/avatar";
@@ -25,13 +28,18 @@ import {
   SheetTrigger,
 } from "@/components/ui/sheet";
 import { Separator } from "@/components/ui/separator";
-import { UserRole, type IUser } from "@condo-app/shared-types";
+import {
+  type IUser,
+  CondominiumRole,
+  GlobalRole,
+  type EffectiveRole,
+} from "@condo-app/shared-types";
 
 interface NavItem {
   href: string;
   label: string;
   icon: Icon;
-  roles?: UserRole[];
+  roles?: EffectiveRole[];
 }
 
 const NAV_ITEMS: NavItem[] = [
@@ -44,19 +52,25 @@ const NAV_ITEMS: NavItem[] = [
     href: "/dashboard/moradores",
     label: "Moradores",
     icon: Users,
-    roles: [UserRole.SYNDIC, UserRole.ADMIN],
+    roles: [CondominiumRole.SYNDIC, GlobalRole.PLATFORM_ADMIN],
   },
   {
     href: "/dashboard/estatisticas",
     label: "Estatísticas",
     icon: ChartBar,
-    roles: [UserRole.SYNDIC],
+    roles: [CondominiumRole.SYNDIC],
+  },
+  {
+    href: "/dashboard/bloqueios",
+    label: "Bloqueios",
+    icon: ShieldSlash,
+    roles: [CondominiumRole.SYNDIC, GlobalRole.PLATFORM_ADMIN],
   },
   {
     href: "/dashboard/admin",
     label: "Administração",
     icon: GearSix,
-    roles: [UserRole.ADMIN],
+    roles: [GlobalRole.PLATFORM_ADMIN],
   },
   {
     href: "/dashboard/profile",
@@ -84,6 +98,10 @@ export function DashboardShell({
     logout();
     router.push("/login");
   };
+
+  const activeCondominiumName = user?.memberships?.find(
+    (membership) => membership.condominiumId === user.condominiumId
+  )?.condominiumName;
 
   const initials = user?.name
     ? user.name
@@ -143,16 +161,17 @@ export function DashboardShell({
               </span>
             </span>
           </div>
-          <div className="flex items-center gap-3 md:hidden">
-            <div className="flex items-center gap-2 text-sm">
-              <Avatar size="sm">
-                {user?.avatarUrl ? (
-                  <AvatarImage src={user.avatarUrl} alt={user?.name ?? ""} />
-                ) : null}
-                <AvatarFallback>{initials}</AvatarFallback>
-              </Avatar>
+          {/* Indicador de contexto, não controle: quem troca o condomínio
+              usa o menu da sidebar, então aqui só fica a resposta "onde estou".
+              No mobile o header é só menu + marca. */}
+          {activeCondominiumName ? (
+            <div className="hidden min-w-0 items-center gap-2 text-sm text-muted-foreground md:flex">
+              <Buildings size={16} weight="duotone" aria-hidden />
+              <span className="truncate" title={activeCondominiumName}>
+                {activeCondominiumName}
+              </span>
             </div>
-          </div>
+          ) : null}
         </header>
         <main className="min-h-[calc(100vh-3.5rem)]">
           <div className="mx-auto w-full max-w-7xl px-4 py-6 sm:px-8 sm:py-8">
@@ -212,6 +231,7 @@ function SidebarContent({
       </nav>
 
       <div className="border-t border-border p-3">
+        <CondominiumSelectMenu className="mb-3" />
         <div className="mb-3 flex items-center gap-3 rounded-lg px-2 py-1.5">
           <Avatar size="lg">
             {user?.avatarUrl ? (

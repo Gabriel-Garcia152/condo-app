@@ -20,5 +20,7 @@ export interface IRequest {
   requesterId: string
   requesterName: string
   condominiumId: string
+  assignedWorkerId?: string | null
+  assignedWorkerName?: string
   history?: IStatusHistoryEntry[]
 }

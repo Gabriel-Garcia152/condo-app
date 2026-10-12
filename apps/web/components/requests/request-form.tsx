@@ -2,12 +2,16 @@
 
 import { useState, useRef } from "react";
 import { useRouter } from "next/navigation";
-import { ServiceArea, AttachmentType } from "@condo-app/shared-types";
+import {
+  ServiceArea,
+  AttachmentType,
+} from "@condo-app/shared-types";
 import type { ICreateRequestInput } from "@condo-app/shared-types";
 import { useAuth } from "@/providers/auth-context";
 import { createRequest } from "@/services/requests";
 import { uploadAttachment } from "@/services/attachments";
 import { getCreateRequestErrorMessage } from "@/lib/error-handler";
+import { AREA_OPTIONS } from "@/lib/service-area";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -24,12 +28,6 @@ import {
   Camera,
   X,
 } from "@phosphor-icons/react";
-
-const AREA_OPTIONS = [
-  { value: ServiceArea.HYDRAULIC, label: "Hidráulica" },
-  { value: ServiceArea.ELECTRICAL, label: "Elétrica" },
-  { value: ServiceArea.CONSTRUCTION, label: "Obra" },
-];
 
 const MAX_FILES = 5;
 const MAX_FILE_SIZE_MB = 5;

@@ -4,7 +4,12 @@ import {
   NotFoundException,
   ForbiddenException,
 } from '@nestjs/common';
-import { UserRole, MembershipStatus } from '@condo-app/shared-types';
+import {
+  CondominiumRole,
+  EffectiveRole,
+  GlobalRole,
+  MembershipStatus,
+} from '@condo-app/shared-types';
 import {
   assertApprovedMembership,
   type AccessUser,
@@ -70,16 +75,20 @@ export class CondominiumService {
 
   async join(
     condominiumId: string,
-    user: { id: string; role: string; condominiumId: string | null },
+    user: { id: string; role: EffectiveRole; condominiumId: string | null },
   ): Promise<JoinCondominiumResponseDto> {
-    if (user.role !== UserRole.RESIDENT) {
+    // Gate por papel **efetivo**: vale para `RESIDENT` e `SYNDIC`. O síndico
+    // profissional atende vários condomínios, então prendê-lo ao primeiro
+    // condomínio onde foi promovido o deixava sem caminho para o segundo —
+    // mesmo caso de negócio que motivou adiar `WORKER` na seção 4.1.
+    // `PLATFORM_ADMIN`/`WORKER` seguem bloqueados, como decidido na 4.1.
+    if (
+      user.role !== CondominiumRole.RESIDENT &&
+      user.role !== CondominiumRole.SYNDIC
+    ) {
       throw new ForbiddenException(
-        'Apenas moradores podem solicitar entrada em um condomínio',
+        'Apenas moradores e síndicos podem solicitar entrada em um condomínio',
       );
-    }
-
-    if (user.condominiumId) {
-      throw new ForbiddenException('Você já pertence a um condomínio');
     }
 
     const condominium = await this.prisma.condominium.findUnique({
@@ -89,6 +98,21 @@ export class CondominiumService {
       throw new NotFoundException(`Condomínio ${condominiumId} não encontrado`);
     }
 
+    const existing = await this.prisma.condominiumMembership.findUnique({
+      where: { userId_condominiumId: { userId: user.id, condominiumId } },
+      select: { status: true, role: true },
+    });
+
+    // Já aprovado aqui: idempotente. Sem isso o `upsert` rebaixaria para
+    // `PENDING`, e o próprio síndico poderia derrubar o próprio acesso
+    // chamando `join()` no condomínio onde já é síndico.
+    if (existing?.status === MembershipStatus.APPROVED) {
+      return { status: existing.status };
+    }
+
+    // O vínculo novo nasce `RESIDENT` (default do schema). A promoção a
+    // `SYNDIC` é do condomínio receptor, na aprovação — `join()` não concede
+    // papel. O `upsert` também cobre o reenvio de um pedido pendente.
     const membership = await this.prisma.condominiumMembership.upsert({
       where: {
         userId_condominiumId: {
@@ -114,13 +138,16 @@ export class CondominiumService {
   async findMembers(
     condominiumId: string,
     status: MembershipStatus | undefined,
-    user: { id: string; role: UserRole; condominiumId: string | null },
+    user: { id: string; role: EffectiveRole; condominiumId: string | null },
   ): Promise<MemberResponseDto[]> {
-    if (user.role !== UserRole.ADMIN && user.role !== UserRole.SYNDIC) {
+    if (
+      user.role !== GlobalRole.PLATFORM_ADMIN &&
+      user.role !== CondominiumRole.SYNDIC
+    ) {
       throw new ForbiddenException('Acesso negado');
     }
 
-    if (user.role === UserRole.SYNDIC) {
+    if (user.role === CondominiumRole.SYNDIC) {
       assertApprovedMembership(user);
 
       if (user.condominiumId !== condominiumId) {
@@ -136,7 +163,14 @@ export class CondominiumService {
         ...(status ? { status } : {}),
       },
       include: {
-        user: { select: { id: true, name: true, email: true, role: true } },
+        // A role vem da **membership**, não de `User.role` — a coluna nem
+        // existe mais desde a divisão do enum. Ler de `user` fazia o Prisma
+        // rejeitar a query inteira ("Unknown field `role` for select
+        // statement on model `User`"), o que derrubava a aba Moradores com
+        // 500 para o síndico — justamente o usuário que precisa aprovar
+        // entrada. E seria o campo errado mesmo se existisse: o cargo é por
+        // condomínio, então tem de sair da linha do vínculo.
+        user: { select: { id: true, name: true, email: true } },
       },
       orderBy: { createdAt: 'asc' },
     });
@@ -145,7 +179,7 @@ export class CondominiumService {
       id: m.user.id,
       name: m.user.name,
       email: m.user.email,
-      role: m.user.role,
+      role: m.role,
       status: m.status,
       createdAt: m.createdAt,
       approvedAt: m.approvedAt,
@@ -156,11 +190,14 @@ export class CondominiumService {
     condominiumId: string,
     user: AccessUser,
   ): Promise<DashboardStatsDto> {
-    if (user.role !== UserRole.ADMIN && user.role !== UserRole.SYNDIC) {
+    if (
+      user.role !== GlobalRole.PLATFORM_ADMIN &&
+      user.role !== CondominiumRole.SYNDIC
+    ) {
       throw new ForbiddenException('Acesso negado');
     }
 
-    if (user.role === UserRole.SYNDIC) {
+    if (user.role === CondominiumRole.SYNDIC) {
       assertApprovedMembership(user);
 
       if (user.condominiumId !== condominiumId) {
@@ -172,28 +209,40 @@ export class CondominiumService {
 
     await this.findOne(condominiumId);
 
-    const [requestStatusGroups, requestAreaGroups, memberGroups, memberRoles] =
-      await Promise.all([
-        this.prisma.request.groupBy({
-          by: ['status'],
-          where: { condominiumId },
-          _count: { _all: true },
-        }),
-        this.prisma.request.groupBy({
-          by: ['area'],
-          where: { condominiumId },
-          _count: { _all: true },
-        }),
-        this.prisma.condominiumMembership.groupBy({
-          by: ['status'],
-          where: { condominiumId },
-          _count: { _all: true },
-        }),
-        this.prisma.condominiumMembership.findMany({
-          where: { condominiumId },
-          select: { user: { select: { role: true } } },
-        }),
-      ]);
+    const [
+      requestStatusGroups,
+      requestAreaGroups,
+      memberGroups,
+      memberRoleGroups,
+    ] = await Promise.all([
+      this.prisma.request.groupBy({
+        by: ['status'],
+        where: { condominiumId },
+        _count: { _all: true },
+      }),
+      this.prisma.request.groupBy({
+        by: ['area'],
+        where: { condominiumId },
+        _count: { _all: true },
+      }),
+      this.prisma.condominiumMembership.groupBy({
+        by: ['status'],
+        where: { condominiumId },
+        _count: { _all: true },
+      }),
+      this.prisma.condominiumMembership.groupBy({
+        by: ['role'],
+        // A role contada é sempre a **do vínculo**, nunca a global do usuário:
+        // um `PLATFORM_ADMIN` com vínculo aqui não pode virar morador na
+        // estatística. Os caminhos de escrita já recusam a combinação
+        // (`create`, `update`, `addMembership`), mas o filtro protege a
+        // leitura: se um dado inconsistente entrar por migration ou ajuste
+        // manual, ele não aparece como morador — e a checagem pós-migration da
+        // §7 do plano é que denuncia a invasão.
+        where: { condominiumId, user: { platformRole: null } },
+        _count: { _all: true },
+      }),
+    ]);
 
     const requestsTotal = requestStatusGroups.reduce(
       (sum, g) => sum + g._count._all,
@@ -204,9 +253,11 @@ export class CondominiumService {
       0,
     );
 
-    const byRole: Partial<Record<UserRole, number>> = {};
-    for (const { user: u } of memberRoles) {
-      byRole[u.role] = (byRole[u.role] ?? 0) + 1;
+    // A role contada é sempre a **do vínculo**, nunca a global do usuário: um
+    // `PLATFORM_ADMIN` com vínculo aqui não deve aparecer como `RESIDENT`.
+    const byRole: Partial<Record<CondominiumRole, number>> = {};
+    for (const g of memberRoleGroups) {
+      byRole[g.role] = (byRole[g.role] ?? 0) + g._count._all;
     }
 
     return {
@@ -224,9 +275,23 @@ export class CondominiumService {
         byMembershipStatus: Object.fromEntries(
           memberGroups.map((g) => [g.status, g._count._all]),
         ),
-        byRole,
+        byCondominiumRole: byRole,
       },
     };
+  }
+
+  /**
+   * Detalhes completos para quem administra o condomínio, incluindo o CNPJ.
+   * O `findOne` é público e por isso não devolve o documento; a tela de
+   * edição precisa dele, e essa tela é justamente a que exige autorização —
+   * daí a rota separada em vez de alargar a resposta pública.
+   */
+  async findDetails(
+    id: string,
+    user: AccessUser,
+  ): Promise<CondominiumResponseDto> {
+    const condo = await this.assertCanManage(id, user);
+    return this.toResponse(condo, { includeCnpj: true });
   }
 
   async update(
@@ -234,20 +299,26 @@ export class CondominiumService {
     dto: UpdateCondominiumDto,
     user: AccessUser,
   ): Promise<CondominiumResponseDto> {
-    if (user.role === UserRole.SYNDIC) {
-      assertApprovedMembership(user);
+    await this.assertCanManage(id, user);
 
-      if (user.condominiumId !== id) {
-        throw new ForbiddenException('Você só pode editar o seu condomínio');
+    if (dto.cnpj !== undefined) {
+      const owner = await this.prisma.condominium.findUnique({
+        where: { cnpj: dto.cnpj },
+        select: { id: true },
+      });
+      // A mesma checagem do `create`, que sem ela estoura P2002 e vira 500.
+      // Exclui o próprio registro: salvar o formulário sem mexer no CNPJ não
+      // pode ser recusado como duplicado de si mesmo.
+      if (owner && owner.id !== id) {
+        throw new ConflictException('CNPJ já cadastrado');
       }
     }
 
-    await this.findOne(id);
     const condo = await this.prisma.condominium.update({
       where: { id },
       data: dto,
     });
-    return this.toResponse(condo);
+    return this.toResponse(condo, { includeCnpj: true });
   }
 
   async remove(id: string): Promise<void> {
@@ -255,16 +326,55 @@ export class CondominiumService {
     await this.prisma.condominium.delete({ where: { id } });
   }
 
-  private toResponse(condo: {
+  /**
+   * SYNDIC edita/consulta o próprio condomínio e precisa de vínculo aprovado;
+   * `PLATFORM_ADMIN` administra qualquer um sem vínculo (a policy faz
+   * early-return). O `update` e o `findDetails` compartilham a regra para não
+   * divergirem — um endpoint de leitura com autorização mais frouxa que a
+   * escrita vazaria o dado que a escrita protege.
+   */
+  private async assertCanManage(
+    id: string,
+    user: AccessUser,
+  ): Promise<{
     id: string;
     name: string;
     cnpj: string;
     address: string;
-  }): CondominiumResponseDto {
+  }> {
+    if (user.role === CondominiumRole.SYNDIC) {
+      assertApprovedMembership(user);
+
+      if (user.condominiumId !== id) {
+        throw new ForbiddenException('Você só pode editar o seu condomínio');
+      }
+    }
+
+    // Devolve o registro cru (com `cnpj`) em vez do `CondominiumResponseDto`,
+    // que é a projeção pública sem o documento. O `assertCanManage` é o único
+    // ponto que busca o condomínio para as rotas de administração, então a
+    // existência e a autorização são checadas juntas.
+    const condo = await this.prisma.condominium.findUnique({ where: { id } });
+    if (!condo) {
+      throw new NotFoundException(`Condomínio ${id} não encontrado`);
+    }
+    return condo;
+  }
+
+  private toResponse(
+    condo: {
+      id: string;
+      name: string;
+      cnpj: string;
+      address: string;
+    },
+    options: { includeCnpj?: boolean } = {},
+  ): CondominiumResponseDto {
     return {
       id: condo.id,
       name: condo.name,
       address: condo.address,
+      ...(options.includeCnpj ? { cnpj: condo.cnpj } : {}),
     };
   }
 }

@@ -1,7 +1,7 @@
 import type { RequestStatus } from '../enums/request-status.js'
 import type { ServiceArea } from '../enums/service-area.js'
 import type { MembershipStatus } from '../enums/membership-status.js'
-import type { UserRole } from '../enums/user-role.js'
+import type { CondominiumRole } from '../enums/condominium-role.js'
 
 export interface IRequestStats {
   total: number
@@ -12,7 +12,11 @@ export interface IRequestStats {
 export interface IUserStats {
   total: number
   byMembershipStatus: Partial<Record<MembershipStatus, number>>
-  byRole: Partial<Record<UserRole, number>>
+  /**
+   * Moradores e síndicos do condomínio, contados pela role **do vínculo**.
+   * Quem tem `platformRole` não entra nestas contagens.
+   */
+  byCondominiumRole: Partial<Record<CondominiumRole, number>>
 }
 
 export interface IDashboardStats {

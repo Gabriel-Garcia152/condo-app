@@ -7,7 +7,12 @@ import {
   ForbiddenException,
   BadRequestException,
 } from '@nestjs/common';
-import { UserRole, MembershipStatus } from '@condo-app/shared-types';
+import {
+  CondominiumRole,
+  GlobalRole,
+  MembershipStatus,
+  ServiceArea,
+} from '@condo-app/shared-types';
 
 const mockPrismaService = {
   request: { findUnique: jest.fn() },
@@ -17,6 +22,7 @@ const mockPrismaService = {
     findUnique: jest.fn(),
     delete: jest.fn(),
   },
+  condominiumRestriction: { findMany: jest.fn() },
 };
 
 const mockStorageService = {
@@ -38,21 +44,22 @@ const mockRequest = {
 
 const adminUser = {
   id: 'admin1',
-  role: UserRole.ADMIN,
+  role: GlobalRole.PLATFORM_ADMIN,
   condominiumId: 'condo1',
 };
 
 const syndicUser = {
   id: 'syndic1',
-  role: UserRole.SYNDIC,
+  role: CondominiumRole.SYNDIC,
   condominiumId: 'condo1',
   membershipStatus: MembershipStatus.APPROVED,
 };
 
 const workerUser = {
   id: 'worker1',
-  role: UserRole.WORKER,
+  role: GlobalRole.WORKER,
   condominiumId: null,
+  trade: ServiceArea.HYDRAULIC,
 };
 
 const mockFile = {
@@ -78,6 +85,7 @@ describe('AttachmentService', () => {
 
     service = module.get<AttachmentService>(AttachmentService);
     jest.clearAllMocks();
+    mockPrismaService.condominiumRestriction.findMany.mockResolvedValue([]);
   });
 
   it('should be defined', () => {
@@ -165,7 +173,7 @@ describe('AttachmentService', () => {
 
       const residentUser = {
         id: 'resident1',
-        role: UserRole.RESIDENT,
+        role: CondominiumRole.RESIDENT,
         condominiumId: 'condo1',
         membershipStatus: MembershipStatus.APPROVED,
       };
@@ -188,7 +196,7 @@ describe('AttachmentService', () => {
 
       const residentUser = {
         id: 'resident1',
-        role: UserRole.RESIDENT,
+        role: CondominiumRole.RESIDENT,
         condominiumId: 'condo1',
         membershipStatus: MembershipStatus.APPROVED,
       };
@@ -222,7 +230,7 @@ describe('AttachmentService', () => {
 
       const residentOwner = {
         id: 'user1',
-        role: UserRole.RESIDENT,
+        role: CondominiumRole.RESIDENT,
         condominiumId: 'condo1',
         membershipStatus: MembershipStatus.APPROVED,
       };
@@ -241,7 +249,7 @@ describe('AttachmentService', () => {
 
       const pendingResident = {
         id: 'user1',
-        role: UserRole.RESIDENT,
+        role: CondominiumRole.RESIDENT,
         condominiumId: 'condo1',
         membershipStatus: MembershipStatus.PENDING,
       };
@@ -260,7 +268,7 @@ describe('AttachmentService', () => {
 
       const residentOwner = {
         id: 'user1',
-        role: UserRole.RESIDENT,
+        role: CondominiumRole.RESIDENT,
         condominiumId: 'condo1',
         membershipStatus: MembershipStatus.APPROVED,
       };
@@ -270,6 +278,116 @@ describe('AttachmentService', () => {
           { type: 'BUDGET_DOC', requestId: 'req1' },
           mockFile,
           residentOwner,
+        ),
+      ).rejects.toThrow(ForbiddenException);
+    });
+
+    it('should allow a WORKER to attach BUDGET_DOC while quoting in their trade', async () => {
+      mockPrismaService.request.findUnique.mockResolvedValue({
+        ...mockRequest,
+        status: 'PENDING',
+        assignedWorkerId: null,
+      });
+      mockStorageService.upload.mockResolvedValue({
+        url: 'http://example.com/budget.jpg',
+        key: 'requests/budget.jpg',
+      });
+      mockPrismaService.attachment.create.mockResolvedValue({
+        id: 'att3',
+        url: 'http://example.com/budget.jpg',
+        type: 'BUDGET_DOC',
+        originalName: 'budget.jpg',
+        mimeType: 'image/jpeg',
+        size: 1024,
+        storageKey: 'requests/budget.jpg',
+        uploadedAt: new Date(),
+        requestId: 'req1',
+      });
+
+      const result = await service.create(
+        { type: 'BUDGET_DOC', requestId: 'req1' },
+        mockFile,
+        workerUser,
+      );
+
+      expect(result.type).toEqual('BUDGET_DOC');
+    });
+
+    it('should block a WORKER from attaching BUDGET_DOC outside quoting', async () => {
+      mockPrismaService.request.findUnique.mockResolvedValue({
+        ...mockRequest,
+        status: 'APPROVED',
+        assignedWorkerId: 'other-worker',
+      });
+
+      await expect(
+        service.create(
+          { type: 'BUDGET_DOC', requestId: 'req1' },
+          mockFile,
+          workerUser,
+        ),
+      ).rejects.toThrow(ForbiddenException);
+    });
+
+    it('should block a WORKER from attaching ISSUE_EVIDENCE', async () => {
+      mockPrismaService.request.findUnique.mockResolvedValue({
+        ...mockRequest,
+        status: 'PENDING',
+        assignedWorkerId: null,
+      });
+
+      await expect(
+        service.create(
+          { type: 'ISSUE_EVIDENCE', requestId: 'req1' },
+          mockFile,
+          workerUser,
+        ),
+      ).rejects.toThrow(ForbiddenException);
+    });
+
+    it('should allow only the assigned WORKER to attach WORK_PROOF', async () => {
+      mockPrismaService.request.findUnique.mockResolvedValue({
+        ...mockRequest,
+        status: 'IN_PROGRESS',
+        assignedWorkerId: 'worker1',
+      });
+      mockStorageService.upload.mockResolvedValue({
+        url: 'http://example.com/proof.jpg',
+        key: 'requests/proof.jpg',
+      });
+      mockPrismaService.attachment.create.mockResolvedValue({
+        id: 'att4',
+        url: 'http://example.com/proof.jpg',
+        type: 'WORK_PROOF',
+        originalName: 'proof.jpg',
+        mimeType: 'image/jpeg',
+        size: 1024,
+        storageKey: 'requests/proof.jpg',
+        uploadedAt: new Date(),
+        requestId: 'req1',
+      });
+
+      const result = await service.create(
+        { type: 'WORK_PROOF', requestId: 'req1' },
+        mockFile,
+        workerUser,
+      );
+
+      expect(result.type).toEqual('WORK_PROOF');
+    });
+
+    it('should block WORK_PROOF from a worker that is not assigned', async () => {
+      mockPrismaService.request.findUnique.mockResolvedValue({
+        ...mockRequest,
+        status: 'IN_PROGRESS',
+        assignedWorkerId: 'worker2',
+      });
+
+      await expect(
+        service.create(
+          { type: 'WORK_PROOF', requestId: 'req1' },
+          mockFile,
+          workerUser,
         ),
       ).rejects.toThrow(ForbiddenException);
     });
@@ -387,7 +505,7 @@ describe('AttachmentService', () => {
 
       const pendingResident = {
         id: 'user1',
-        role: UserRole.RESIDENT,
+        role: CondominiumRole.RESIDENT,
         condominiumId: 'condo1',
         membershipStatus: MembershipStatus.PENDING,
       };
@@ -415,7 +533,7 @@ describe('AttachmentService', () => {
 
       const residentOwner = {
         id: 'user1',
-        role: UserRole.RESIDENT,
+        role: CondominiumRole.RESIDENT,
         condominiumId: 'condo1',
         membershipStatus: MembershipStatus.APPROVED,
       };
@@ -443,7 +561,7 @@ describe('AttachmentService', () => {
 
       const otherResident = {
         id: 'userX',
-        role: UserRole.RESIDENT,
+        role: CondominiumRole.RESIDENT,
         condominiumId: 'condo1',
         membershipStatus: MembershipStatus.APPROVED,
       };
@@ -473,7 +591,7 @@ describe('AttachmentService', () => {
 
       const residentOwner = {
         id: 'user1',
-        role: UserRole.RESIDENT,
+        role: CondominiumRole.RESIDENT,
         condominiumId: 'condo1',
         membershipStatus: MembershipStatus.APPROVED,
       };

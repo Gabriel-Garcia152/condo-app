@@ -1,7 +1,11 @@
 export type {
   ICreateUserInput,
+  ICreateUserMembershipInput,
   IUpdateUserInput,
   ICreateCondominiumInput,
+  IUpdateCondominiumInput,
+  ICreateCompanyInput,
+  IUpdateCompanyInput,
   ICreateRequestInput,
   ICreateAttachmentInput,
   IUpdateRequestInput,
@@ -19,11 +23,25 @@ export type {
 
 export type {
   IUser,
+  IUserMembershipSummary,
   ICondominium,
+  ICondominiumDetails,
   IMember,
   IRequest,
   IStatusHistoryEntry,
   IAttachment,
+  IBudget,
+  ICreateBudgetInput,
+  IUpdateBudgetInput,
+  IRating,
+  ICreateRatingInput,
+  ICompany,
+  ICompanyMembership,
+  ICondominiumRestriction,
+  ICreateRestrictionInput,
+  IWorkerSummary,
+  ICompanySummary,
+  IRestrictionTargets,
   IJwtPayload,
   ICurrentUser,
   IAuthResponse,
@@ -35,9 +53,13 @@ export type {
 } from './interfaces/index.js'
 
 export {
-  UserRole,
+  GlobalRole,
+  CondominiumRole,
   MembershipStatus,
   RequestStatus,
   ServiceArea,
+  SERVICE_AREA_LABELS,
+  BudgetStatus,
   AttachmentType,
 } from './enums/index.js'
+export type { EffectiveRole } from './enums/index.js'

@@ -9,12 +9,15 @@ Plataforma para centralizar solicitações de manutenção em condomínios, cone
 ```text
 condo-app/
 ├── apps/
-│   ├── api/          # Backend (NestJS + Prisma + PostgreSQL + MinIO)
+│   ├── api/          # Backend (NestJS + Prisma + Supabase Auth + MinIO)
 │   └── web/          # Frontend (Next.js + React + Tailwind)
 ├── packages/
-│   └── shared-types/ # Contratos compartilhados (enums, interfaces, inputs)
+│   └── shared-types/ # Contratos compartilhados (@condo-app/shared-types)
 ├── docs/             # Documentação técnica (veja docs/README.md)
+├── supabase/         # Stack local do Supabase (PostgreSQL 17 + GoTrue) e config.toml
 ├── docker-compose.yaml
+├── docker-compose.prod.yaml
+├── turbo.json
 └── package.json
 ```
 
@@ -22,7 +25,7 @@ condo-app/
 
 ## Pré-requisitos
 
-- Node.js >= 20
+- Node.js >= 22 (Dockerfiles e CI usam `node:22-alpine`)
 - npm (workspaces)
 - Supabase CLI (`npx supabase`) — banco PostgreSQL + GoTrue (Auth) locais
 - Docker (MinIO para storage de imagens)
@@ -36,7 +39,7 @@ condo-app/
 npm install
 
 # 2. Build dos pacotes compartilhados
-npm run -w packages/shared-types build
+npm run -w @condo-app/shared-types build
 
 # 3. Copiar variáveis de ambiente
 cp apps/api/.env.example apps/api/.env
@@ -64,10 +67,10 @@ SUPABASE_SERVICE_ROLE_KEY="<do supabase status>" \
 npm run -w @condo-app/api prisma:seed
 
 # 10. Iniciar API (http://localhost:3000)
-npm run start:dev -w apps/api
+npm run dev -w @condo-app/api
 
 # 11. Em outro terminal, iniciar o frontend (http://localhost:3001)
-npm run dev -w apps/web
+npm run dev -w web
 ```
 
 > Alternativa aos passos 8–11: `npm run dev` na raiz usa **Turborepo** para subir shared-types (build), API (gera Prisma Client via predev) e web em paralelo.
@@ -110,18 +113,18 @@ DATABASE_URL="<supabase-connection-string>" npx prisma migrate deploy
 
 ### API (`apps/api`)
 
-Backend NestJS com autenticação via Supabase Auth (GoTrue), CRUD de usuários/condomínios/solicitações, máquina de status com validação por papel (RESIDENT, SYNDIC, WORKER, ADMIN), upload de imagens (attachments + avatar), armazenamento em MinIO (S3) ou local, e documentação Swagger em `/api`.
+Backend NestJS com autenticação via Supabase Auth (GoTrue), CRUD de usuários/condomínios/empresas/solicitações, máquina de status com validação por papel (`GlobalRole.PLATFORM_ADMIN`/`WORKER` + `CondominiumRole.RESIDENT`/`SYNDIC`), fluxo do prestador (orçamentos, avaliação e bloqueios por prestador/empresa), upload de imagens (attachments + avatar), armazenamento em MinIO (S3) ou local, e documentação Swagger em `/api`.
 
 Comandos úteis:
 
 ```bash
-npm run test -w apps/api          # Testes unitários (236 testes)
-npm run -w apps/api prisma:studio # Interface do banco
+npm run test -w @condo-app/api    # Testes unitários (29 suites / 404 testes)
+npm run -w @condo-app/api prisma:studio # Interface do banco
 ```
 
 ### Web (`apps/web`)
 
-Frontend Next.js com formulários de login/cadastro, dashboard com avatar do usuário, lista de solicitações com filtro por área, criação de solicitação com upload de imagens (preview + validação), página de detalhes com timeline de histórico, galeria de anexos com preview de imagens, transições de status por papel, exclusão com confirmação, página de perfil do usuário (edição de nome + avatar) e proteção de rotas via middleware.
+Frontend Next.js com formulários de login/cadastro, dashboard com avatar do usuário, lista de solicitações com filtro por área, criação de solicitação com upload de imagens (preview + validação), página de detalhes com timeline de histórico, galeria de anexos com preview de imagens, transições de status por papel, fila do prestador, painel de orçamentos (proposta do prestador + aprovação do síndico), avaliação pós-conclusão, tela de bloqueios (prestador/empresa), tela de administração (condomínios, empresas, entradas e usuários), estatísticas e gestão de moradores, página de perfil do usuário (edição de nome + avatar) e proteção de rotas via middleware.
 
 ---
 
@@ -136,34 +139,38 @@ Autenticação via **Supabase Auth (GoTrue)** — Supabase é a fonte de identid
 5. Middleware do Next.js verifica o cookie e protege rotas como `/dashboard`.
 6. Recuperação de senha: `/forgot-password` → `POST /auth/forgot-password`; o link de redefinição (GoTrue) abre `/reset-password` → `POST /auth/reset-password`.
 7. Sessões pendentes/recusadas (`PENDING`/`REJECTED`) podem se autenticar (para o próprio `/users/me`) mas recebem `403` em recursos que exigem aprovação.
-8. Logout via `POST /auth/logout` — revoga a sessão no GoTrue e limpa os cookies no servidor.
+8. Logout via `POST /auth/logout` — **apenas limpa os dois cookies** no servidor. Não há revogação no GoTrue: o refresh token continua válido até expirar (~30d) ou até a próxima rotação.
 
 ---
 
 ## Máquina de status
 
+> A matriz canônica é `ALLOWED_TRANSITIONS` em `apps/api/src/modules/request/request.service.ts`. O detalhamento por papel (incluindo as rotas de orçamento) está em [`docs/reference/STATE_DIAGRAM.md`](docs/reference/STATE_DIAGRAM.md); o diagrama abaixo resume.
+
 ### Transições permitidas por papel
 
 | Papel | Transições |
 |-------|------------|
-| **ADMIN** | OPEN→PENDING/CANCELED, PENDING→BUDGETING/CANCELED, BUDGETING→APPROVED/OPEN, APPROVED→IN_PROGRESS/CANCELED, IN_PROGRESS→VALIDATING, VALIDATING→COMPLETED/ADJUSTING, ADJUSTING→BUDGETING |
-| **SYNDIC** | OPEN→PENDING/COMPLETED/CANCELED, PENDING→COMPLETED, BUDGETING→APPROVED/COMPLETED/OPEN, APPROVED→COMPLETED, IN_PROGRESS→COMPLETED, VALIDATING→COMPLETED/ADJUSTING, ADJUSTING→COMPLETED/BUDGETING |
-| **WORKER** | APPROVED→IN_PROGRESS, IN_PROGRESS→VALIDATING |
+| **PLATFORM_ADMIN** | OPEN→PENDING/CANCELED, PENDING→CANCELED, BUDGETING→CANCELED, APPROVED→IN_PROGRESS/CANCELED, IN_PROGRESS→VALIDATING/CANCELED, VALIDATING→COMPLETED/ADJUSTING/CANCELED, ADJUSTING→BUDGETING/IN_PROGRESS/CANCELED, COMPLETED→CANCELED. Aprova orçamento (`BUDGETING→APPROVED`). |
+| **SYNDIC** | OPEN→PENDING/CANCELED, PENDING→CANCELED, BUDGETING→CANCELED, APPROVED→CANCELED, IN_PROGRESS→CANCELED, VALIDATING→COMPLETED/ADJUSTING/CANCELED, ADJUSTING→BUDGETING/CANCELED, COMPLETED→CANCELED. Aprova orçamento (`BUDGETING→APPROVED`). |
+| **WORKER** | Participa da cotação (`PENDING`/`BUDGETING` via endpoints de orçamento, escopo por área) e executa `APPROVED→IN_PROGRESS`, `IN_PROGRESS→VALIDATING` e `ADJUSTING→IN_PROGRESS` (somente se for o `assignedWorkerId`). |
 | **RESIDENT** | Abertura de solicitações (sem transições de status) |
+
+> `PENDING→BUDGETING` é automático ao enviar o **primeiro** orçamento; `BUDGETING→APPROVED` só existe via aprovação de um orçamento (não há mais atalhos do síndico para `COMPLETED` nem reabrir `BUDGETING→OPEN`).
 
 ### Leitura de solicitações por perfil
 
 A política de acesso é centralizada em `apps/api/src/common/access/request-access.policy.ts`:
 
-- `ADMIN` — vê solicitações de todos os condomínios.
+- `PLATFORM_ADMIN` — vê solicitações de todos os condomínios.
 - `SYNDIC` / `RESIDENT` — vêem apenas solicitações do **próprio condomínio** e exigem cadastro de membro **aprovado**.
-- `WORKER` — vê solicitações de todos os condomínios, **exceto** as de status `OPEN` (listagem, detalhe e anexos).
+- `WORKER` — vê a **fila de cotação** (solicitações `PENDING`/`BUDGETING` cuja `area` bate com o `trade` do vínculo) e as solicitações em que é o `assignedWorkerId` (execução + histórico). Não vê solicitações `OPEN` nem de outras áreas/empresas, e é filtrado por `CondominiumRestriction` própria ou da sua empresa.
 - Membros com cadastro pendente/recusado podem se autenticar (para o próprio `/users/me`), mas recebem `403 Forbidden` em recursos que exigem aprovação.
 
 ### Gestão de usuários por perfil
 
-- `GET /users` e `GET /users/:id` — `SYNDIC` enxerga apenas usuários do **próprio condomínio** (inclusive via membership); `ADMIN` enxerga todos.
-- `PATCH /users/:id/access` — `SYNDIC` só aprova/revoga membros do **próprio condomínio**, exige cadastro aprovado, e não pode alterar o próprio acesso nem o acesso de `ADMIN`s.
+- `GET /users` e `GET /users/:id` — `SYNDIC` enxerga apenas usuários do **próprio condomínio** (inclusive via membership); `PLATFORM_ADMIN` enxerga todos.
+- `PATCH /users/:id/access` — `SYNDIC` só aprova/revoga membros do **próprio condomínio**, exige cadastro aprovado, e não pode alterar o próprio acesso nem o acesso de `PLATFORM_ADMIN`s.
 
 ---
 
@@ -184,7 +191,7 @@ Anexos de solicitações e avatares de usuário são salvos via `POST /attachmen
 
 | Camada | Tecnologias |
 |--------|-------------|
-| Backend | Node.js, NestJS, Prisma 7, Supabase Auth (GoTrue), JWKS, PostgreSQL 15, MinIO (S3), class-validator, AWS SDK |
+| Backend | Node.js, NestJS, Prisma 7, Supabase Auth (GoTrue), JWKS, PostgreSQL 17, MinIO (S3), class-validator, AWS SDK |
 | Frontend | Next.js 16, React 19, Tailwind CSS v4, shadcn/ui, Axios, Phosphor Icons |
 | Compartilhado | TypeScript, npm workspaces |
 | Infra | Docker Compose (MinIO, MinIO Init, API, Web) + Supabase CLI, Helmet, Rate Limiting, Cookie HttpOnly, DB Indexes, Optimistic Locking |
@@ -208,18 +215,23 @@ Anexos de solicitações e avatares de usuário são salvos via `POST /attachmen
 - [x] Rate limiting global (APP_GUARD)
 - [x] Swagger condicional (SWAGGER_ENABLED)
 - [x] Dockerfiles multi-stage (API + Web)
-- [x] Docker Compose completo (PostgreSQL + MinIO + API + Web)
+- [x] Docker Compose (MinIO + API + Web) — o PostgreSQL local é a stack do Supabase CLI
 - [x] Cookie HttpOnly para JWT (access + refresh)
 - [x] Auth para /uploads
 - [x] Global exception filter
 - [x] DB indexes
 - [x] Validação de token via JWKS + fallback HS256
-- [x] Password strength validation
-- [x] Healthcheck endpoint (/health)
+- [x] Healthcheck endpoint (`/health`, `/health/live`, `/health/ready`)
 - [x] Graceful shutdown (enableShutdownHooks)
 - [x] Optimistic locking para status
 - [x] Structured audit log
 - [x] Stale request cleanup (cron)
+- [x] Fluxo de aprovação de acesso (`GET /users/prospects`, `PATCH /users/:id/access`)
+- [x] Troca de condomínio ativa + role por condomínio
+- [x] Fluxo do prestador: vínculo empresa↔prestador (`CompanyMembership`), orçamentos (`Budget` + `BudgetStatus`), avaliação (`Rating`) e bloqueios por prestador/empresa (`CondominiumRestriction`)
+- [x] Cadastro de empresas (admin) e novas áreas de serviço
+- [ ] PWA instalável + leitura offline — ver [`docs/plans/PWA_IMPLEMENTATION_PLAN.md`](docs/plans/PWA_IMPLEMENTATION_PLAN.md)
+- [ ] Termos legais e política de privacidade — ver [`docs/plans/LEGAL_TERMS_PRIVACY_PLAN.md`](docs/plans/LEGAL_TERMS_PRIVACY_PLAN.md)
 - [ ] Notificações em tempo real
 - [ ] Aplicativo mobile
 - [ ] Integrações externas (nota fiscal, pagamentos)

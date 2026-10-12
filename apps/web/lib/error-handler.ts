@@ -111,6 +111,20 @@ const UPDATE_ACCESS_MESSAGES: Record<number, string> = {
   404: "Morador ou vínculo com o condomínio não encontrado.",
 };
 
+const UPDATE_CONDOMINIUM_MESSAGES: Record<number, string> = {
+  400: "Dados inválidos. Verifique as informações e tente novamente.",
+  403: "Você não tem permissão para editar este condomínio.",
+  404: "Condomínio não encontrado. Ele pode ter sido removido.",
+  409: "Já existe um condomínio cadastrado com este CNPJ.",
+};
+
+const UPDATE_COMPANY_MESSAGES: Record<number, string> = {
+  400: "Dados inválidos. Verifique as informações e tente novamente.",
+  403: "Você não tem permissão para editar esta empresa.",
+  404: "Empresa não encontrada. Ela pode ter sido removida.",
+  409: "Já existe uma empresa cadastrada com este CNPJ.",
+};
+
 const EMAIL_NOT_CONFIRMED_HINT = "ainda não confirmado";
 
 export function getLoginErrorMessage(err: unknown): string {
@@ -143,4 +157,12 @@ export function getJoinCondominiumErrorMessage(err: unknown): string {
 
 export function getUpdateAccessErrorMessage(err: unknown): string {
   return getErrorMessage(err, UPDATE_ACCESS_MESSAGES);
+}
+
+export function getUpdateCondominiumErrorMessage(err: unknown): string {
+  return getErrorMessage(err, UPDATE_CONDOMINIUM_MESSAGES);
+}
+
+export function getUpdateCompanyErrorMessage(err: unknown): string {
+  return getErrorMessage(err, UPDATE_COMPANY_MESSAGES);
 }

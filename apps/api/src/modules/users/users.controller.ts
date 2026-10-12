@@ -26,14 +26,23 @@ import { CreateUserDto } from './dto/create-user.dto';
 import { UpdateUserDto } from './dto/update-user.dto';
 import { UpdateUserAccessDto } from './dto/update-user-access.dto';
 import { UpdateMeDto } from './dto/update-me.dto';
-import { UserResponseDto } from './dto/user-response.dto';
+import {
+  UserResponseDto,
+  UserMembershipSummaryDto,
+} from './dto/user-response.dto';
+import { SwitchCondominiumDto } from './dto/switch-condominium.dto';
 import { UserProspectResponseDto } from './dto/user-prospect-response.dto';
 import { FilterUsersDto } from './dto/filter-user.dto';
+import { CreateUserMembershipDto } from './dto/create-user-membership.dto';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
 import { Roles } from '../auth/decorators/roles.decorator';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
-import { UserRole } from '@condo-app/shared-types';
+import {
+  CondominiumRole,
+  EffectiveRole,
+  GlobalRole,
+} from '@condo-app/shared-types';
 
 @ApiTags('users')
 @Controller('users')
@@ -42,7 +51,7 @@ export class UsersController {
 
   @Post()
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles(UserRole.ADMIN, UserRole.SYNDIC)
+  @Roles(GlobalRole.PLATFORM_ADMIN, CondominiumRole.SYNDIC)
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Cria um novo usuário' })
   @ApiResponse({ status: 201, type: UserResponseDto })
@@ -50,16 +59,45 @@ export class UsersController {
     return this.usersService.create(createUserDto);
   }
 
+  @Get('me/condominiums')
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth()
+  @ApiOperation({
+    summary: 'Lista os condomínios do usuário atual',
+    description:
+      'Vínculos aprovados, para popular o switcher de condomínio ativo.',
+  })
+  @ApiResponse({ status: 200, type: [UserMembershipSummaryDto] })
+  findMyCondominiums(
+    @CurrentUser() user: { id: string },
+  ): Promise<UserMembershipSummaryDto[]> {
+    return this.usersService.findMyCondominiums(user.id);
+  }
+
+  @Patch('me/active-condominium')
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Troca o condomínio ativo do usuário atual' })
+  @ApiResponse({ status: 200, type: UserResponseDto })
+  @ApiResponse({ status: 403, description: 'Vínculo não aprovado' })
+  @ApiResponse({ status: 404, description: 'Sem vínculo com o condomínio' })
+  switchCondominium(
+    @CurrentUser() user: { id: string },
+    @Body() dto: SwitchCondominiumDto,
+  ): Promise<UserResponseDto> {
+    return this.usersService.switchCondominium(user.id, dto.condominiumId);
+  }
+
   @Get()
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles(UserRole.ADMIN, UserRole.SYNDIC)
+  @Roles(GlobalRole.PLATFORM_ADMIN, CondominiumRole.SYNDIC)
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Lista usuários com filtros' })
   @ApiResponse({ status: 200, type: [UserResponseDto] })
   findAll(
     @Query() filterDto: FilterUsersDto,
     @CurrentUser()
-    user: { id: string; role: UserRole; condominiumId: string | null },
+    user: { id: string; role: EffectiveRole; condominiumId: string | null },
   ): Promise<UserResponseDto[]> {
     return this.usersService.findAll(filterDto, user);
   }
@@ -114,7 +152,7 @@ export class UsersController {
 
   @Get('prospects')
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles(UserRole.ADMIN)
+  @Roles(GlobalRole.PLATFORM_ADMIN)
   @ApiBearerAuth()
   @ApiOperation({
     summary: 'Lista solicitações de entrada pendentes (apenas ADMIN)',
@@ -126,21 +164,21 @@ export class UsersController {
 
   @Get(':id')
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles(UserRole.ADMIN, UserRole.SYNDIC)
+  @Roles(GlobalRole.PLATFORM_ADMIN, CondominiumRole.SYNDIC)
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Busca um usuário pelo ID' })
   @ApiResponse({ status: 200, type: UserResponseDto })
   findOne(
     @Param('id') id: string,
     @CurrentUser()
-    user: { id: string; role: UserRole; condominiumId: string | null },
+    user: { id: string; role: EffectiveRole; condominiumId: string | null },
   ): Promise<UserResponseDto> {
     return this.usersService.findOne(id, user);
   }
 
   @Patch(':id/access')
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles(UserRole.ADMIN, UserRole.SYNDIC)
+  @Roles(GlobalRole.PLATFORM_ADMIN, CondominiumRole.SYNDIC)
   @ApiBearerAuth()
   @ApiOperation({
     summary: 'Aprova ou revoga o acesso de um usuário a um condomínio',
@@ -152,16 +190,58 @@ export class UsersController {
     @CurrentUser()
     user: {
       id: string;
-      role: UserRole;
+      role: EffectiveRole;
       condominiumId: string | null;
     },
   ): Promise<UserResponseDto> {
     return this.usersService.updateAccess(id, dto, user);
   }
 
+  @Post(':id/memberships')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(GlobalRole.PLATFORM_ADMIN)
+  @ApiBearerAuth()
+  @ApiOperation({
+    summary: 'Vincula um usuário a um condomínio, já aprovado',
+    description:
+      'Admin de plataforma. Cria o vínculo `APPROVED` com o cargo local informado; promote um pedido pendente se o par já existir.',
+  })
+  @ApiResponse({ status: 201, type: UserResponseDto })
+  @ApiResponse({
+    status: 404,
+    description: 'Usuário ou condomínio inexistente',
+  })
+  addMembership(
+    @Param('id') id: string,
+    @Body() dto: CreateUserMembershipDto,
+    @CurrentUser() user: { id: string; role: EffectiveRole },
+  ): Promise<UserResponseDto> {
+    return this.usersService.addMembership(id, dto, user);
+  }
+
+  @Delete(':id/memberships/:condominiumId')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(GlobalRole.PLATFORM_ADMIN)
+  @ApiBearerAuth()
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @ApiOperation({
+    summary: 'Remove o vínculo de um usuário com um condomínio',
+    description:
+      'Se o condomínio removido era o ativo, o escopo migra para outro vínculo aprovado.',
+  })
+  @ApiResponse({ status: 404, description: 'Vínculo inexistente' })
+  removeMembership(
+    @Param('id') id: string,
+    @Param('condominiumId') condominiumId: string,
+  ): Promise<void> {
+    return this.usersService
+      .removeMembership(id, condominiumId)
+      .then(() => undefined);
+  }
+
   @Patch(':id')
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles(UserRole.ADMIN)
+  @Roles(GlobalRole.PLATFORM_ADMIN)
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Atualiza um usuário' })
   @ApiResponse({ status: 200, type: UserResponseDto })
@@ -174,7 +254,7 @@ export class UsersController {
 
   @Delete(':id')
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles(UserRole.ADMIN)
+  @Roles(GlobalRole.PLATFORM_ADMIN)
   @ApiBearerAuth()
   @HttpCode(HttpStatus.NO_CONTENT)
   @ApiOperation({ summary: 'Remove um usuário' })

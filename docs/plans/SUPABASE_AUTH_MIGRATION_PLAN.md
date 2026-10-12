@@ -1,10 +1,32 @@
 # Plano de Desenvolvimento — Migração da Autenticação para Supabase Auth
 
-**Status:** Aprovado — pronto para implementação
+**Status:** Aprovado — **implementado** (concluído em 2026-08-05, revisado em 2026-09-12)
 **Revisão:** 2026-09-12 — alpha: drop + reseed; clientes anon + service role; confirm email ligado; validação JWKS + fallback HS256
+**Última conferência contra o código:** 2026-09-27
 **Relacionado:** [ADR-0003](../adr/0003-supabase-auth-migration.md)
 **Estratégia de dev:** Supabase CLI local (`supabase start`) — paridade com prod
 **Dono do schema do trigger:** migração Prisma (SQL cru)
+
+> ## ⛔ Documento histórico — congelado
+>
+> A migração **foi executada**. Este plano é o registro do que foi planejado e continua válido como
+> histórico da decisão, mas **não é um guia passo a passo aplicável hoje**: alguns passos foram
+> implementados de forma diferente (ver *Divergências* abaixo).
+>
+> **Correções aplicadas em 2026-09-27** (apenas falsidades e erros operacionais):
+> 1. **Status** atualizado de "pronto para implementação" para "implementado".
+> 2. **Anexo A** (trigger SQL) **confere** com a migração real
+>    `20260913153816_add_supabase_auth_fields/migration.sql` — mantido como está, apenas anotado.
+> 3. **Anexo B** (promise lock do Axios) estava desatualizado: descrevia um interceptor de uma
+>    instância só; o real usa **duas** (`api` e `refreshApi`), detecta a página de auth pelo
+>    `pathname`, tem guard `isRedirectingToLogin` e chama `/auth/logout` antes do redirect. Substituído
+>    pelo código atual.
+> 4. **Fluxo de verify/reset**: o real usa `verifyOtp({ email, token, type })` — não
+>    `exchangeCodeForSession` nem `token_hash`. `refresh` usa `refreshSession()`, não `grant_type` cru.
+> 5. **Contagem de testes**: 236 → **243** (API). A web tem 76.
+> 6. Removida a menção a `32 chars` do secret (nunca implementado) — ver `../operations/PRODUCTION_READINESS.md` (M1).
+>
+> Para o estado atual da autenticação, use [`../reference/ARCHITECTURE.md`](../reference/ARCHITECTURE.md) e [`../adr/0003-supabase-auth-migration.md`](../adr/0003-supabase-auth-migration.md).
 
 ---
 
@@ -31,7 +53,7 @@ sem migração nem transição de credenciais.
 
 ### 1. Infraestrutura de desenvolvimento
 - `npx supabase@latest init` → cria `supabase/config.toml` no repo.
-- `supabase start` sobe GoTrue + Postgres 15 locais (portas 54321/54322). O SMTP é fornecido
+- `supabase start` sobe GoTrue + Postgres 17 locais (portas 54321/54322). O SMTP é fornecido
   nativamente pelo **Inbucket** do stack local (UI em `http://localhost:54324`) — emails
   transacionais (confirmação/reset) são capturados localmente, sem infraestrutura extra.
 - Remover/desabilitar serviço `postgres` do `docker-compose.yaml`; manter `minio`, `api`, `web`.
@@ -69,31 +91,36 @@ sem migração nem transição de credenciais.
 - `jwt.strategy.ts`: validação do access token **por JWKS** (`/auth/v1/.well-known/jwks.json`)
   **com fallback HS256** (`SUPABASE_JWT_SECRET`) — cobre projetos que emitem RS256 ou HMAC.
   Checa `aud='authenticated'`/`iss`/leeway de `exp`; carrega usuário do Prisma por `sub`; mantém
-  checks `isActive` + membership; retorna `{ id, email, role, condominiumId, companyId, isActive }`.
+  checks `isActive` + membership; retorna `{ id, email, role, condominiumId, companyId, isActive,
+  membershipStatus }` (o `membershipStatus` é o que a política de acesso usa para exigir aprovação).
 - Middleware `/uploads` (`main.ts`): valida **apenas a assinatura matemática** do access token
   (JWKS → fallback HS256 + `aud`/`iss`) — **sem round-trip ao banco** e sem consulta a `public.users`.
 - `auth.service.ts`: `register` → `signUp` (client anon) + membership criada pelo trigger;
-  `login` → `signInWithPassword`; novo `refresh` (grant_type=refresh_token).
+  `login` → `signInWithPassword`; novo `refresh` → `supabase.auth.refreshSession({ refresh_token })`.
 - `auth.controller.ts`: cookie `auth-refresh-token` httpOnly; `POST /auth/refresh` **re-setando os
   dois cookies** (`auth-token` + `auth-refresh-token`); logout **limpa os dois** cookies.
 - `users.service.ts`: troca de senha via `auth.admin.updateUserById`.
 
 ### 5. Backend — reset/verificação de email
 - `POST /auth/forgot-password` → `resetPasswordForEmail(email, { redirectTo })`.
-- `POST /auth/reset-password` → `verifyOtp({ type: 'recovery' }, token_hash)` (uso único,
+- `POST /auth/reset-password` → `verifyOtp({ email, token, type: 'recovery' })` (uso único,
   vinculado ao e-mail) **antes** de `auth.admin.updateUserById({ password })` — sem isso o endpoint
   vira reset de senha arbitrário (risco #3).
-- `POST /auth/verify-email` → `verifyOtp`/`exchangeCodeForSession`.
-- Rate limiting existente mantido (endpoints de forgot/reset/verify).
+- `POST /auth/verify-email` → `verifyOtp({ email, token, type: 'email' })`. **Não** se usa
+  `exchangeCodeForSession` nem `token_hash`: os templates de e-mail mandam `?token=..&email=..&type=email`.
+- Rate limiting: estes endpoints herdam **apenas** o limite global (3 req/s, 20 req/min) — não há
+  override por handler. Ver `../operations/PRODUCTION_READINESS.md` (L8).
 
 ### 6. Frontend
 - `lib/axios.ts`: interceptor de 401 tenta `POST /api/auth/refresh` antes do logout, **com fila
   (promise lock)** — múltiplas requisições simultâneas que recebem 401 aguardam a **mesma** chamada
-  de refresh, evitando chamadas duplicadas que invalidariam a sessão do GoTrue (Anexo B).
-- Página de callback `app/auth/callback/page.tsx` (troca `code`/`token_hash`).
+  de refresh, evitando chamadas duplicadas que invalidariam a sessão do GoTrue (Anexo B). São duas
+  instâncias do Axios (`api` e `refreshApi`) para o refresh não disparar o próprio interceptor.
+- Página de callback `app/auth/callback/page.tsx` (lê `token` e `email` do query string).
 - `login-form.tsx`: ativar "Esqueceu a senha?" → `POST /auth/forgot-password`.
-- `register-form.tsx` / chamadas de `signUp`: enviar `condominiumId` em
-  `options.data.user_metadata` para o trigger injetar em `public.users`.
+- `condominiumId` no cadastro: o web **não** chama `signUp` — faz `POST /auth/register` e a **API**
+  monta o `user_metadata` a partir do `CreateUserDto` antes de chamar `signUp`, para o trigger injetar
+  em `public.users`.
 - **Confirm email ligado:** `signUp` **não retorna sessão/access token** — `auth-context` e o
   `register-form` ganham estado "verifique a caixa de entrada" (sem redirect imediato para
   `/dashboard`); o contrato atual do `IAuthResponse` na UI muda.
@@ -115,7 +142,8 @@ sem migração nem transição de credenciais.
   (Supabase local), substituindo o serviço `postgres` atual (porta 5432).
 - **Concluído:** workflow em `.github/workflows/ci.yml`; env vars (`SUPABASE_*`/`DATABASE_URL`)
   agora são lidas dinamicamente de `supabase status -o env` (sem chaves hardcoded);
-  fluxo validado end-to-end em stack limpo (start → migrate → 236 testes).
+  fluxo validado end-to-end em stack limpo (start → migrate → **243 testes** na API; 76 na web).
+  Contagem reconferida em 2026-09-27.
 
 ### 9. Fechamento
 - Atualizar docs: `PRODUCTION_READINESS.md` (seção de autenticação) e `apps/web/README.md`
@@ -309,58 +337,95 @@ CREATE TRIGGER on_auth_user_updated
 
 ## Anexo B — Interceptor Axios com promise lock (`apps/web/lib/axios.ts`)
 
-```ts
-import axios, { AxiosError, type AxiosInstance, type InternalAxiosRequestConfig } from 'axios';
+> **Conferido em 2026-09-27.** O código abaixo é o que está em `apps/web/lib/axios.ts`. A primeira
+> versão deste anexo usava **uma** instância do Axios e detectava endpoints de auth pela URL; o
+> real usa **duas** instâncias (`api` com interceptor, `refreshApi` sem) — necessário para que o
+> próprio `POST /auth/refresh` não dispare o interceptor recursivamente — e detecta a página de
+> auth pelo `pathname`. Há ainda um guard `isRedirectingToLogin` para evitar redirects duplicados,
+> e o `POST /auth/logout` é chamado (best-effort) antes de redirecionar.
 
-export const api: AxiosInstance = axios.create({
-  baseURL: '/api',
+```ts
+import axios, { type InternalAxiosRequestConfig } from "axios";
+
+interface RetryableConfig extends InternalAxiosRequestConfig {
+  _retry?: boolean;
+}
+
+export const api = axios.create({
+  baseURL: "/api",
   withCredentials: true,
 });
 
-// Promise lock: apenas uma chamada de refresh por vez.
-// Reqs concorrentes que recebem 401 aguardam a MESMA promise e repetem o request.
-let refreshPromise: Promise<void> | null = null;
+const refreshApi = axios.create({
+  baseURL: "/api",
+  withCredentials: true,
+});
 
-const isAuthEndpoint = (url?: string) =>
-  url?.startsWith('/auth/login') ||
-  url?.startsWith('/auth/register') ||
-  url?.startsWith('/auth/refresh');
+let refreshPromise: Promise<boolean> | null = null;
+let isRedirectingToLogin = false;
 
-const refreshSession = (): Promise<void> => {
+async function tryRefresh(): Promise<boolean> {
+  await refreshApi.post("/auth/refresh");
+  return true;
+}
+
+function refreshSession(): Promise<boolean> {
   if (!refreshPromise) {
-    refreshPromise = api
-      .post<void>('/auth/refresh')
-      .catch((error) => {
-        refreshPromise = null;
-        window.location.assign('/login?redirect=' + encodeURIComponent(window.location.pathname));
-        return Promise.reject(error);
-      })
+    refreshPromise = tryRefresh()
+      .catch(() => false)
       .finally(() => {
         refreshPromise = null;
       });
   }
   return refreshPromise;
-};
+}
+
+function redirectOnce() {
+  if (!isRedirectingToLogin && typeof window !== "undefined") {
+    isRedirectingToLogin = true;
+    window.location.href = "/login";
+  }
+}
 
 api.interceptors.response.use(
   (response) => response,
-  async (error: AxiosError) => {
-    const original = error.config as
-      | (InternalAxiosRequestConfig & { _retried?: boolean })
-      | undefined;
-
-    if (error.response?.status !== 401 || !original || isAuthEndpoint(original.url) || original._retried) {
+  async (error) => {
+    if (error.response?.status !== 401 || typeof window === "undefined") {
       return Promise.reject(error);
     }
 
-    original._retried = true; // evita loop infinito se o refresh falhar ou retornar 401
+    const { pathname } = window.location;
+    const isAuthPage =
+      pathname.startsWith("/login") ||
+      pathname.startsWith("/register") ||
+      pathname.startsWith("/forgot-password") ||
+      pathname.startsWith("/reset-password");
 
-    try {
-      await refreshSession();
-      return await api(original);
-    } catch (refreshError) {
-      return Promise.reject(refreshError);
+    if (isAuthPage) {
+      return Promise.reject(error);
     }
+
+    const config = error.config as RetryableConfig | undefined;
+
+    if (config?._retry) {
+      redirectOnce();
+      return Promise.reject(error);
+    }
+    if (config) config._retry = true;
+
+    const refreshed = await refreshSession();
+
+    if (!refreshed) {
+      try {
+        await refreshApi.post("/auth/logout");
+      } catch {
+        // best-effort cookie cleanup
+      }
+      redirectOnce();
+      return Promise.reject(error);
+    }
+
+    return api(config!);
   },
 );
 ```

@@ -9,6 +9,7 @@ import {
 import { ConfigService } from '@nestjs/config';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { PrismaService } from '../prisma/prisma.service';
+import { resolveUserContext } from '../../common/access/resolve-user-context';
 import {
   SUPABASE_ADMIN_CLIENT,
   SUPABASE_ANON_CLIENT,
@@ -203,7 +204,16 @@ export class AuthService {
   ): Promise<AuthResponseDto['user']> {
     const dbUser = await this.prisma.user.findUnique({
       where: { id: userId },
-      include: { memberships: true },
+      include: {
+        memberships: {
+          include: { condominium: { select: { name: true } } },
+          orderBy: { createdAt: 'asc' },
+        },
+        companyMemberships: {
+          include: { company: { select: { id: true, name: true } } },
+          orderBy: { createdAt: 'asc' },
+        },
+      },
     });
 
     if (!dbUser) {
@@ -213,18 +223,32 @@ export class AuthService {
       throw new UnauthorizedException('Conta desativada');
     }
 
-    const membership = dbUser.condominiumId
-      ? dbUser.memberships.find((m) => m.condominiumId === dbUser.condominiumId)
-      : undefined;
+    const context = resolveUserContext({
+      platformRole: dbUser.platformRole,
+      condominiumId: dbUser.condominiumId,
+      memberships: dbUser.memberships,
+    });
+
+    const membership = dbUser.companyMemberships?.[0];
 
     return {
       id: dbUser.id,
       name: dbUser.name,
       email: dbUser.email,
-      role: dbUser.role,
-      condominiumId: dbUser.condominiumId,
-      membershipStatus: membership?.status,
-      companyId: dbUser.companyId ?? undefined,
+      role: context.role,
+      platformRole: dbUser.platformRole,
+      condominiumId: context.condominiumId,
+      membershipStatus: context.membershipStatus,
+      memberships: [...context.approvedMemberships],
+      companyId: membership?.company.id ?? undefined,
+      companyName: membership?.company.name,
+      trade: membership?.trade ?? undefined,
+      ratingAvg:
+        membership?.ratingAvg != null
+          ? Number(membership.ratingAvg)
+          : undefined,
+      ratingCount: membership?.ratingCount,
+      phone: dbUser.phone ?? undefined,
       avatarUrl: dbUser.avatarUrl ?? undefined,
       isActive: dbUser.isActive,
     };

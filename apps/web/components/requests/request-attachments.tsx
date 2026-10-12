@@ -2,7 +2,9 @@
 
 import { useState, useRef } from "react";
 import type { IAttachment } from "@condo-app/shared-types";
-import { AttachmentType } from "@condo-app/shared-types";
+import {
+  AttachmentType,
+} from "@condo-app/shared-types";
 import {
   uploadAttachment,
   deleteAttachment,

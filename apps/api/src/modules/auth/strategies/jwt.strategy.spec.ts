@@ -6,6 +6,12 @@ import { JwtStrategy, extractAuthTokenFromCookie } from './jwt.strategy';
 import { PrismaService } from '../../prisma/prisma.service';
 import { JwtVerifierService } from '../supabase/jwt-verifier.service';
 import { UnauthorizedException } from '@nestjs/common';
+import {
+  CondominiumRole,
+  GlobalRole,
+  MembershipStatus,
+  ServiceArea,
+} from '@condo-app/shared-types';
 import type { Request } from 'express';
 
 describe('extractAuthTokenFromCookie', () => {
@@ -39,9 +45,6 @@ describe('JwtStrategy', () => {
     user: {
       findUnique: jest.fn(),
     },
-    condominiumMembership: {
-      findUnique: jest.fn(),
-    },
   };
 
   const buildStrategy = () =>
@@ -49,6 +52,11 @@ describe('JwtStrategy', () => {
       mockPrisma as unknown as PrismaService,
       mockVerifier as unknown as JwtVerifierService,
     );
+
+  const payload = {
+    sub: 'user-1',
+    email: 'test@example.com',
+  };
 
   beforeEach(() => {
     jest.clearAllMocks();
@@ -62,127 +70,234 @@ describe('JwtStrategy', () => {
     mockPrisma.user.findUnique.mockResolvedValue({
       id: 'user-1',
       email: 'test@example.com',
-      role: 'RESIDENT',
+      platformRole: null,
       condominiumId: 'condo-1',
-      companyId: null,
       isActive: true,
-    });
-    mockPrisma.condominiumMembership.findUnique.mockResolvedValue({
-      status: 'APPROVED',
+      companyMemberships: [],
+      memberships: [
+        {
+          condominiumId: 'condo-1',
+          status: MembershipStatus.APPROVED,
+          role: CondominiumRole.SYNDIC,
+          condominium: { name: 'Condomínio A' },
+        },
+      ],
     });
 
-    const result = await buildStrategy().validate({
-      sub: 'user-1',
-      email: 'test@example.com',
-      role: 'RESIDENT',
-      condominiumId: 'condo-1',
-    });
+    const result = await buildStrategy().validate(payload);
 
     expect(mockPrisma.user.findUnique).toHaveBeenCalledWith({
       where: { id: 'user-1' },
       select: {
         id: true,
         email: true,
-        role: true,
+        platformRole: true,
         condominiumId: true,
-        companyId: true,
         isActive: true,
-      },
-    });
-    expect(mockPrisma.condominiumMembership.findUnique).toHaveBeenCalledWith({
-      where: {
-        userId_condominiumId: {
-          userId: 'user-1',
-          condominiumId: 'condo-1',
+        companyMemberships: {
+          select: {
+            trade: true,
+            companyId: true,
+            company: { select: { id: true, name: true } },
+          },
+          orderBy: { createdAt: 'asc' },
+          take: 1,
+        },
+        memberships: {
+          select: {
+            condominiumId: true,
+            status: true,
+            role: true,
+            condominium: { select: { name: true } },
+          },
         },
       },
-      select: { status: true },
     });
     expect(result).toEqual({
       id: 'user-1',
       email: 'test@example.com',
-      role: 'RESIDENT',
+      role: CondominiumRole.SYNDIC,
+      platformRole: null,
       condominiumId: 'condo-1',
       companyId: undefined,
+      trade: null,
       isActive: true,
-      membershipStatus: 'APPROVED',
+      membershipStatus: MembershipStatus.APPROVED,
+      memberships: [
+        {
+          condominiumId: 'condo-1',
+          condominiumName: 'Condomínio A',
+          role: CondominiumRole.SYNDIC,
+          status: MembershipStatus.APPROVED,
+        },
+      ],
     });
   });
 
-  it('does not check membership when user has no condominium', async () => {
+  it('lets platformRole win over the active membership role', async () => {
+    // Regressão do blocker: um admin de plataforma não pode ser rebaixado a
+    // RESIDENT/SYNDIC por ter vínculo em um condomínio.
     mockPrisma.user.findUnique.mockResolvedValue({
-      id: 'user-2',
-      email: 'pending@example.com',
-      role: 'RESIDENT',
-      condominiumId: null,
-      companyId: null,
+      id: 'user-1',
+      email: 'admin@example.com',
+      platformRole: GlobalRole.PLATFORM_ADMIN,
+      condominiumId: 'condo-1',
       isActive: true,
+      companyMemberships: [],
+      memberships: [
+        {
+          condominiumId: 'condo-1',
+          status: MembershipStatus.APPROVED,
+          role: CondominiumRole.RESIDENT,
+          condominium: { name: 'Condomínio A' },
+        },
+      ],
     });
 
-    const result = await buildStrategy().validate({
-      sub: 'user-2',
-      email: 'pending@example.com',
-      role: 'RESIDENT',
+    const result = await buildStrategy().validate(payload);
+
+    expect(result.role).toEqual(GlobalRole.PLATFORM_ADMIN);
+    expect(result.platformRole).toEqual(GlobalRole.PLATFORM_ADMIN);
+  });
+
+  it('resolves a WORKER as a global role with no condominium scope', async () => {
+    mockPrisma.user.findUnique.mockResolvedValue({
+      id: 'user-1',
+      email: 'worker@example.com',
+      platformRole: GlobalRole.WORKER,
       condominiumId: null,
+      isActive: true,
+      memberships: [],
+      companyMemberships: [
+        {
+          companyId: 'company-1',
+          company: { id: 'company-1', name: 'Construtora X' },
+          trade: ServiceArea.HYDRAULIC,
+        },
+      ],
     });
 
-    expect(mockPrisma.condominiumMembership.findUnique).not.toHaveBeenCalled();
+    const result = await buildStrategy().validate(payload);
+
+    expect(result.role).toEqual(GlobalRole.WORKER);
     expect(result.condominiumId).toBeNull();
+    // WORKER_FLOW: o vínculo de empresa alimenta o contexto de cotação.
+    expect(result.companyId).toEqual('company-1');
+    expect(result.trade).toEqual(ServiceArea.HYDRAULIC);
+  });
+
+  it('exposes every approved membership so the client can switch', async () => {
+    mockPrisma.user.findUnique.mockResolvedValue({
+      id: 'user-1',
+      email: 'test@example.com',
+      platformRole: null,
+      condominiumId: 'condo-2',
+      isActive: true,
+      companyMemberships: [],
+      memberships: [
+        {
+          condominiumId: 'condo-1',
+          status: MembershipStatus.APPROVED,
+          role: CondominiumRole.SYNDIC,
+          condominium: { name: 'Condomínio A' },
+        },
+        {
+          condominiumId: 'condo-2',
+          status: MembershipStatus.APPROVED,
+          role: CondominiumRole.RESIDENT,
+          condominium: { name: 'Condomínio B' },
+        },
+        {
+          condominiumId: 'condo-3',
+          status: MembershipStatus.PENDING,
+          role: CondominiumRole.RESIDENT,
+          condominium: { name: 'Condomínio C' },
+        },
+      ],
+    });
+
+    const result = await buildStrategy().validate(payload);
+
+    // PENDING fica de fora: não dá para trocar para onde não foi aprovado.
+    expect(result.memberships).toEqual([
+      {
+        condominiumId: 'condo-1',
+        condominiumName: 'Condomínio A',
+        role: CondominiumRole.SYNDIC,
+        status: MembershipStatus.APPROVED,
+      },
+      {
+        condominiumId: 'condo-2',
+        condominiumName: 'Condomínio B',
+        role: CondominiumRole.RESIDENT,
+        status: MembershipStatus.APPROVED,
+      },
+    ]);
+    expect(result.role).toEqual(CondominiumRole.RESIDENT);
+  });
+
+  it('nulls a dangling active condominium pointer', async () => {
+    mockPrisma.user.findUnique.mockResolvedValue({
+      id: 'user-1',
+      email: 'test@example.com',
+      platformRole: null,
+      condominiumId: 'condo-deleted',
+      isActive: true,
+      companyMemberships: [],
+      memberships: [],
+    });
+
+    const result = await buildStrategy().validate(payload);
+
+    expect(result.condominiumId).toBeNull();
+    expect(result.membershipStatus).toBeUndefined();
+    expect(result.role).toEqual(CondominiumRole.RESIDENT);
   });
 
   it('throws UnauthorizedException when user does not exist', async () => {
     mockPrisma.user.findUnique.mockResolvedValue(null);
 
-    await expect(
-      buildStrategy().validate({
-        sub: 'user-1',
-        email: 'test@example.com',
-        role: 'RESIDENT',
-        condominiumId: 'condo-1',
-      }),
-    ).rejects.toThrow(UnauthorizedException);
+    await expect(buildStrategy().validate(payload)).rejects.toThrow(
+      UnauthorizedException,
+    );
   });
 
   it('throws UnauthorizedException when user is inactive', async () => {
     mockPrisma.user.findUnique.mockResolvedValue({
       id: 'user-1',
       email: 'test@example.com',
-      role: 'RESIDENT',
+      platformRole: null,
       condominiumId: 'condo-1',
-      companyId: null,
       isActive: false,
+      companyMemberships: [],
+      memberships: [],
     });
 
-    await expect(
-      buildStrategy().validate({
-        sub: 'user-1',
-        email: 'test@example.com',
-        role: 'RESIDENT',
-        condominiumId: 'condo-1',
-      }),
-    ).rejects.toThrow(UnauthorizedException);
+    await expect(buildStrategy().validate(payload)).rejects.toThrow(
+      UnauthorizedException,
+    );
   });
 
   it('does not block a user whose membership is not APPROVED', async () => {
     mockPrisma.user.findUnique.mockResolvedValue({
       id: 'user-1',
       email: 'test@example.com',
-      role: 'RESIDENT',
+      platformRole: null,
       condominiumId: 'condo-1',
-      companyId: null,
       isActive: true,
-    });
-    mockPrisma.condominiumMembership.findUnique.mockResolvedValue({
-      status: 'REJECTED',
+      companyMemberships: [],
+      memberships: [
+        {
+          condominiumId: 'condo-1',
+          status: MembershipStatus.REJECTED,
+          role: CondominiumRole.RESIDENT,
+          condominium: { name: 'Condomínio A' },
+        },
+      ],
     });
 
-    const result = await buildStrategy().validate({
-      sub: 'user-1',
-      email: 'test@example.com',
-      role: 'RESIDENT',
-      condominiumId: 'condo-1',
-    });
+    const result = await buildStrategy().validate(payload);
 
-    expect(result.membershipStatus).toBe('REJECTED');
+    expect(result.membershipStatus).toEqual(MembershipStatus.REJECTED);
   });
 });

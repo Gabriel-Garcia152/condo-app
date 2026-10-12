@@ -1,7 +1,7 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { UsersController } from './users.controller';
 import { UsersService } from './users.service';
-import { UserRole } from '@condo-app/shared-types';
+import { CondominiumRole, GlobalRole } from '@condo-app/shared-types';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
 
@@ -9,7 +9,7 @@ const mockUserResponse = {
   id: '1',
   name: 'Test User',
   email: 'test@example.com',
-  role: UserRole.RESIDENT,
+  role: CondominiumRole.RESIDENT,
   condominiumId: 'condo1',
   companyId: undefined,
   avatarUrl: undefined,
@@ -56,7 +56,7 @@ describe('UsersController', () => {
         name: 'Test User',
         email: 'test@example.com',
         password: 'password',
-        role: UserRole.RESIDENT,
+        role: CondominiumRole.RESIDENT,
         condominiumId: 'condo1',
       };
       const result = await controller.create(dto);
@@ -67,10 +67,10 @@ describe('UsersController', () => {
 
   describe('findAll', () => {
     it('should call UsersService.findAll with filter and current user', async () => {
-      const filterDto = { role: UserRole.RESIDENT };
+      const filterDto = { role: CondominiumRole.RESIDENT };
       const user = {
         id: 'admin1',
-        role: UserRole.ADMIN,
+        role: GlobalRole.PLATFORM_ADMIN,
         condominiumId: null,
       };
       const result = await controller.findAll(filterDto, user);
@@ -91,7 +91,7 @@ describe('UsersController', () => {
     it('should call UsersService.findOne with id and current user', async () => {
       const user = {
         id: 'admin1',
-        role: UserRole.ADMIN,
+        role: GlobalRole.PLATFORM_ADMIN,
         condominiumId: null,
       };
       const result = await controller.findOne('1', user);
@@ -114,7 +114,7 @@ describe('UsersController', () => {
       const dto = { status: 'APPROVED' as const, condominiumId: 'condo1' };
       const user = {
         id: 'syndic1',
-        role: UserRole.SYNDIC,
+        role: CondominiumRole.SYNDIC,
         condominiumId: 'condo1',
       };
       const result = await controller.updateAccess('1', dto, user);

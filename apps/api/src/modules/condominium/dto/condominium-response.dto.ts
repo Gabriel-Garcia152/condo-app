@@ -10,4 +10,7 @@ export class CondominiumResponseDto implements ICondominium {
 
   @ApiProperty()
   address!: string;
+
+  @ApiProperty({ required: false })
+  cnpj?: string;
 }

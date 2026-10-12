@@ -5,8 +5,9 @@ import {
   ForbiddenException,
 } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
-import { UserRole } from '@condo-app/shared-types';
+
 import type { Request } from 'express';
+import type { EffectiveRole } from '@condo-app/shared-types';
 import { ROLES_KEY } from '../decorators/roles.decorator';
 
 @Injectable()
@@ -14,7 +15,7 @@ export class RolesGuard implements CanActivate {
   constructor(private reflector: Reflector) {}
 
   canActivate(context: ExecutionContext): boolean {
-    const requiredRoles = this.reflector.getAllAndOverride<UserRole[]>(
+    const requiredRoles = this.reflector.getAllAndOverride<EffectiveRole[]>(
       ROLES_KEY,
       [context.getHandler(), context.getClass()],
     );
@@ -25,7 +26,7 @@ export class RolesGuard implements CanActivate {
 
     const { user } = context
       .switchToHttp()
-      .getRequest<Request & { user: { role: UserRole } }>();
+      .getRequest<Request & { user: { role: EffectiveRole } }>();
 
     if (!user) {
       throw new ForbiddenException('Usuário não autenticado');

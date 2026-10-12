@@ -4,7 +4,7 @@ Audit report for the Condo Garcia — items identified, fixes applied, and remai
 
 **Audit date:** 2026-07-27
 **Status:** 6 critical + 6 high + 7 medium + 5 low items fixed — **production-ready for MVP**
-**Last updated:** 2026-09-13 (Supabase Auth migration)
+**Last updated:** 2026-10-08 (WORKER_FLOW: orçamentos, avaliação, bloqueios por prestador/empresa e cadastro de empresas)
 
 ---
 
@@ -30,18 +30,17 @@ Audit report for the Condo Garcia — items identified, fixes applied, and remai
 - `X-DNS-Prefetch-Control: off`
 - `Referrer-Policy: strict-origin-when-cross-origin`
 
-### 2. JWT_SECRET Mandatory ⟳
+### 2. SUPABASE_* Mandatory ⟳
 
 | | |
 |---|---|
 | **Severity** | CRITICAL |
-| **Files** | `apps/api/.env.example`, `apps/api/src/modules/auth/supabase/jwt-verifier.service.ts` |
+| **Files** | `apps/api/.env.example`, `apps/api/src/modules/auth/supabase/jwt-verifier.service.ts`, `apps/api/src/modules/auth/supabase/supabase.providers.ts` |
 
 - **Antes:** `auth.module.ts` exigia `JWT_SECRET` local (efêmero, emitido pelo app).
-- **Depois (Supabase):** `SUPABASE_JWT_SECRET` é lido com `getOrThrow` em `JwtVerifierService`
-  como **fallback HS256** da validação por JWKS (`/auth/v1/.well-known/jwks.json`). O app não
-  sobe sem `SUPABASE_URL` + `SUPABASE_JWT_SECRET`.
+- **Depois (Supabase):** `SUPABASE_URL` e `SUPABASE_JWT_SECRET` são lidos com `getOrThrow` em `JwtVerifierService` / `supabase.providers.ts`. O `SUPABASE_JWT_SECRET` é o **fallback HS256** da validação por JWKS (`/auth/v1/.well-known/jwks.json`); o app não sobe sem as duas variáveis.
 - `.env.example` documenta como obter as 4 vars do `supabase status -o env`.
+- **Não há validação de força/comprimento do secret** — apenas presença. Ver *Remaining Items* (M1).
 
 ### 3. Global Rate Limiting
 
@@ -95,16 +94,16 @@ Swagger UI only enabled when `SWAGGER_ENABLED=true`. Default is `false`. Added `
 | | |
 |---|---|
 | **Severity** | CRITICAL |
-| **File** | `docker-compose.yaml` |
+| **Files** | `docker-compose.yaml`, `docker-compose.prod.yaml` |
 
-Services `api` and `web` added with:
-- `SUPABASE_URL: ${SUPABASE_URL:?Defina SUPABASE_URL}` e demais `SUPABASE_*` — falha se ausentes (prod)
-- API depends on minio (healthcheck) e alcança o Supabase do host via `host.docker.internal:54322`
-- Web depends on api
-- Dedicated `uploads_data` volume
-- All secrets via environment variables (not hardcoded)
-- `minio-init` creates bucket `condo-app` automatically
-- PostgreSQL healthcheck via `pg_isready`
+Cinco serviços: `minio`, `minio-init`, `migrate`, `api`, `web`.
+- **Não há serviço `postgres`** — o banco vem da stack Supabase (`supabase start`, porta 54322, alcançada via `host.docker.internal:54322` em dev; Supabase Cloud em prod)
+- `migrate` roda `prisma migrate deploy`; o `api` depende dele (`service_completed_successfully`) e do `minio` (healthcheck)
+- `minio-init` cria o bucket `condo-app` automaticamente
+- Volume dedicado `uploads_data`
+- `web` recebe `API_URL` como **build arg** (avaliado em build time pelo `next.config.ts`)
+- **Segredos:** o compose de **dev** traz defaults inline para as `SUPABASE_*` (útil para `supabase start`); o override de **prod** (`docker-compose.prod.yaml`) troca tudo por `${VAR:?obrigatório}` e falha se alguma faltar
+- `minio` tem healthcheck (`mc ready local`); a API tem endpoint de health em `/health`
 
 ### 7. JWT_EXPIRES_IN from env ⟳
 
@@ -162,21 +161,29 @@ via JWKS (`/auth/v1/.well-known/jwks.json`) com fallback HS256 (`SUPABASE_JWT_SE
 | **Severity** | HIGH |
 | **File** | `apps/api/src/common/filters/all-exceptions.filter.ts` |
 
-`AllExceptionsFilter` registered globally via `APP_FILTER`. In production returns `{statusCode, message, timestamp, path}` only — no stack trace. In development includes `trace` and `stack`. 5xx errors logged via `Logger.error`.
+`AllExceptionsFilter` registrado globalmente em `main.ts` via `app.useGlobalFilters(new AllExceptionsFilter())` (não via token `APP_FILTER`). Em produção retorna `{statusCode, message, timestamp, path}` — sem stack trace. Em desenvolvimento inclui `trace` e `stack`. Erros 5xx são logados via `Logger.error`.
 
 ### 11. DB Indexes
 
 | | |
 |---|---|
 | **Severity** | HIGH |
-| **File** | `apps/api/prisma/schema.prisma`, migration `20260727132704_add_indexes` |
+| **Files** | `apps/api/prisma/schema.prisma`, migrations `20260727132704_add_indexes` e `20260805230009_add_condominium_membership` |
 
-10 `@@index` directives added:
-- `User(condominiumId, companyId)`
-- `Request(condominiumId, requesterId, status, createdAt)`
-- `Budget(requestId, workerId)`
+| **Files** | `apps/api/prisma/schema.prisma`, migrations `20260727132704_add_indexes`, `20260805230009_add_condominium_membership` e as migrações do WORKER_FLOW |
+
+21 diretivas `@@index` no schema (+ 2 `@@unique` compostos):
+- `User(condominiumId)`
+- `CompanyMembership(companyId)`, `CompanyMembership(trade)`, `CompanyMembership(userId)` + `@@unique([userId, companyId])`
+- `CondominiumRestriction(condominiumId)`, `CondominiumRestriction(companyId)`, `CondominiumRestriction(workerId)`
+- `CondominiumMembership(condominiumId)`, `CondominiumMembership(status)` + `@@unique([userId, condominiumId])`
+- `Request(condominiumId)`, `Request(requesterId)`, `Request(assignedWorkerId)`, `Request(status)`, `Request(createdAt)`
+- `Budget(requestId)`, `Budget(workerId)`, `Budget(status)`
 - `StatusHistory(requestId)`
 - `Attachment(requestId)`
+- `Rating(workerId)`, `Rating(authorId)`
+
+> Não há mais `User(companyId)` — o vínculo do prestador com a empresa vive em `CompanyMembership`. Lista campo a campo em [`../reference/DATABASE.md`](../reference/DATABASE.md#índices).
 
 ### 12. N+1 in findAll
 
@@ -187,16 +194,18 @@ via JWKS (`/auth/v1/.well-known/jwks.json`) com fallback HS256 (`SUPABASE_JWT_SE
 
 `history: true` removed from `findAll` and `create` queries — no longer loads all `StatusHistory` rows per request in list view. `findOne` and `updateStatus` keep the include for detail page.
 
-### 13. JWT Secret Validation ⟳
+### 13. SUPABASE_URL / HTTPS Validation ⟳
 
 | | |
 |---|---|
 | **Severity** | MEDIUM |
-| **File** | `apps/api/src/main.ts` |
+| **Files** | `apps/api/src/main.ts`, `apps/api/src/modules/auth/supabase/supabase.providers.ts` |
 
-`validateJwtSecret()` → renomeada para validação Supabase: `SUPABASE_URL` exigindo HTTPS em
-produção (`normalizeUrl` em `supabase.providers.ts`) e `SUPABASE_JWT_SECRET` mínimo de 32 chars
-(fail-fast no boot). A validação do token em si passa por JWKS; o segredo é apenas o fallback HS256.
+O antigo `validateJwtSecret()` deu lugar a duas validações de boot:
+- **`main.ts`**: em `NODE_ENV=production`, aborta (`logger.fatal` + `exit(1)`) se `SUPABASE_URL` não começar com `https://`
+- **`supabase.providers.ts` → `normalizeUrl()`**: rejeita URL com path (tem que ser a Project URL, não a Data API `…/rest/v1`) e URL não-HTTPS em produção
+
+A validação do token em si passa por JWKS; `SUPABASE_JWT_SECRET` é apenas o fallback HS256 e é exigido por `getOrThrow` (presença, não força).
 
 ### 14. Password Strength Validation ⟳
 
@@ -237,7 +246,8 @@ Registro, login, refresh, verificação de e-mail, reenvio e reset/recovery dele
   `auth.users → public.users` (cria `User` + `CondominiumMembership(PENDING)` atômicos;
   reflete `email_confirmed_at → emailVerified`)
 - **Sincronização pós-signup**: `User` é criado pelo trigger com papel default; roles
-  SYNDIC/ADMIN/WORKER, `companyId` e memberships APPROVED via seed/`updateAccess`
+  (`GlobalRole`/`CondominiumRole`, incl. `WORKER`) e vínculos (membership de condomínio e
+  `CompanyMembership`) via seed/`updateAccess`
 - Reenvio de confirmação: `POST /auth/resend-confirmation` (com rate limit do GoTrue)
 
 ### 17. File Type Validation (Magic Bytes)
@@ -256,7 +266,7 @@ Shared utility `isAllowedImage(buffer)` validates actual file content via magic 
 | **Severity** | MEDIUM |
 | **File** | `apps/api/src/modules/request/request.controller.ts` |
 
-`@Throttle({ default: { limit: 5, ttl: 60000 } })` on `PATCH /requests/:id/status` — max 5 status changes per minute per IP, beyond global throttle.
+`@Throttle({ default: { limit: 5, ttl: 60000 } })` em `PATCH /request/:id/status` — máx. 5 mudanças de status por minuto por IP, acima do limite global. Também há overrides em `GET /condominium` (20/60s) e `POST /condominium/:id/join` (5/60s).
 
 ### 19. Optimistic Locking
 
@@ -278,18 +288,23 @@ Shared utility `isAllowedImage(buffer)` validates actual file content via magic 
 - `REQUEST_CREATED` — `{ requestId, userId, condominiumId, timestamp }`
 - `STATUS_CHANGE` — `{ requestId, userId, userRole, condominiumId, from, to, timestamp }`
 
-### 21. Healthcheck Endpoint
+### 21. Healthcheck Endpoints
 
 | | |
 |---|---|
 | **Severity** | LOW |
 | **File** | `apps/api/src/app.controller.ts` |
 
-`GET /health` — verifies DB connectivity via `SELECT 1`. Returns:
-- `{ status: 'ok', timestamp, checks: { database: 'ok' } }` — 200
-- `{ status: 'degraded', timestamp, checks: { database: 'error' } }` — 503
+Quatro endpoints:
 
-Swagger docs with `@ApiResponse` for 200 and 503. Auto-registered as container healthcheck in `docker-compose.yaml`.
+| Rota | Comportamento |
+|------|---------------|
+| `GET /health/live` | Liveness. `{ status: 'ok', timestamp }` — **sem tocar o banco** |
+| `GET /health` | Readiness. `SELECT 1` via Prisma → `{ status: 'ok', checks: { database: 'ok' } }` (200) ou `{ status: 'degraded', checks: { database: 'error' } }` (503) |
+| `GET /health/ready` | Idêntico a `/health` |
+| `GET /` | `Hello World!` (handler padrão do Nest, sem guard) |
+
+Swagger documenta 200 e 503 via `@ApiResponse`.
 
 ### 22. Graceful Shutdown
 
@@ -342,14 +357,28 @@ Single origin continues to work (passed as string instead of array).
 
 ## Remaining Items
 
+### MEDIUM Priority
+
+| # | Item | Description |
+|---|------|-------------|
+| M1 | **Validação de força do `SUPABASE_JWT_SECRET`** | Hoje só há `getOrThrow` (presença). A versão pré-cutover validava ≥32 chars no boot; a checagem não foi portada. Considerar exigir comprimento mínimo, já que é o segredo de fallback HS256. |
+| M2 | **Orfãos no storage** | `DELETE /request/:id` apaga os registros `Attachment` mas não os objetos no MinIO. Não há job de limpeza. |
+| M4 | **Sem e2e de integração real** | O único spec e2e (`test/app.e2e-spec.ts`) importa o `AppModule` real e só verifica `GET /` → `Hello World!`. Não cobre fluxos autenticados contra o banco. |
+| M5 | **Sem error boundaries no Next** | Não existem `error.tsx`, `not-found.tsx` nem `loading.tsx` em `apps/web/src/app`. Uma exceção em renderização sobe para a tela de erro padrão do Next. |
+| M6 | **`POST /auth/logout` não revoga no GoTrue** | O handler só limpa os cookies. O refresh token continua válido no GoTrue até expirar (30d) ou até a rotação. Considerar `anon.auth.signOut()`. |
+
 ### LOW Priority
 
 | # | Item | Description |
 |---|------|-------------|
-| L7 | **2FA** | No two-factor authentication for sensitive operations. |
+| L7 | **2FA** | No two-factor authentication for sensitive operations. O GoTrue tem MFA configurável, mas `config.toml` o deixa desabilitado. |
+| L8 | **Rate limit específico nos endpoints de auth** | Todos os endpoints de `/auth/*` são públicos e só herdam o limite global (3/s, 20/min). O GoTrue aplica o seu próprio rate limit, mas a camada API não. |
+| L9 | **`WEB_APP_URL` ausente do `.env.example`** | `auth.service.ts` lê `WEB_APP_URL` (default `http://localhost:3001`) para montar os links de e-mail, mas a variável não está em `apps/api/.env.example` — só em `docker-compose.prod.yaml` como comentário. |
 
 > ~~L6 Email verification~~ — **resolvido em 2026-09-13**: confirm email ligado no GoTrue
 > (`enable_confirmations`), com verificação por link/OTP nas rotas `/auth/callback`.
+>
+> ~~L1–L5~~ (healthcheck, graceful shutdown, structured logging, CORS whitelist, stale cleanup) — concluídos em 2026-07-27, ver itens 21–25 acima.
 
 ---
 
@@ -358,14 +387,30 @@ Single origin continues to work (passed as string instead of array).
 ### Middleware Chain Order (main.ts)
 
 ```
-helmet → uploadAuthMiddleware (/uploads) → express.static(/uploads) → CORS → ValidationPipe → Swagger (if enabled)
+AllExceptionsFilter (global)
+  → helmet()
+    → cookieParser()
+      → createUploadAuthMiddleware em /uploads  (valida assinatura do token)
+        → express.static('/uploads')
+          → CORS (credentials: true, whitelist de CORS_ORIGIN)
+            → ValidationPipe (whitelist, forbidNonWhitelisted, transform)
+              → ThrottlerGuard (APP_GUARD) → JwtAuthGuard → RolesGuard
+                → Swagger (se SWAGGER_ENABLED=true)
 ```
 
 ### Rate Limiting
 
-Global `APP_GUARD` applies to all routes (short: 3 req/s, long: 20 req/min).
-Status transitions: per-handler limit of 5 req/min on `PATCH /requests/:id/status`.
-Auth endpoints: per-handler overrides (5 req/60s, block 300s).
+Global `APP_GUARD` do `ThrottlerGuard` vale para todas as rotas (short: 3 req/s, long: 20 req/min).
+
+Overrides por handler:
+
+| Rota | Limite |
+|------|--------|
+| `GET /condominium` (público) | 20 req / 60s |
+| `POST /condominium/:id/join` | 5 req / 60s |
+| `PATCH /request/:id/status` | 5 req / 60s |
+
+Os endpoints `/auth/*` **não** têm override próprio — ver *Remaining Items* (L8).
 
 ### Auth Flow (Supabase / GoTrue)
 
@@ -378,7 +423,7 @@ Auth endpoints: per-handler overrides (5 req/60s, block 300s).
 4. `POST /auth/refresh` → rotaciona refresh token e re-seta os dois cookies
 5. `JwtStrategy` valida o access token por **JWKS com fallback HS256**; carrega usuário do Prisma
    por `sub`; checa `isActive` + membership
-6. `POST /auth/logout` → limpa os dois cookies
+6. `POST /auth/logout` → limpa os dois cookies (não chama `signOut` no GoTrue — ver *Remaining Items* M6)
 7. Senha: "Esqueceu a senha?" no login → `/forgot-password` → e-mail com link →
    `/reset-password` (valida OTP `recovery` antes de `auth.admin.updateUserById({ password })`)
 
@@ -434,14 +479,21 @@ DATABASE_URL=... SUPABASE_URL=... SUPABASE_SERVICE_ROLE_KEY=... \
 | `SUPABASE_URL` | Yes | — | Project URL (ex.: `http://127.0.0.1:54321` local) — **NUNCA** a Data API (…/rest/v1); sem path |
 | `SUPABASE_ANON_KEY` | Yes | — | Anon key (register/login/refresh/verify/resend) |
 | `SUPABASE_SERVICE_ROLE_KEY` | Yes | — | Service role key (ops admin: seed, updateUserById) |
-| `SUPABASE_JWT_SECRET` | Yes | — | JWT secret do projeto (fallback HS256 p/ validação por JWKS; mínimo 32 chars) |
-| `WEB_APP_URL` | No | `http://localhost:3001` | URL pública do web (link de confirmação/recuperação no e-mail) |
+| `SUPABASE_JWT_SECRET` | Yes | — | JWT secret do projeto (fallback HS256 p/ validação por JWKS). Validado por `getOrThrow` — presença, não força |
+| `WEB_APP_URL` | No | `http://localhost:3001` | URL pública do web (link de confirmação/recuperação no e-mail). **Ausente de `apps/api/.env.example`** — ver L9 |
 | `STORAGE_DRIVER` | No | `s3` | `s3` or `local` |
 | `CORS_ORIGIN` | Yes | — | Comma-separated origins |
-| `SWAGGER_ENABLED` | No | `false` | Enable Swagger UI |
-| `STALE_REQUEST_DAYS` | No | `30` | Days before auto-cancel |
+| `SWAGGER_ENABLED` | No | `false` | Enable Swagger UI (`/api`) |
+| `STALE_REQUEST_DAYS` | No | `30` | Days before auto-cancel (`OPEN` only) |
+| `PORT` | No | `3000` | Porta do servidor Nest |
+| `NODE_ENV` | No | — | `production` ativa log levels restritos, shutdown hooks e exigir HTTPS em `SUPABASE_URL` |
+| `MAX_FILE_SIZE` | No | `5242880` (5MB) | Limite de anexo |
+| `AVATAR_MAX_FILE_SIZE` | No | `2097152` (2MB) | Limite de avatar |
+| `S3_ENDPOINT` / `S3_REGION` / `S3_ACCESS_KEY` / `S3_SECRET_KEY` / `S3_BUCKET` / `S3_PUBLIC_URL` | Se `s3` | — | Credenciais e URL pública do storage |
+| `LOCAL_PUBLIC_URL` / `UPLOAD_DIR` | Se `local` | `http://localhost:3000/uploads` / `./uploads` | Driver local |
 
 > `JWT_SECRET`/`JWT_EXPIRES_IN` (legados) foram **removidos** no cutover — não existem mais.
+> O `API_URL` do frontend é exclusivo do `apps/web` (build time); ver [`../../apps/web/README.md`](../../apps/web/README.md).
 
 ### Gotchas de operação (Supabase Auth)
 
@@ -455,12 +507,20 @@ DATABASE_URL=... SUPABASE_URL=... SUPABASE_SERVICE_ROLE_KEY=... \
 
 ## Test Coverage
 
-- **22 suites / 236 tests** (API) + **8 suites / 72 tests** (Web) — all passing
-- Covers: auth (Supabase/GoTrue mocks), users, condominium, request, attachment, storage
-- StorageService facade mocked in user/avatar tests
-- Attachment tests cover CRUD + access validation + file type rejection
-- Request tests cover optimistic locking (ConflictException) + audit logging
-- CI roda a suíte completa contra stack Supabase local limpo (`supabase start` → migrate → tests)
+| Workspace | Suites | Testes | Status |
+|-----------|--------|--------|--------|
+| `apps/api` | 29 | 404 | all passing |
+| `apps/web` | 15 | 140 | all passing |
+
+*Verificado em 2026-10-08 com `npm run test -w @condo-app/api` e `npm run test -w web`.*
+
+Cobre: auth (Supabase/GoTrue mocks, JwtVerifier, JwtStrategy, RolesGuard), users, condominium, request, attachment, budget, rating, restriction, company, storage, filtro de access policy, magic bytes e filtro global de erros.
+- StorageService facade mockado nos testes de usuário/avatar
+- Testes de attachment cobrem CRUD + validação de acesso + rejeição por tipo
+- Testes de request cobrem optimistic locking (`ConflictException`), FSM por papel e audit logging
+- CI roda a suíte completa contra stack Supabase local limpo (`supabase start` → `prisma migrate deploy` → `npm run test`)
+
+> Não há cobertura de componente no web: o `jest.config.ts` usa `testEnvironment: "node"` e não há `jsdom` instalado. Ver *Remaining Items* (M4) quanto à falta de e2e de integração na API.
 
 ---
 
@@ -475,3 +535,5 @@ DATABASE_URL=... SUPABASE_URL=... SUPABASE_SERVICE_ROLE_KEY=... \
 | 2026-07-27 | ADR-0001: Supabase PostgreSQL + MinIO Storage — database swap for production (zero code changes) |
 | 2026-09-13 | Migração de identidade para Supabase Auth: JWT próprio/bcrypt → GoTrue (JWKS+HS256, dois cookies httpOnly, confirm email, refresh thread, recovery/reset, resend-confirmation, triggers auth→public, seed via service role). Legados `JWT_SECRET*`/`bcrypt`/`@nestjs/jwt` removidos. L6 (email verification) resolvido. |
 | 2026-09-14 | Fix fluxo de confirmação em produção: templates com link fixo `{{ .SiteURL }}/auth/callback` (`type=email`) e `reset-password` (`type=recovery`); register passa a expor o erro real do GoTrue (400 em vez de 409 genérico); login distingue "e-mail não confirmado"; boot valida `SUPABASE_URL` sem path; callback redireciona para o painel. |
+| 2026-09-27 | Revisão de consistência docs × código. Correções: `APP_FILTER` → `useGlobalFilters`; throttles por-handler listados corretamente (o de auth nunca existiu); rotas no plural → `/request` singular; removida a alegação de healthcheck `pg_isready` (não há serviço postgres); removida a alegação de check de 32 chars no secret (não implementado — registrado como M1); contagens de testes atualizadas (API 243, Web 76); `Remaining Items` expandido de 1 para 9 itens com lacunas reais (órfãos de storage, Budget/Rating sem superfície, ausência de e2e, error boundaries, logout sem revogação). |
+| 2026-10-08 | WORKER_FLOW: orçamentos (`Budget`/`BudgetStatus`), avaliação (`Rating`), bloqueios por prestador/empresa (`CondominiumRestriction`), vínculo empresa↔prestador (`CompanyMembership`) e cadastro de empresas. Atalhos de status do síndico e reabrir `BUDGETING→OPEN` removidos. M3 (orçamento/avaliação sem superfície) resolvido; índice `User(companyId)` removido; 21 `@@index`; suítes API 29/404 e web 15/140. |
