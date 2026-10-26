@@ -89,11 +89,10 @@ jobs:
 
       - uses: ./.github/actions/setup
 
-      # Gate de dependências de PRODUÇÃO (--omit=dev). O allowlist cobre os
-      # avisos residuais do CLI do prisma 7.x (fix oficial ainda em 6.19.3),
-      # que nem chegam ao container prod (`npm ci --omit=dev` não instala o
-      # CLI). Qualquer advisory novo em nível alto/crítico fora da lista
-      # quebra o PR.
+      # Gate de dependências de PRODUÇÃO (--omit=dev). O allowlist deve
+      # permanecer vazio; use-o apenas para advisories residuais sem correção
+      # disponível que não chegam ao runtime de produção. Qualquer advisory
+      # novo em nível alto/crítico fora da lista quebra o PR.
       - name: Audit production dependencies
         shell: bash
         run: |

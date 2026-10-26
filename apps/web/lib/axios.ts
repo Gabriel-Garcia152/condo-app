@@ -49,7 +49,7 @@ function refreshSession(): Promise<boolean> {
 function redirectOnce() {
   if (!isRedirectingToLogin && typeof window !== "undefined") {
     isRedirectingToLogin = true;
-    window.location.href = "/login";
+    window.location.replace("/login");
   }
 }
 

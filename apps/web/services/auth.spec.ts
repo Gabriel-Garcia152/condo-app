@@ -296,11 +296,11 @@ describe("getMeService", () => {
 });
 
 describe("logoutService", () => {
-  const mockHref = jest.fn();
+  const mockReplace = jest.fn();
 
   beforeAll(() => {
     Object.defineProperty(globalThis, "window", {
-      value: { location: { set href(_v: string) { mockHref(); } } },
+      value: { location: { replace: mockReplace } },
       writable: true,
       configurable: true,
     });
@@ -316,7 +316,7 @@ describe("logoutService", () => {
     await logoutService();
 
     expect(mockedApi.post).toHaveBeenCalledWith("/auth/logout");
-    expect(mockHref).toHaveBeenCalled();
+    expect(mockReplace).toHaveBeenCalledWith("/login");
   });
 });
 
