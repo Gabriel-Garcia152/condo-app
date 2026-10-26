@@ -252,12 +252,12 @@ As regras de negócio ficam fora do componente de propósito: o ambiente de test
 Sem Redux/Zustand/Jotai/TanStack Query. O estado global é React Context:
 
 - **`providers/index.tsx`** — `ThemeProvider` (`next-themes`, `attribute="class"`, `defaultTheme="dark"`, `enableSystem={false}`) envolvendo o `AuthProvider`
-- **`providers/auth-context.tsx`** — expõe `{ user, isAuthenticated, isLoading, login, register, verifyEmail, logout, updateUser }`. No mount chama `GET /users/me` para restaurar a sessão a partir do cookie
+- **`providers/auth-context.tsx`** — expõe `{ user, isAuthenticated, isLoading, login, register, verifyEmail, logout, updateUser }`. Em rotas protegidas (`/dashboard`) chama `GET /users/me` para restaurar a sessão a partir do cookie; em rotas públicas (landing, login, cadastro) não dispara a requisição
 
 ### Proteção de Rotas
 
-- **Middleware** (`middleware.ts`): verifica o cookie `auth-token`. `protectedRoutes = ["/dashboard"]` → sem cookie, redireciona para `/login?redirect=<pathname>`. `authRoutes = ["/login", "/register", "/forgot-password", "/reset-password"]` → com cookie, redireciona para `/dashboard`.
-- **Roles**: o middleware **não** aplica autorização por papel — a checagem de papel acontece no client (renderização condicional no `DashboardShell`) e **no servidor, no `RolesGuard` da API**, que é a fronteira de segurança real.
+- **Proxy** (`src/proxy.ts`): verifica o cookie `auth-token`. `protectedRoutes = ["/dashboard"]` → sem cookie, redireciona para `/login?redirect=<pathname>`. `authRoutes = ["/login", "/register", "/forgot-password", "/reset-password"]` → com cookie, redireciona para `/dashboard`.
+- **Roles**: o proxy **não** aplica autorização por papel — a checagem de papel acontece no client (renderização condicional no `DashboardShell`) e **no servidor, no `RolesGuard` da API**, que é a fronteira de segurança real.
 
 ### Comunicação com API
 

@@ -233,7 +233,7 @@ CREATE TRIGGER on_auth_user_updated
 - **Nova página de callback** `app/auth/callback/page.tsx`: lê `token` e `email` do query string, chama `POST /auth/verify-email` e redireciona para o painel.
 - **`components/auth/login-form.tsx`**: ativar o link "Esqueceu a senha?" → `POST /auth/forgot-password` + tela de confirmação de envio.
 - **Mensagens de erro**: tratar "Email not confirmed" e expiração de OTP no `lib/error-handler.ts`.
-- **`middleware.ts`**: permanece checando presença do cookie `auth-token` (checagem de role fica no servidor, no `RolesGuard`).
+- **`proxy.ts`** (ex-`middleware.ts`, `src/proxy.ts`): permanece checando presença do cookie `auth-token` (checagem de role fica no servidor, no `RolesGuard`).
 
 ### 7. Variáveis de ambiente
 

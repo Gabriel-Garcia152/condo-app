@@ -195,7 +195,7 @@ Sem esse item, o cache compartilhado é o comportamento padrão (risco documenta
 6. **Compatibilidade Workbox × Next 16.** Validar na primeira execução do `npm run build`
    (versões do plugin vs framework) antes de avançar as etapas 4-6.
 7. **`start_url: "/dashboard"` redireciona para `/login` quando deslogado**
-   (`middleware.ts:21-25`) — instalação abre login se a sessão expirou; comportamento aceito.
+   (`proxy.ts:21-25`) — instalação abre login se a sessão expirou; comportamento aceito.
 8. **`/uploads` não é coberto pelos rewrites** (o `next.config.ts` só faz proxy de `/api/:path*`).
    Em produção, a `CacheFirst` da regra 4 do Anexo C só cachearia se a imagem servida estiver
    na **mesma origem** do app — o que não é o caso. **Decidir entre:**

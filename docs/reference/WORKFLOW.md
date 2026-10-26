@@ -181,7 +181,7 @@ flowchart TD
     G --> H[AuthContext recebe user<br/>— nada é salvo em localStorage]
     H --> I[Redireciona para /dashboard]
 
-    I --> J{Rotas /dashboard?<br/>middleware.ts}
+    I --> J{Rotas /dashboard?<br/>proxy.ts}
     J -- Sem cookie --> N[Redireciona para /login?redirect=...]
     J -- Com cookie --> M[Acessa rota protegida]
     M --> K{Checagem de papel<br/>no servidor (RolesGuard)}

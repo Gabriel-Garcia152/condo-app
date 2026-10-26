@@ -96,6 +96,15 @@ describe("lib/axios", () => {
     expect(instance.post).not.toHaveBeenCalled();
   });
 
+  it("não redireciona nem tenta refresh na landing pública", async () => {
+    const hrefSetter = setWindow("/");
+    const error = make401({ url: "/users/me" });
+
+    await expect(rejectedHandler(error)).rejects.toBe(error);
+    expect(instance.post).not.toHaveBeenCalled();
+    expect(hrefSetter).not.toHaveBeenCalled();
+  });
+
   it("tenta refresh e reexecuta a requisição original em 401", async () => {
     setWindow("/dashboard");
     instance.post.mockResolvedValueOnce({ data: {} });
