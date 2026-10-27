@@ -829,6 +829,38 @@ export class UsersService {
     return this.toResponse(await this.loadForResponse(id));
   }
 
+  async getAvatarContentUrl(
+    id: string,
+    actor: { id: string; role: EffectiveRole; condominiumId: string | null },
+  ): Promise<string> {
+    if (actor.id !== id) {
+      if (
+        actor.role !== GlobalRole.PLATFORM_ADMIN &&
+        actor.role !== CondominiumRole.SYNDIC
+      ) {
+        throw new ForbiddenException('Você não pode acessar este avatar');
+      }
+      await this.findOne(id, actor);
+    }
+
+    const user = await this.prisma.user.findUnique({
+      where: { id },
+      select: { avatarUrl: true },
+    });
+    if (!user?.avatarUrl) {
+      throw new NotFoundException('Avatar não encontrado');
+    }
+
+    const oldUrlPrefix = `${this.storage.getPublicUrl()}/`;
+    const key = user.avatarUrl.startsWith(oldUrlPrefix)
+      ? user.avatarUrl.slice(oldUrlPrefix.length)
+      : '';
+    if (!key) {
+      throw new NotFoundException('Avatar não encontrado');
+    }
+    return this.storage.getSignedUrl(key);
+  }
+
   private loadForResponse(id: string) {
     return this.prisma.user.findUniqueOrThrow({
       where: { id },
@@ -923,7 +955,7 @@ export class UsersService {
           : undefined,
       ratingCount: membership?.ratingCount,
       phone: user.phone ?? undefined,
-      avatarUrl: user.avatarUrl ?? undefined,
+      avatarUrl: user.avatarUrl ? `/api/users/${user.id}/avatar` : undefined,
       isActive: user.isActive,
     };
   }

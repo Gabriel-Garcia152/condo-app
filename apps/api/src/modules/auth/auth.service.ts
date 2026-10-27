@@ -255,7 +255,9 @@ export class AuthService {
           : undefined,
       ratingCount: membership?.ratingCount,
       phone: dbUser.phone ?? undefined,
-      avatarUrl: dbUser.avatarUrl ?? undefined,
+      avatarUrl: dbUser.avatarUrl
+        ? `/api/users/${dbUser.id}/avatar`
+        : undefined,
       isActive: dbUser.isActive,
     };
   }

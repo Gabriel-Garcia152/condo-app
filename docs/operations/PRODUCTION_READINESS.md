@@ -148,11 +148,10 @@ Cinco serviços: `minio`, `minio-init`, `migrate`, `api`, `web`.
 | **Severity** | HIGH |
 | **File** | `apps/api/src/main.ts` |
 
-JWT validation middleware runs **before** `express.static('/uploads')`. Verifies `auth-token` cookie or `Authorization` header.
-
-**Depois (Supabase):** a validação agora é assinatura matemática do **access token do Supabase**
-via JWKS (`/auth/v1/.well-known/jwks.json`) com fallback HS256 (`SUPABASE_JWT_SECRET`), checando
-`aud`/`iss` — **sem round-trip ao banco** e sem consulta a `public.users`. Retorna 401 se ausente/inválido.
+**Atual (2026-10-27):** os arquivos locais só são servidos por URL HMAC com validade curta.
+Anexos e avatares passam primeiro por rotas autenticadas da API; elas validam o acesso ao recurso
+e redirecionam para URLs assinadas de até 15 minutos. O bucket S3/MinIO não recebe política de
+leitura pública. Quando `STORAGE_DRIVER=s3`, o diretório local não é servido.
 
 ### 10. Global Exception Filter
 
@@ -390,8 +389,8 @@ Single origin continues to work (passed as string instead of array).
 AllExceptionsFilter (global)
   → helmet()
     → cookieParser()
-      → createUploadAuthMiddleware em /uploads  (valida assinatura do token)
-        → express.static('/uploads')
+      → createUploadAuthMiddleware em /uploads (somente driver local; valida HMAC e expiração)
+        → express.static('/uploads') (somente driver local)
           → CORS (credentials: true, whitelist de CORS_ORIGIN)
             → ValidationPipe (whitelist, forbidNonWhitelisted, transform)
               → ThrottlerGuard (APP_GUARD) → JwtAuthGuard → RolesGuard
@@ -409,6 +408,7 @@ Overrides por handler:
 | `GET /condominium` (público) | 20 req / 60s |
 | `POST /condominium/:id/join` | 5 req / 60s |
 | `PATCH /request/:id/status` | 5 req / 60s |
+| `GET /attachments/:id/content`, `GET /users/:id/avatar` | 30 req/s e 120 req/min |
 
 Os endpoints `/auth/*` **não** têm override próprio — ver *Remaining Items* (L8).
 
@@ -429,9 +429,9 @@ Os endpoints `/auth/*` **não** têm override próprio — ver *Remaining Items*
 
 ### Upload Security
 
-JWT validation middleware runs before `express.static`. Cookie or Bearer token required for
-`/uploads/*` paths. Valida a assinatura do access token do Supabase via JWKS (fallback HS256)
-sem round-trip ao banco.
+Os endpoints de conteúdo de anexos e avatares exigem sessão e verificam a autorização antes de
+emitir o redirect assinado. No driver local, `/uploads/*` valida a assinatura HMAC da URL e sua
+expiração; no driver S3, o redirect usa uma URL pré-assinada pelo SDK.
 
 ### Optimistic Locking
 
@@ -489,7 +489,7 @@ DATABASE_URL=... SUPABASE_URL=... SUPABASE_SERVICE_ROLE_KEY=... \
 | `NODE_ENV` | No | — | `production` ativa log levels restritos, shutdown hooks e exigir HTTPS em `SUPABASE_URL` |
 | `MAX_FILE_SIZE` | No | `5242880` (5MB) | Limite de anexo |
 | `AVATAR_MAX_FILE_SIZE` | No | `2097152` (2MB) | Limite de avatar |
-| `S3_ENDPOINT` / `S3_REGION` / `S3_ACCESS_KEY` / `S3_SECRET_KEY` / `S3_BUCKET` / `S3_PUBLIC_URL` | Se `s3` | — | Credenciais e URL pública do storage |
+| `S3_ENDPOINT` / `S3_PUBLIC_ENDPOINT` / `S3_REGION` / `S3_ACCESS_KEY` / `S3_SECRET_KEY` / `S3_BUCKET` / `S3_PUBLIC_URL` | Se `s3` | — | Endpoint interno, endpoint acessível pelo navegador para links assinados, credenciais e URL base legada |
 | `LOCAL_PUBLIC_URL` / `UPLOAD_DIR` | Se `local` | `http://localhost:3000/uploads` / `./uploads` | Driver local |
 
 > `JWT_SECRET`/`JWT_EXPIRES_IN` (legados) foram **removidos** no cutover — não existem mais.

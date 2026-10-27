@@ -12,7 +12,10 @@ import {
   UploadedFile,
   HttpCode,
   HttpStatus,
+  Res,
 } from '@nestjs/common';
+import type { Response } from 'express';
+import { Throttle } from '@nestjs/throttler';
 import { FileInterceptor } from '@nestjs/platform-express';
 import {
   ApiBearerAuth,
@@ -109,6 +112,25 @@ export class UsersController {
   @ApiResponse({ status: 200, type: UserResponseDto })
   getMe(@CurrentUser() user: { id: string }): Promise<UserResponseDto> {
     return this.usersService.findOne(user.id);
+  }
+
+  @Get(':id/avatar')
+  @UseGuards(JwtAuthGuard)
+  @Throttle({
+    short: { limit: 30, ttl: 1000 },
+    long: { limit: 120, ttl: 60000 },
+  })
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Acessa o avatar por link temporário' })
+  async getAvatar(
+    @Param('id') id: string,
+    @CurrentUser()
+    user: { id: string; role: EffectiveRole; condominiumId: string | null },
+    @Res() response: Response,
+  ): Promise<void> {
+    const url = await this.usersService.getAvatarContentUrl(id, user);
+    response.setHeader('Cache-Control', 'private, no-store');
+    response.redirect(url);
   }
 
   @Patch('me')

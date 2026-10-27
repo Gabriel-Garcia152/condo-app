@@ -52,11 +52,11 @@ exigência de HTTPS em `SUPABASE_URL`.
 
 O `StorageService` é um módulo `@Global` que seleciona o driver de armazenamento via `STORAGE_DRIVER`:
 
-- `S3StorageService` — upload/delete via AWS SDK para MinIO
-- `LocalStorageService` — salva em `./uploads/`, servido via `express.static`
+- `S3StorageService` — upload/delete via AWS SDK para MinIO; leitura por URL assinada curta
+- `LocalStorageService` — salva em `./uploads/`, servido por URLs HMAC assinadas e temporárias
 - `StorageServiceFacade` — fachada que delega para o driver correto
 
-Ambos os drivers implementam `getPublicUrl()` para geração de URLs públicas.
+As respostas da API usam rotas autenticadas para anexos e avatares. Após validar o acesso, a API redireciona para uma URL temporária; o bucket S3/MinIO permanece privado.
 
 ---
 
@@ -121,6 +121,7 @@ WEB_APP_URL="http://localhost:3001"
 # Storage
 STORAGE_DRIVER=s3
 S3_ENDPOINT=http://localhost:9000
+S3_PUBLIC_ENDPOINT=http://localhost:9000
 S3_REGION=us-east-1
 S3_ACCESS_KEY=minioadmin
 S3_SECRET_KEY=minioadmin
@@ -180,8 +181,8 @@ npm run build && npm run start:prod   # produção
 - `POST /auth/register` — cadastro via Supabase `signUp` (envia e-mail de confirmação) (público)
 - `POST /auth/verify-email` — valida token de confirmação de e-mail (público)
 - `POST /auth/resend-confirmation` — reenvia o e-mail de confirmação (público)
-- `POST /auth/login` — login (retorna access token + refresh token em cookies httpOnly) (público)
-- `POST /auth/refresh` — renova o access token usando o refresh token (público)
+- `POST /auth/login` — login (define access token + refresh token em cookies httpOnly; não retorna tokens no corpo) (público)
+- `POST /auth/refresh` — renova tokens usando o cookie de refresh (responde apenas com dados do usuário) (público)
 - `POST /auth/logout` — **apenas limpa os cookies** (autenticado). Não revoga a sessão no GoTrue
 - `POST /auth/forgot-password` — envia link de recuperação de senha (público)
 - `POST /auth/reset-password` — redefine a senha validando o OTP de recuperação (público)

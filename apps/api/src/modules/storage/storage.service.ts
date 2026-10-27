@@ -31,4 +31,8 @@ export class StorageServiceFacade implements StorageService {
   getPublicUrl(): string {
     return this.driver.getPublicUrl();
   }
+
+  getSignedUrl(key: string, expiresInSeconds?: number): Promise<string> {
+    return this.driver.getSignedUrl(key, expiresInSeconds);
+  }
 }

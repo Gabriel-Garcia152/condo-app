@@ -84,16 +84,17 @@ O armazenamento de arquivos é abstraído por um Strategy pattern com seleção 
 ```
 StorageServiceFacade (fachada)
   ├── S3StorageService    (STORAGE_DRIVER=s3)  → MinIO via AWS SDK
-  └── LocalStorageService (STORAGE_DRIVER=local) → ./uploads/ + express.static
+  └── LocalStorageService (STORAGE_DRIVER=local) → ./uploads/ + HMAC URLs temporárias
 ```
 
 - **Interface**: `StorageService` — `upload()`, `delete()`, `getPublicUrl()`
 - **Upload**: anexos de solicitações (`POST /attachments`, pasta `requests/`) e avatares (`PATCH /users/me/avatar`, pasta `avatars/`)
 - **Delete**: limpeza de avatares antigos e de anexos removidos
-- **URL pública**: cada driver gera URLs via `getPublicUrl()` — MinIO usa `S3_PUBLIC_URL`, local usa `LOCAL_PUBLIC_URL`
+- **Leitura**: anexos e avatares usam rotas autenticadas da API; após verificar autorização, a API redireciona para uma URL assinada com validade curta. O bucket MinIO/S3 fica privado.
+- **Driver local**: `/uploads/*` exige uma assinatura HMAC de curta duração baseada em `SUPABASE_JWT_SECRET`; não aceita qualquer sessão autenticada para ler arquivos arbitrários.
 - **Chave do objeto**: `${pasta}/${Date.now()}-${nome-sanitizado}`; o `S3Client` usa `forcePathStyle: true` para compatibilidade com MinIO
 
-> As URLs retornadas são **absolutas e cross-origin** em relação ao frontend (ex.: `http://localhost:9000/condo-app/...`). Isso importa para o SW do PWA — ver [`../plans/PWA_IMPLEMENTATION_PLAN.md`](../plans/PWA_IMPLEMENTATION_PLAN.md).
+> A URL exposta ao frontend é uma rota same-origin via `/api`; o redirect final para S3 contém assinatura temporária. Isso importa para o SW do PWA — ver [`../plans/PWA_IMPLEMENTATION_PLAN.md`](../plans/PWA_IMPLEMENTATION_PLAN.md).
 
 ### Máquina de Estados (Solicitações)
 

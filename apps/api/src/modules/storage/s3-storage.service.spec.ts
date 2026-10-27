@@ -21,6 +21,7 @@ type S3ServiceInternals = {
 function makeConfig() {
   const values: Record<string, string> = {
     S3_ENDPOINT: 'https://s3.example.com',
+    S3_PUBLIC_ENDPOINT: 'https://s3.example.com',
     S3_REGION: 'us-east-1',
     S3_ACCESS_KEY: 'access-key',
     S3_SECRET_KEY: 'secret-key',

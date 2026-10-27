@@ -11,7 +11,9 @@ import {
   HttpCode,
   HttpStatus,
   BadRequestException,
+  Res,
 } from '@nestjs/common';
+import type { Response } from 'express';
 import { FileInterceptor } from '@nestjs/platform-express';
 import {
   ApiBearerAuth,
@@ -20,6 +22,7 @@ import {
   ApiResponse,
   ApiTags,
 } from '@nestjs/swagger';
+import { Throttle } from '@nestjs/throttler';
 import { AttachmentService } from './attachment.service';
 import { CreateAttachmentDto } from './dto/create-attachment.dto';
 import { AttachmentResponseDto } from './dto/attachment-response.dto';
@@ -85,6 +88,29 @@ export class AttachmentController {
     user: { id: string; role: EffectiveRole; condominiumId: string | null },
   ): Promise<AttachmentResponseDto[]> {
     return this.attachmentService.findByRequest(requestId, user);
+  }
+
+  @Get(':id/content')
+  @Throttle({
+    short: { limit: 30, ttl: 1000 },
+    long: { limit: 120, ttl: 60000 },
+  })
+  @ApiOperation({
+    summary: 'Acessa um anexo com autorização e link temporário',
+  })
+  @ApiResponse({
+    status: 302,
+    description: 'Redireciona para o arquivo assinado',
+  })
+  async getContent(
+    @Param('id') id: string,
+    @CurrentUser()
+    user: { id: string; role: EffectiveRole; condominiumId: string | null },
+    @Res() response: Response,
+  ): Promise<void> {
+    const url = await this.attachmentService.getContentUrl(id, user);
+    response.setHeader('Cache-Control', 'private, no-store');
+    response.redirect(url);
   }
 
   @Delete(':id')

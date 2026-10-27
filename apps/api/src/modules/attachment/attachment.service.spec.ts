@@ -117,7 +117,7 @@ describe('AttachmentService', () => {
         adminUser,
       );
 
-      expect(result.url).toEqual('http://example.com/test.jpg');
+      expect(result.url).toEqual('/api/attachments/att1/content');
       expect(result.originalName).toEqual('photo.jpg');
       expect(mockStorageService.upload).toHaveBeenCalled();
     });

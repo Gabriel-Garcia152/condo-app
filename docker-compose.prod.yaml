@@ -10,6 +10,7 @@
 #   SUPABASE_ANON_KEY  — Supabase anon key
 #   SUPABASE_SERVICE_ROLE_KEY — Supabase service role key
 #   SUPABASE_JWT_SECRET — Supabase JWT secret (fallback HS256)
+#   S3_PUBLIC_ENDPOINT — endpoint S3 acessível pelo navegador para URLs assinadas
 #   CORS_ORIGIN         — Frontend origin (e.g. https://app.condo.com)
 #   API_URL             — Public API URL (e.g. https://api.condo.com) — build arg do web
 # =============================================================================
@@ -39,6 +40,7 @@ services:
       SWAGGER_ENABLED: ${SWAGGER_ENABLED:-false}
       STORAGE_DRIVER: ${STORAGE_DRIVER:-s3}
       S3_ENDPOINT: http://minio:9000
+      S3_PUBLIC_ENDPOINT: ${S3_PUBLIC_ENDPOINT:?Defina S3_PUBLIC_ENDPOINT acessível pelo navegador}
       S3_REGION: ${S3_REGION:-us-east-1}
       S3_ACCESS_KEY: ${S3_ACCESS_KEY:?Defina S3_ACCESS_KEY}
       S3_SECRET_KEY: ${S3_SECRET_KEY:?Defina S3_SECRET_KEY}
