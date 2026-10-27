@@ -77,9 +77,20 @@ export class AuthController {
 
   @Post('logout')
   @HttpCode(HttpStatus.OK)
-  @ApiOperation({ summary: 'Encerra sessão e limpa os cookies' })
-  logout(@Res({ passthrough: true }) res: Response): { message: string } {
-    this.clearAuthCookies(res);
+  @ApiOperation({ summary: 'Revoga a sessão atual e limpa os cookies' })
+  async logout(
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
+  ): Promise<{ message: string }> {
+    const cookies = req.cookies as Record<string, string> | undefined;
+    try {
+      await this.authService.logout(
+        cookies?.[ACCESS_COOKIE] ?? null,
+        cookies?.[REFRESH_COOKIE] ?? null,
+      );
+    } finally {
+      this.clearAuthCookies(res);
+    }
     return { message: 'Sessão encerrada' };
   }
 

@@ -141,6 +141,58 @@ export class AuthService {
     };
   }
 
+  async logout(
+    accessToken: string | null,
+    refreshToken: string | null,
+  ): Promise<void> {
+    if (!accessToken && !refreshToken) return;
+
+    if (accessToken) {
+      try {
+        const { error } = await this.admin.auth.admin.signOut(
+          accessToken,
+          'local',
+        );
+        if (!error) return;
+        this.logger.warn(
+          `Supabase não revogou a sessão pelo access token: ${error.message}`,
+        );
+      } catch (error) {
+        this.logger.warn(
+          `Falha ao revogar a sessão pelo access token: ${this.errorMessage(error)}`,
+        );
+      }
+    }
+
+    // O access token pode ter expirado, mas o refresh cookie ainda identificar
+    // a sessão. Rotaciona-o e revoga a sessão local com o JWT atualizado.
+    if (refreshToken) {
+      try {
+        const { data, error } = await this.anon.auth.refreshSession({
+          refresh_token: refreshToken,
+        });
+        if (error || !data.session) {
+          // Token expirado ou já revogado: não há sessão ativa a revogar.
+          return;
+        }
+
+        const { error: revokeError } = await this.admin.auth.admin.signOut(
+          data.session.access_token,
+          'local',
+        );
+        if (revokeError) {
+          this.logger.error(
+            `Supabase não revogou a sessão atual: ${revokeError.message}`,
+          );
+        }
+      } catch (error) {
+        this.logger.error(
+          `Falha ao revogar a sessão atual no Supabase: ${this.errorMessage(error)}`,
+        );
+      }
+    }
+  }
+
   async forgotPassword(email: string): Promise<{ message: string }> {
     const redirectTo = this.configService.get<string>(
       'WEB_APP_URL',
@@ -260,5 +312,9 @@ export class AuthService {
         : undefined,
       isActive: dbUser.isActive,
     };
+  }
+
+  private errorMessage(error: unknown): string {
+    return error instanceof Error ? error.message : String(error);
   }
 }

@@ -140,7 +140,7 @@ Autenticação via **Supabase Auth (GoTrue)** — Supabase é a fonte de identid
 5. Middleware do Next.js verifica o cookie e protege rotas como `/dashboard`.
 6. Recuperação de senha: `/forgot-password` → `POST /auth/forgot-password`; o link de redefinição (GoTrue) abre `/reset-password` → `POST /auth/reset-password`.
 7. Sessões pendentes/recusadas (`PENDING`/`REJECTED`) podem se autenticar (para o próprio `/users/me`) mas recebem `403` em recursos que exigem aprovação.
-8. Logout via `POST /auth/logout` — **apenas limpa os dois cookies** no servidor. Não há revogação no GoTrue: o refresh token continua válido até expirar (~30d) ou até a próxima rotação.
+8. Logout via `POST /auth/logout` — a API revoga a sessão atual no GoTrue com escopo `local` e limpa os dois cookies. O access token JWT emitido antes do logout ainda pode ser aceito até expirar (padrão: ~1h).
 
 ---
 

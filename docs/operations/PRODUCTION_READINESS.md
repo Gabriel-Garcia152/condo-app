@@ -129,7 +129,7 @@ Cinco serviços: `minio`, `minio-init`, `migrate`, `api`, `web`.
 - `auth.controller.ts` define **dois cookies** via `setAuthCookies`: `auth-token` (access token
   Supabase, 1h) e `auth-refresh-token` (refresh token, 30d) — ambos `httpOnly`,
   `secure`, `sameSite`, `path: '/'`
-- `POST /auth/logout` limpa os dois cookies via `clearAuthCookies`
+- `POST /auth/logout` revoga a sessão atual no GoTrue com escopo `local` e limpa os dois cookies
 - `jwt.strategy.ts` lê `auth-token` do cookie primeiro, com fallback para `Authorization: Bearer`
   (compatibilidade Swagger/API); valida o token via JWKS + fallback HS256 (`aud='authenticated'`,
   `iss` do projeto, leeway de `exp`)
@@ -139,7 +139,7 @@ Cinco serviços: `minio`, `minio-init`, `migrate`, `api`, `web`.
 - `lib/axios.ts` envia `withCredentials: true`; interceptor de 401 tenta `POST /auth/refresh`
   antes do logout, com **fila (promise lock)** para requests concorrentes
 - `auth-context.tsx` chama `GET /users/me` no mount (cookie); sem `localStorage` com tokens
-- `services/auth.ts` chama `POST /auth/logout` para limpar os cookies no servidor
+- `services/auth.ts` chama `POST /auth/logout` para revogar a sessão atual e limpar os cookies
 
 ### 9. /uploads Auth ⟳
 
@@ -364,7 +364,6 @@ Single origin continues to work (passed as string instead of array).
 | M2 | **Orfãos no storage** | `DELETE /request/:id` apaga os registros `Attachment` mas não os objetos no MinIO. Não há job de limpeza. |
 | M4 | **Sem e2e de integração real** | O único spec e2e (`test/app.e2e-spec.ts`) importa o `AppModule` real e só verifica `GET /` → `Hello World!`. Não cobre fluxos autenticados contra o banco. |
 | M5 | **Sem error boundaries no Next** | Não existem `error.tsx`, `not-found.tsx` nem `loading.tsx` em `apps/web/src/app`. Uma exceção em renderização sobe para a tela de erro padrão do Next. |
-| M6 | **`POST /auth/logout` não revoga no GoTrue** | O handler só limpa os cookies. O refresh token continua válido no GoTrue até expirar (30d) ou até a rotação. Considerar `anon.auth.signOut()`. |
 
 ### LOW Priority
 
@@ -423,7 +422,7 @@ Os endpoints `/auth/*` **não** têm override próprio — ver *Remaining Items*
 4. `POST /auth/refresh` → rotaciona refresh token e re-seta os dois cookies
 5. `JwtStrategy` valida o access token por **JWKS com fallback HS256**; carrega usuário do Prisma
    por `sub`; checa `isActive` + membership
-6. `POST /auth/logout` → limpa os dois cookies (não chama `signOut` no GoTrue — ver *Remaining Items* M6)
+6. `POST /auth/logout` → chama `auth.admin.signOut(accessToken, 'local')` para revogar a sessão atual no GoTrue e limpa os dois cookies
 7. Senha: "Esqueceu a senha?" no login → `/forgot-password` → e-mail com link →
    `/reset-password` (valida OTP `recovery` antes de `auth.admin.updateUserById({ password })`)
 
@@ -537,3 +536,4 @@ Cobre: auth (Supabase/GoTrue mocks, JwtVerifier, JwtStrategy, RolesGuard), users
 | 2026-09-14 | Fix fluxo de confirmação em produção: templates com link fixo `{{ .SiteURL }}/auth/callback` (`type=email`) e `reset-password` (`type=recovery`); register passa a expor o erro real do GoTrue (400 em vez de 409 genérico); login distingue "e-mail não confirmado"; boot valida `SUPABASE_URL` sem path; callback redireciona para o painel. |
 | 2026-09-27 | Revisão de consistência docs × código. Correções: `APP_FILTER` → `useGlobalFilters`; throttles por-handler listados corretamente (o de auth nunca existiu); rotas no plural → `/request` singular; removida a alegação de healthcheck `pg_isready` (não há serviço postgres); removida a alegação de check de 32 chars no secret (não implementado — registrado como M1); contagens de testes atualizadas (API 243, Web 76); `Remaining Items` expandido de 1 para 9 itens com lacunas reais (órfãos de storage, Budget/Rating sem superfície, ausência de e2e, error boundaries, logout sem revogação). |
 | 2026-10-08 | WORKER_FLOW: orçamentos (`Budget`/`BudgetStatus`), avaliação (`Rating`), bloqueios por prestador/empresa (`CondominiumRestriction`), vínculo empresa↔prestador (`CompanyMembership`) e cadastro de empresas. Atalhos de status do síndico e reabrir `BUDGETING→OPEN` removidos. M3 (orçamento/avaliação sem superfície) resolvido; índice `User(companyId)` removido; 21 `@@index`; suítes API 29/404 e web 15/140. |
+| 2026-10-27 | Logout agora revoga a sessão atual no GoTrue (`scope=local`), tenta renovar um access token expirado usando o refresh cookie e sempre limpa os cookies locais. |

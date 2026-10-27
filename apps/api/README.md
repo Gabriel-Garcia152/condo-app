@@ -183,7 +183,7 @@ npm run build && npm run start:prod   # produção
 - `POST /auth/resend-confirmation` — reenvia o e-mail de confirmação (público)
 - `POST /auth/login` — login (define access token + refresh token em cookies httpOnly; não retorna tokens no corpo) (público)
 - `POST /auth/refresh` — renova tokens usando o cookie de refresh (responde apenas com dados do usuário) (público)
-- `POST /auth/logout` — **apenas limpa os cookies** (autenticado). Não revoga a sessão no GoTrue
+- `POST /auth/logout` — revoga a sessão atual no GoTrue com escopo local e limpa os cookies
 - `POST /auth/forgot-password` — envia link de recuperação de senha (público)
 - `POST /auth/reset-password` — redefine a senha validando o OTP de recuperação (público)
 
