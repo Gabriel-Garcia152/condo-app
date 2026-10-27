@@ -2,6 +2,7 @@ import {
   BadRequestException,
   ConflictException,
   ForbiddenException,
+  Logger,
   Inject,
   Injectable,
   NotFoundException,
@@ -37,6 +38,8 @@ import { isAllowedImage } from '../../common/utils/file-type.util';
 
 @Injectable()
 export class UsersService {
+  private readonly logger = new Logger(UsersService.name);
+
   constructor(
     private readonly prisma: PrismaService,
     @Inject(SUPABASE_ADMIN_CLIENT) private readonly admin: SupabaseClient,
@@ -44,6 +47,25 @@ export class UsersService {
   ) {}
 
   async create(dto: CreateUserDto): Promise<UserResponseDto> {
+    // Valida as dependências locais antes de criar uma identidade no GoTrue.
+    // A criação externa não participa da transação Prisma.
+    if (dto.platformRole === GlobalRole.WORKER) {
+      if (!dto.companyId || !dto.trade || !dto.phone) {
+        throw new BadRequestException(
+          'Prestador de serviços precisa de companyId, trade e phone',
+        );
+      }
+      const company = await this.prisma.company.findUnique({
+        where: { id: dto.companyId },
+        select: { id: true },
+      });
+      if (!company) {
+        throw new BadRequestException(
+          'Empresa informada no vínculo não encontrada',
+        );
+      }
+    }
+
     const userMetadata: Record<string, string> = { name: dto.name };
     if (dto.condominiumId) userMetadata.condominiumId = dto.condominiumId;
     if (dto.companyId) userMetadata.companyId = dto.companyId;
@@ -64,65 +86,84 @@ export class UsersService {
 
     // O trigger criou User (platformRole null) + membership PENDING; aqui
     // ajusta a semântica real e aprova o vínculo (fluxo de admin).
-    await this.prisma.$transaction(async (tx) => {
-      await tx.user.update({
-        where: { id: data.user.id },
-        data: {
-          platformRole: dto.platformRole ?? null,
-          phone: dto.phone ?? null,
-        },
-      });
-
-      // Prestador: vínculo empresa↔prestador é obrigatório (revisão 4.1).
-      if (dto.platformRole === GlobalRole.WORKER) {
-        if (!dto.companyId || !dto.trade) {
-          throw new BadRequestException(
-            'Prestador de serviços precisa de companyId, trade e phone',
-          );
-        }
-        const company = await tx.company.findUnique({
-          where: { id: dto.companyId },
-          select: { id: true },
-        });
-        if (!company) {
-          throw new BadRequestException(
-            'Empresa informada no vínculo não encontrada',
-          );
-        }
-        await tx.companyMembership.upsert({
-          where: {
-            userId_companyId: {
-              userId: data.user.id,
-              companyId: dto.companyId,
-            },
-          },
-          update: { trade: dto.trade },
-          create: {
-            userId: data.user.id,
-            companyId: dto.companyId,
-            trade: dto.trade,
-          },
-        });
-      }
-
-      if (dto.condominiumId) {
-        await tx.condominiumMembership.update({
-          where: {
-            userId_condominiumId: {
-              userId: data.user.id,
-              condominiumId: dto.condominiumId,
-            },
-          },
+    try {
+      await this.prisma.$transaction(async (tx) => {
+        await tx.user.update({
+          where: { id: data.user.id },
           data: {
-            status: MembershipStatus.APPROVED,
-            role: dto.role ?? CondominiumRole.RESIDENT,
-            approvedAt: new Date(),
+            platformRole: dto.platformRole ?? null,
+            phone: dto.phone ?? null,
           },
         });
-      }
-    });
+
+        if (dto.platformRole === GlobalRole.WORKER) {
+          await tx.companyMembership.upsert({
+            where: {
+              userId_companyId: {
+                userId: data.user.id,
+                companyId: dto.companyId!,
+              },
+            },
+            update: { trade: dto.trade! },
+            create: {
+              userId: data.user.id,
+              companyId: dto.companyId!,
+              trade: dto.trade!,
+            },
+          });
+        }
+
+        if (dto.condominiumId) {
+          await tx.condominiumMembership.update({
+            where: {
+              userId_condominiumId: {
+                userId: data.user.id,
+                condominiumId: dto.condominiumId,
+              },
+            },
+            data: {
+              status: MembershipStatus.APPROVED,
+              role: dto.role ?? CondominiumRole.RESIDENT,
+              approvedAt: new Date(),
+            },
+          });
+        }
+      });
+    } catch (error) {
+      await this.compensateFailedCreation(data.user.id);
+      throw error;
+    }
 
     return this.findOne(data.user.id);
+  }
+
+  private async compensateFailedCreation(userId: string): Promise<void> {
+    try {
+      const { error } = await this.admin.auth.admin.deleteUser(userId);
+      if (error) {
+        throw error;
+      }
+      // A trigger created the public row when GoTrue created the identity;
+      // this database deletion is not coupled to deleting auth.users.
+      await this.prisma.user.deleteMany({ where: { id: userId } });
+    } catch (cleanupError) {
+      this.logger.error(
+        `Falha ao compensar criação do usuário ${userId}; desativando acesso local`,
+        cleanupError instanceof Error
+          ? cleanupError.stack
+          : String(cleanupError),
+      );
+      await this.prisma.user
+        .updateMany({ where: { id: userId }, data: { isActive: false } })
+        .catch((disableError: unknown) => {
+          this.logger.error(
+            `Falha ao desativar usuário órfão ${userId}`,
+            disableError instanceof Error
+              ? disableError.stack
+              : String(disableError),
+          );
+        });
+    }
   }
 
   async findAll(
