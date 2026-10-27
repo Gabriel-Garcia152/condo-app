@@ -70,7 +70,7 @@ export class LocalStorageService implements StorageService {
     return this.publicUrl;
   }
 
-  async getSignedUrl(key: string, expiresInSeconds = 900): Promise<string> {
+  getSignedUrl(key: string, expiresInSeconds = 900): Promise<string> {
     const safeKey = this.sanitizeKey(key);
     const expires =
       Math.floor(Date.now() / 1000) +
@@ -79,7 +79,9 @@ export class LocalStorageService implements StorageService {
       .update(`${safeKey}:${expires}`)
       .digest('hex');
     const encodedKey = safeKey.split('/').map(encodeURIComponent).join('/');
-    return `${this.publicUrl}/${encodedKey}?expires=${expires}&signature=${signature}`;
+    return Promise.resolve(
+      `${this.publicUrl}/${encodedKey}?expires=${expires}&signature=${signature}`,
+    );
   }
 
   private sanitizeKey(key: string): string {

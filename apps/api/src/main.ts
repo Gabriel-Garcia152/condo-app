@@ -15,11 +15,7 @@ declare const module: {
 };
 
 function createUploadAuthMiddleware(signingSecret: string) {
-  return async (
-    req: Request,
-    res: Response,
-    next: NextFunction,
-  ): Promise<void> => {
+  return (req: Request, res: Response, next: NextFunction): void => {
     const key = req.path.replace(/^\/+/, '');
     const query = new URLSearchParams(req.originalUrl.split('?')[1] ?? '');
     const expires = Number(query.get('expires'));
