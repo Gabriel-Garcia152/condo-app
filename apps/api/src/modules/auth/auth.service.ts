@@ -21,6 +21,12 @@ import { VerifyEmailDto } from './dto/verify-email.dto';
 import { AuthResponseDto } from './dto/auth-response.dto';
 import { RegisterResultDto } from './dto/register-result.dto';
 
+export interface AuthSessionResult {
+  access_token: string;
+  refresh_token: string;
+  user: AuthResponseDto['user'];
+}
+
 @Injectable()
 export class AuthService {
   constructor(
@@ -89,7 +95,7 @@ export class AuthService {
     };
   }
 
-  async login(dto: LoginDto): Promise<AuthResponseDto> {
+  async login(dto: LoginDto): Promise<AuthSessionResult> {
     const { data, error } = await this.anon.auth.signInWithPassword({
       email: dto.email,
       password: dto.password,
@@ -114,7 +120,7 @@ export class AuthService {
     };
   }
 
-  async refresh(refreshToken: string): Promise<AuthResponseDto> {
+  async refresh(refreshToken: string): Promise<AuthSessionResult> {
     if (!refreshToken) {
       throw new UnauthorizedException('Sessão expirada — faça login novamente');
     }
@@ -180,7 +186,7 @@ export class AuthService {
     return { message: 'Senha atualizada com sucesso' };
   }
 
-  async verifyEmail(dto: VerifyEmailDto): Promise<AuthResponseDto> {
+  async verifyEmail(dto: VerifyEmailDto): Promise<AuthSessionResult> {
     const { data, error } = await this.anon.auth.verifyOtp({
       email: dto.email,
       token: dto.token,

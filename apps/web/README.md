@@ -82,7 +82,7 @@ apps/web/
 - Login/registro consomem a API NestJS, que usa o Supabase (GoTrue) como identity provider
 - **Confirm email habilitado** — registro mostra estado "verifique seu e-mail" com botão para reenviar; confirmação via `/auth/callback`
 - Recuperação de senha: "Esqueceu a senha?" → `/forgot-password` → link por e-mail → `/reset-password` (token + e-mail no query)
-- Sessão em cookies httpOnly (`auth-token` + `auth-refresh-token`); sem tokens no frontend para chamadas à API
+- Sessão em cookies httpOnly (`auth-token` + `auth-refresh-token`); respostas de autenticação não expõem tokens ao JavaScript
 - Interceptor Axios: refresh com retry (fila com promise lock) ao receber 401; chama `/auth/logout` e redireciona para `/login` se o refresh falhar (rotas públicas como a landing e o login não disparam redirect); o `AuthProvider` só hidrata a sessão via `GET /users/me` em rotas protegidas (`/dashboard`)
 - Proxy Next.js (`src/proxy.ts`) protege rotas `/dashboard/*`
 

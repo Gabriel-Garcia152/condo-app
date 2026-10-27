@@ -16,11 +16,12 @@ const mockAuthUser = {
   isActive: true,
 };
 
-const mockAuthResponse = {
+const mockAuthSession = {
   access_token: 'access_token',
   refresh_token: 'refresh_token',
   user: mockAuthUser,
 };
+const mockAuthResponse = { user: mockAuthUser };
 
 const mockRegisterResult = {
   email: 'test@example.com',
@@ -29,13 +30,13 @@ const mockRegisterResult = {
 
 const mockAuthService = {
   register: jest.fn().mockResolvedValue(mockRegisterResult),
-  login: jest.fn().mockResolvedValue(mockAuthResponse),
-  refresh: jest.fn().mockResolvedValue(mockAuthResponse),
+  login: jest.fn().mockResolvedValue(mockAuthSession),
+  refresh: jest.fn().mockResolvedValue(mockAuthSession),
   forgotPassword: jest.fn().mockResolvedValue({ message: 'Link enviado' }),
   resetPassword: jest
     .fn()
     .mockResolvedValue({ message: 'Senha atualizada com sucesso' }),
-  verifyEmail: jest.fn().mockResolvedValue(mockAuthResponse),
+  verifyEmail: jest.fn().mockResolvedValue(mockAuthSession),
   resendConfirmation: jest
     .fn()
     .mockResolvedValue({ message: 'Link reenviado' }),

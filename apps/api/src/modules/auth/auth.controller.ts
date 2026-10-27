@@ -53,7 +53,7 @@ export class AuthController {
   ): Promise<AuthResponseDto> {
     const result = await this.authService.login(dto);
     this.setAuthCookies(res, result.access_token, result.refresh_token);
-    return result;
+    return { user: result.user };
   }
 
   @Post('refresh')
@@ -72,7 +72,7 @@ export class AuthController {
       null;
     const result = await this.authService.refresh(refreshToken ?? '');
     this.setAuthCookies(res, result.access_token, result.refresh_token);
-    return result;
+    return { user: result.user };
   }
 
   @Post('logout')
@@ -115,7 +115,7 @@ export class AuthController {
   ): Promise<AuthResponseDto> {
     const result = await this.authService.verifyEmail(dto);
     this.setAuthCookies(res, result.access_token, result.refresh_token);
-    return result;
+    return { user: result.user };
   }
 
   @Post('resend-confirmation')
