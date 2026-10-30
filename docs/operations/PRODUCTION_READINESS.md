@@ -98,12 +98,15 @@ Swagger UI only enabled when `SWAGGER_ENABLED=true`. Default is `false`. Added `
 
 Cinco serviços: `minio`, `minio-init`, `migrate`, `api`, `web`.
 - **Não há serviço `postgres`** — o banco vem da stack Supabase (`supabase start`, porta 54322, alcançada via `host.docker.internal:54322` em dev; Supabase Cloud em prod)
-- `migrate` roda `prisma migrate deploy`; o `api` depende dele (`service_completed_successfully`) e do `minio` (healthcheck)
+- `migrate` roda `prisma migrate deploy`; o `api` depende da migração e de `minio-init` (`service_completed_successfully`)
 - `minio-init` cria o bucket `condo-app` automaticamente
+- MinIO usa `cgr.dev/chainguard/minio:latest`; o inicializador usa `cgr.dev/chainguard/minio-client:latest-dev`
+- A imagem MinIO roda com UID/GID `65532`. Ao reutilizar um volume criado pelo container antigo, ajuste a propriedade uma vez (sem apagar os dados): `docker run --rm --user 0 --entrypoint /bin/sh -v condo-app_minio_data:/data cgr.dev/chainguard/minio-client:latest-dev -c 'chown -R 65532:65532 /data'`
+- Como a imagem mínima não inclui `curl`, `minio-init` espera a API responder com `mc ready local`; a API depende da conclusão do inicializador
 - Volume dedicado `uploads_data`
 - `web` recebe `API_URL` como **build arg** (avaliado em build time pelo `next.config.ts`)
 - **Segredos:** o compose de **dev** traz defaults inline para as `SUPABASE_*` (útil para `supabase start`); o override de **prod** (`docker-compose.prod.yaml`) troca tudo por `${VAR:?obrigatório}` e falha se alguma faltar
-- `minio` tem healthcheck (`mc ready local`); a API tem endpoint de health em `/health`
+- `minio-init` espera o MinIO responder via `mc ready local` antes de criar o bucket; a API tem endpoint de health em `/health`
 
 ### 7. JWT_EXPIRES_IN from env ⟳
 

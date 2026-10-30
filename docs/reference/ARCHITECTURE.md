@@ -326,8 +326,8 @@ A interface adota uma abordagem **mobile-first**: todas as telas são projetadas
 ## Infraestrutura
 
 - **Banco**: PostgreSQL 17. Não há serviço `postgres` no `docker-compose.yaml` — em dev vem da stack Supabase local (`supabase start`, porta 54322, alcançada via `host.docker.internal`); em produção, do Supabase Cloud
-- **Storage**: MinIO (portas 9000/9001) via Docker Compose com bucket `condo-app` criado automaticamente pelo container `minio-init`
-- **Serviços Compose**: `minio`, `minio-init`, `migrate` (roda `prisma migrate deploy`), `api`, `web`. O `api` depende de `migrate` (concluído com sucesso) e de `minio` (healthy)
+- **Storage**: Chainguard MinIO (portas 9000/9001) via Docker Compose com bucket `condo-app` criado automaticamente pelo container `minio-init`
+- **Serviços Compose**: `minio`, `minio-init`, `migrate` (roda `prisma migrate deploy`), `api`, `web`. O `api` depende de `migrate` e `minio-init` (ambos concluídos com sucesso); `minio-init` aguarda o MinIO responder antes de criar o bucket
 - **Task Pipeline**: Turborepo (`turbo.json`, chave `tasks`) define dependências entre `build`, `test`, `typecheck`, `lint`, `dev` e `docker`
 - **CI**: `.github/workflows/ci.yml` com 3 jobs (`lint`, `test`, `build`) em Node 22. O job `test` sobe a stack Supabase local, extrai `DATABASE_URL`/`SUPABASE_*` de `supabase status -o env` e roda a suíte contra o banco migrado
 - **Dockerfiles**: multi-stage em `node:22-alpine`, usuário não-root `appuser` (uid 1001)
