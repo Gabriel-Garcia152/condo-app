@@ -11,7 +11,8 @@ COPY package.json package-lock.json ./
 COPY apps/web/package.json ./apps/web/
 COPY packages/shared-types/package.json ./packages/shared-types/
 
-RUN npm ci
+RUN --mount=type=cache,target=/root/.npm \
+    npm ci --workspace=apps/web --workspace=packages/shared-types --include-workspace-root=false
 
 COPY packages/shared-types ./packages/shared-types
 RUN npm run -w packages/shared-types build

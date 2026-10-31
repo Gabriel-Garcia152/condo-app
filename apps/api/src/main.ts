@@ -8,38 +8,41 @@ import * as express from 'express';
 import { join } from 'path';
 import type { Request, Response, NextFunction } from 'express';
 import { AllExceptionsFilter } from './common/filters/all-exceptions.filter';
-import { JwtVerifierService } from './modules/auth/supabase/jwt-verifier.service';
+import { createHmac, timingSafeEqual } from 'crypto';
 
 declare const module: {
   hot?: { accept(): void; dispose(cb: () => void): void };
 };
 
-function createUploadAuthMiddleware(verifier: JwtVerifierService) {
-  const logger = new Logger('UploadAuth');
-  return async (
-    req: Request,
-    res: Response,
-    next: NextFunction,
-  ): Promise<void> => {
-    const cookies = req.cookies as Record<string, string> | undefined;
-    const token =
-      cookies?.['auth-token'] ??
-      req.headers.authorization?.replace('Bearer ', '');
+function createUploadAuthMiddleware(signingSecret: string) {
+  return (req: Request, res: Response, next: NextFunction): void => {
+    const key = req.path.replace(/^\/+/, '');
+    const query = new URLSearchParams(req.originalUrl.split('?')[1] ?? '');
+    const expires = Number(query.get('expires'));
+    const supplied = query.get('signature') ?? '';
+    const expected = createHmac('sha256', signingSecret)
+      .update(`${key}:${expires}`)
+      .digest('hex');
+    const validSignature =
+      /^[a-f0-9]{64}$/i.test(supplied) &&
+      timingSafeEqual(
+        Buffer.from(supplied, 'hex'),
+        Buffer.from(expected, 'hex'),
+      );
 
-    if (!token) {
-      res.status(401).json({ message: 'Autenticação necessária' });
+    if (
+      !key ||
+      key.includes('..') ||
+      key.includes('\\') ||
+      !Number.isSafeInteger(expires) ||
+      expires <= Math.floor(Date.now() / 1000) ||
+      !validSignature
+    ) {
+      res.status(401).json({ message: 'Link do arquivo inválido ou expirado' });
       return;
     }
 
-    try {
-      // Valida apenas a assinatura matemática + aud/iss/exp (JWKS → HS256).
-      // Sem round-trip ao banco (PG) para servir o arquivo.
-      await verifier.verify(token);
-      next();
-    } catch {
-      logger.warn('Tentativa de acesso a upload com token inválido');
-      res.status(401).json({ message: 'Token inválido' });
-    }
+    next();
   };
 }
 
@@ -64,9 +67,15 @@ async function bootstrap() {
   app.use(helmet());
   app.use(cookieParser());
 
-  const uploadVerifier = app.get(JwtVerifierService);
-  app.use('/uploads', createUploadAuthMiddleware(uploadVerifier));
-  app.use('/uploads', express.static(join(process.cwd(), 'uploads')));
+  if (process.env.STORAGE_DRIVER === 'local') {
+    app.use(
+      '/uploads',
+      createUploadAuthMiddleware(process.env.SUPABASE_JWT_SECRET ?? ''),
+    );
+  }
+  if (process.env.STORAGE_DRIVER === 'local') {
+    app.use('/uploads', express.static(join(process.cwd(), 'uploads')));
+  }
 
   const corsOrigin = process.env.CORS_ORIGIN || 'http://localhost:3001';
   const allowedOrigins = corsOrigin

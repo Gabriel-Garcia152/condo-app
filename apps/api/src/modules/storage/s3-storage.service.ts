@@ -4,7 +4,9 @@ import {
   S3Client,
   PutObjectCommand,
   DeleteObjectCommand,
+  GetObjectCommand,
 } from '@aws-sdk/client-s3';
+import { getSignedUrl as createSignedUrl } from '@aws-sdk/s3-request-presigner';
 import type {
   StorageService,
   UploadOptions,
@@ -14,19 +16,27 @@ import type {
 @Injectable()
 export class S3StorageService implements StorageService {
   private readonly s3: S3Client;
+  private readonly presignClient: S3Client;
   private readonly bucket: string;
   private readonly publicUrl: string;
   private readonly logger = new Logger(S3StorageService.name);
 
   constructor(private readonly config: ConfigService) {
-    this.s3 = new S3Client({
-      endpoint: this.config.getOrThrow<string>('S3_ENDPOINT'),
+    const clientOptions = {
       region: this.config.getOrThrow<string>('S3_REGION'),
       credentials: {
         accessKeyId: this.config.getOrThrow<string>('S3_ACCESS_KEY'),
         secretAccessKey: this.config.getOrThrow<string>('S3_SECRET_KEY'),
       },
       forcePathStyle: true,
+    };
+    this.s3 = new S3Client({
+      ...clientOptions,
+      endpoint: this.config.getOrThrow<string>('S3_ENDPOINT'),
+    });
+    this.presignClient = new S3Client({
+      ...clientOptions,
+      endpoint: this.config.getOrThrow<string>('S3_PUBLIC_ENDPOINT'),
     });
     this.bucket = this.config.getOrThrow<string>('S3_BUCKET');
     this.publicUrl = this.config.getOrThrow<string>('S3_PUBLIC_URL');
@@ -69,5 +79,26 @@ export class S3StorageService implements StorageService {
 
   getPublicUrl(): string {
     return this.publicUrl;
+  }
+
+  getSignedUrl(key: string, expiresInSeconds = 900): Promise<string> {
+    const safeKey = this.sanitizeKey(key);
+    return createSignedUrl(
+      this.presignClient,
+      new GetObjectCommand({ Bucket: this.bucket, Key: safeKey }),
+      { expiresIn: Math.min(Math.max(expiresInSeconds, 1), 900) },
+    );
+  }
+
+  private sanitizeKey(key: string): string {
+    const safeKey = key.replace(/\\/g, '/');
+    if (
+      !safeKey ||
+      safeKey.startsWith('/') ||
+      safeKey.split('/').includes('..')
+    ) {
+      throw new Error('Invalid storage key');
+    }
+    return safeKey;
   }
 }

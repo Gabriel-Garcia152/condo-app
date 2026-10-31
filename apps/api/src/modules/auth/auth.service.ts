@@ -21,6 +21,12 @@ import { VerifyEmailDto } from './dto/verify-email.dto';
 import { AuthResponseDto } from './dto/auth-response.dto';
 import { RegisterResultDto } from './dto/register-result.dto';
 
+export interface AuthSessionResult {
+  access_token: string;
+  refresh_token: string;
+  user: AuthResponseDto['user'];
+}
+
 @Injectable()
 export class AuthService {
   constructor(
@@ -89,7 +95,7 @@ export class AuthService {
     };
   }
 
-  async login(dto: LoginDto): Promise<AuthResponseDto> {
+  async login(dto: LoginDto): Promise<AuthSessionResult> {
     const { data, error } = await this.anon.auth.signInWithPassword({
       email: dto.email,
       password: dto.password,
@@ -114,7 +120,7 @@ export class AuthService {
     };
   }
 
-  async refresh(refreshToken: string): Promise<AuthResponseDto> {
+  async refresh(refreshToken: string): Promise<AuthSessionResult> {
     if (!refreshToken) {
       throw new UnauthorizedException('Sessão expirada — faça login novamente');
     }
@@ -133,6 +139,58 @@ export class AuthService {
       refresh_token: data.session.refresh_token,
       user,
     };
+  }
+
+  async logout(
+    accessToken: string | null,
+    refreshToken: string | null,
+  ): Promise<void> {
+    if (!accessToken && !refreshToken) return;
+
+    if (accessToken) {
+      try {
+        const { error } = await this.admin.auth.admin.signOut(
+          accessToken,
+          'local',
+        );
+        if (!error) return;
+        this.logger.warn(
+          `Supabase não revogou a sessão pelo access token: ${error.message}`,
+        );
+      } catch (error) {
+        this.logger.warn(
+          `Falha ao revogar a sessão pelo access token: ${this.errorMessage(error)}`,
+        );
+      }
+    }
+
+    // O access token pode ter expirado, mas o refresh cookie ainda identificar
+    // a sessão. Rotaciona-o e revoga a sessão local com o JWT atualizado.
+    if (refreshToken) {
+      try {
+        const { data, error } = await this.anon.auth.refreshSession({
+          refresh_token: refreshToken,
+        });
+        if (error || !data.session) {
+          // Token expirado ou já revogado: não há sessão ativa a revogar.
+          return;
+        }
+
+        const { error: revokeError } = await this.admin.auth.admin.signOut(
+          data.session.access_token,
+          'local',
+        );
+        if (revokeError) {
+          this.logger.error(
+            `Supabase não revogou a sessão atual: ${revokeError.message}`,
+          );
+        }
+      } catch (error) {
+        this.logger.error(
+          `Falha ao revogar a sessão atual no Supabase: ${this.errorMessage(error)}`,
+        );
+      }
+    }
   }
 
   async forgotPassword(email: string): Promise<{ message: string }> {
@@ -180,7 +238,7 @@ export class AuthService {
     return { message: 'Senha atualizada com sucesso' };
   }
 
-  async verifyEmail(dto: VerifyEmailDto): Promise<AuthResponseDto> {
+  async verifyEmail(dto: VerifyEmailDto): Promise<AuthSessionResult> {
     const { data, error } = await this.anon.auth.verifyOtp({
       email: dto.email,
       token: dto.token,
@@ -249,8 +307,14 @@ export class AuthService {
           : undefined,
       ratingCount: membership?.ratingCount,
       phone: dbUser.phone ?? undefined,
-      avatarUrl: dbUser.avatarUrl ?? undefined,
+      avatarUrl: dbUser.avatarUrl
+        ? `/api/users/${dbUser.id}/avatar`
+        : undefined,
       isActive: dbUser.isActive,
     };
+  }
+
+  private errorMessage(error: unknown): string {
+    return error instanceof Error ? error.message : String(error);
   }
 }

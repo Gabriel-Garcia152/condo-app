@@ -15,6 +15,7 @@ RUN npm run -w packages/shared-types build
 
 COPY apps/api/tsconfig.json ./apps/api/
 COPY apps/api/tsconfig.build.json ./apps/api/
+COPY apps/api/prisma.config.ts ./apps/api/
 COPY apps/api/prisma ./apps/api/prisma
 RUN npm exec -w apps/api -- prisma generate --schema=/app/apps/api/prisma/schema.prisma
 
@@ -24,7 +25,9 @@ RUN npm run -w apps/api build
 # --- Migrate stage (one-shot `prisma migrate deploy`) ---
 FROM builder AS migrate
 
-CMD ["npx", "prisma", "migrate", "deploy", "--schema=/app/apps/api/prisma/schema.prisma"]
+WORKDIR /app/apps/api
+
+CMD ["npx", "prisma", "migrate", "deploy", "--schema=prisma/schema.prisma"]
 
 # --- Production stage ---
 FROM node:22-alpine AS production
