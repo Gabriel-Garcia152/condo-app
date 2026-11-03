@@ -2,6 +2,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import * as fs from 'fs/promises';
 import * as path from 'path';
+import { createHmac } from 'crypto';
 import type {
   StorageService,
   UploadOptions,
@@ -12,6 +13,7 @@ import type {
 export class LocalStorageService implements StorageService {
   private readonly uploadDir: string;
   private readonly publicUrl: string;
+  private readonly signingSecret: string;
   private readonly logger = new Logger(LocalStorageService.name);
 
   constructor(private readonly config: ConfigService) {
@@ -19,6 +21,7 @@ export class LocalStorageService implements StorageService {
     this.publicUrl =
       this.config.get<string>('LOCAL_PUBLIC_URL') ||
       'http://localhost:3000/uploads';
+    this.signingSecret = this.config.getOrThrow<string>('SUPABASE_JWT_SECRET');
   }
 
   async upload(file: UploadOptions): Promise<UploadResult> {
@@ -65,5 +68,31 @@ export class LocalStorageService implements StorageService {
 
   getPublicUrl(): string {
     return this.publicUrl;
+  }
+
+  getSignedUrl(key: string, expiresInSeconds = 900): Promise<string> {
+    const safeKey = this.sanitizeKey(key);
+    const expires =
+      Math.floor(Date.now() / 1000) +
+      Math.min(Math.max(expiresInSeconds, 1), 900);
+    const signature = createHmac('sha256', this.signingSecret)
+      .update(`${safeKey}:${expires}`)
+      .digest('hex');
+    const encodedKey = safeKey.split('/').map(encodeURIComponent).join('/');
+    return Promise.resolve(
+      `${this.publicUrl}/${encodedKey}?expires=${expires}&signature=${signature}`,
+    );
+  }
+
+  private sanitizeKey(key: string): string {
+    const safeKey = key.replace(/\\/g, '/');
+    if (
+      !safeKey ||
+      safeKey.startsWith('/') ||
+      safeKey.split('/').includes('..')
+    ) {
+      throw new Error('Invalid storage key');
+    }
+    return safeKey;
   }
 }

@@ -16,11 +16,12 @@ const mockAuthUser = {
   isActive: true,
 };
 
-const mockAuthResponse = {
+const mockAuthSession = {
   access_token: 'access_token',
   refresh_token: 'refresh_token',
   user: mockAuthUser,
 };
+const mockAuthResponse = { user: mockAuthUser };
 
 const mockRegisterResult = {
   email: 'test@example.com',
@@ -29,13 +30,14 @@ const mockRegisterResult = {
 
 const mockAuthService = {
   register: jest.fn().mockResolvedValue(mockRegisterResult),
-  login: jest.fn().mockResolvedValue(mockAuthResponse),
-  refresh: jest.fn().mockResolvedValue(mockAuthResponse),
+  login: jest.fn().mockResolvedValue(mockAuthSession),
+  refresh: jest.fn().mockResolvedValue(mockAuthSession),
+  logout: jest.fn().mockResolvedValue(undefined),
   forgotPassword: jest.fn().mockResolvedValue({ message: 'Link enviado' }),
   resetPassword: jest
     .fn()
     .mockResolvedValue({ message: 'Senha atualizada com sucesso' }),
-  verifyEmail: jest.fn().mockResolvedValue(mockAuthResponse),
+  verifyEmail: jest.fn().mockResolvedValue(mockAuthSession),
   resendConfirmation: jest
     .fn()
     .mockResolvedValue({ message: 'Link reenviado' }),
@@ -152,9 +154,18 @@ describe('AuthController', () => {
   });
 
   describe('logout', () => {
-    it('should clear both auth cookies and return a message', () => {
-      const result = controller.logout(mockResponse as never);
+    it('should revoke the cookie session and clear both auth cookies', async () => {
+      const req = buildReq({
+        'auth-token': 'access-token',
+        'auth-refresh-token': 'refresh-token',
+      });
 
+      const result = await controller.logout(req, mockResponse as never);
+
+      expect(service.logout).toHaveBeenCalledWith(
+        'access-token',
+        'refresh-token',
+      );
       expect(result).toEqual({ message: 'Sessão encerrada' });
       expect(mockResponse.clearCookie).toHaveBeenCalledTimes(2);
       expect(mockResponse.clearCookie).toHaveBeenCalledWith(
@@ -165,6 +176,16 @@ describe('AuthController', () => {
         'auth-refresh-token',
         cookieOptions,
       );
+    });
+
+    it('should clear cookies even if the service rejects', async () => {
+      service.logout.mockRejectedValueOnce(new Error('Auth unavailable'));
+
+      await expect(
+        controller.logout(buildReq({}), mockResponse as never),
+      ).rejects.toThrow('Auth unavailable');
+
+      expect(mockResponse.clearCookie).toHaveBeenCalledTimes(2);
     });
   });
 

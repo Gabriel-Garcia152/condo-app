@@ -43,9 +43,9 @@ apps/web/
 │   ├── layout.tsx         # Layout raiz (AuthProvider, fontes, CSS)
 │   ├── globals.css        # Estilos globais Tailwind v4
 │   └── page.tsx           # Landing page
+├── src/proxy.ts          # Protege /dashboard (redireciona para /login)
 ├── jest.config.ts        # testEnvironment: "node" (sem jsdom — ver Testes)
-├── next.config.ts        # output: "standalone" + rewrites /api/:path* → API_URL
-└── middleware.ts         # Protege /dashboard (redireciona para /login)
+└── next.config.ts        # output: "standalone" + rewrites /api/:path* → API_URL
 ```
 
 > Não existem `error.tsx`, `not-found.tsx` nem `loading.tsx` em `src/app`: erros de renderização
@@ -82,9 +82,9 @@ apps/web/
 - Login/registro consomem a API NestJS, que usa o Supabase (GoTrue) como identity provider
 - **Confirm email habilitado** — registro mostra estado "verifique seu e-mail" com botão para reenviar; confirmação via `/auth/callback`
 - Recuperação de senha: "Esqueceu a senha?" → `/forgot-password` → link por e-mail → `/reset-password` (token + e-mail no query)
-- Sessão em cookies httpOnly (`auth-token` + `auth-refresh-token`); sem tokens no frontend para chamadas à API
-- Interceptor Axios: refresh com retry (fila com promise lock) ao receber 401; chama `/auth/logout` e redireciona para `/login` se o refresh falhar
-- Middleware Next.js protege rotas `/dashboard/*`
+- Sessão em cookies httpOnly (`auth-token` + `auth-refresh-token`); respostas de autenticação não expõem tokens ao JavaScript
+- Interceptor Axios: refresh com retry (fila com promise lock) ao receber 401; chama `/auth/logout` e redireciona para `/login` se o refresh falhar (rotas públicas como a landing e o login não disparam redirect); o `AuthProvider` só hidrata a sessão via `GET /users/me` em rotas protegidas (`/dashboard`)
+- Proxy Next.js (`src/proxy.ts`) protege rotas `/dashboard/*`
 
 ### Painel administrativo
 

@@ -24,7 +24,6 @@ jest.mock("../lib/axios", () => ({
 const mockedApi = api as jest.Mocked<typeof api>;
 
 const mockAuthResponse = {
-  access_token: "eyJhbGciOiJIUzI1NiJ9.token",
   user: {
     id: "550e8400-e29b-41d4-a716-446655440000",
     name: "Test User",
@@ -65,7 +64,6 @@ describe("loginService", () => {
       password: "123456",
     });
     expect(result).toEqual(mockAuthResponse);
-    expect(result.access_token).toBeTruthy();
     expect(result.user.email).toBe("test@condo.app");
   });
 
@@ -79,7 +77,7 @@ describe("loginService", () => {
     mockedApi.post.mockRejectedValueOnce(error);
 
     await expect(
-      loginService({ email: "wrong@condo.app", password: "wrong" })
+      loginService({ email: "wrong@condo.app", password: "wrong" }),
     ).rejects.toMatchObject(error);
   });
 
@@ -88,7 +86,7 @@ describe("loginService", () => {
     mockedApi.post.mockRejectedValueOnce(error);
 
     await expect(
-      loginService({ email: "test@condo.app", password: "123456" })
+      loginService({ email: "test@condo.app", password: "123456" }),
     ).rejects.toThrow("Network Error");
   });
 });
@@ -132,7 +130,7 @@ describe("registerService", () => {
         password: "123456",
         role: "RESIDENT",
         condominiumId: "4b0be639-7384-4ca8-90be-2cf1fcdb2612",
-      })
+      }),
     ).rejects.toMatchObject(error);
   });
 
@@ -156,7 +154,7 @@ describe("registerService", () => {
         password: "123456",
         role: "RESIDENT",
         condominiumId: "invalid",
-      })
+      }),
     ).rejects.toMatchObject(error);
   });
 });
@@ -179,7 +177,6 @@ describe("verifyEmailService", () => {
       token: "123456",
     });
     expect(result).toEqual(mockAuthResponse);
-    expect(result.access_token).toBeTruthy();
   });
 
   it("propaga erro 401 (token invalido/expirado)", async () => {
@@ -192,7 +189,7 @@ describe("verifyEmailService", () => {
     mockedApi.post.mockRejectedValueOnce(error);
 
     await expect(
-      verifyEmailService({ email: "test@condo.app", token: "000000" })
+      verifyEmailService({ email: "test@condo.app", token: "000000" }),
     ).rejects.toMatchObject(error);
   });
 });
@@ -254,7 +251,7 @@ describe("resetPasswordService", () => {
         email: "test@condo.app",
         token: "000000",
         password: "NovaSenha123",
-      })
+      }),
     ).rejects.toMatchObject(error);
   });
 });
@@ -296,11 +293,11 @@ describe("getMeService", () => {
 });
 
 describe("logoutService", () => {
-  const mockHref = jest.fn();
+  const mockReplace = jest.fn();
 
   beforeAll(() => {
     Object.defineProperty(globalThis, "window", {
-      value: { location: { set href(_v: string) { mockHref(); } } },
+      value: { location: { replace: mockReplace } },
       writable: true,
       configurable: true,
     });
@@ -316,7 +313,7 @@ describe("logoutService", () => {
     await logoutService();
 
     expect(mockedApi.post).toHaveBeenCalledWith("/auth/logout");
-    expect(mockHref).toHaveBeenCalled();
+    expect(mockReplace).toHaveBeenCalledWith("/login");
   });
 });
 
@@ -326,7 +323,7 @@ describe("getLoginErrorMessage", () => {
       response: { status: 401, data: { message: "Unauthorized" } },
     };
     expect(getLoginErrorMessage(err)).toBe(
-      "E-mail ou senha incorretos. Verifique os dados e tente novamente."
+      "E-mail ou senha incorretos. Verifique os dados e tente novamente.",
     );
   });
 
@@ -335,23 +332,23 @@ describe("getLoginErrorMessage", () => {
       response: { status: 429, data: { message: "Too Many Requests" } },
     };
     expect(getLoginErrorMessage(err)).toBe(
-      "Muitas tentativas de login. Aguarde alguns segundos e tente novamente."
+      "Muitas tentativas de login. Aguarde alguns segundos e tente novamente.",
     );
   });
 
   it("retorna mensagem de rede quando nao ha response", () => {
     const err = { code: "ERR_NETWORK", message: "Network Error" };
     expect(getLoginErrorMessage(err)).toBe(
-      "Nao foi possivel conectar ao servidor. Verifique sua conexao e tente novamente."
+      "Nao foi possivel conectar ao servidor. Verifique sua conexao e tente novamente.",
     );
   });
 
   it("retorna mensagem generica para erros desconhecidos", () => {
     expect(getLoginErrorMessage(null)).toBe(
-      "Ocorreu um erro inesperado. Tente novamente mais tarde."
+      "Ocorreu um erro inesperado. Tente novamente mais tarde.",
     );
     expect(getLoginErrorMessage("string error")).toBe(
-      "Ocorreu um erro inesperado. Tente novamente mais tarde."
+      "Ocorreu um erro inesperado. Tente novamente mais tarde.",
     );
   });
 });
@@ -362,7 +359,7 @@ describe("getRegisterErrorMessage", () => {
       response: { status: 409, data: { message: "Conflict" } },
     };
     expect(getRegisterErrorMessage(err)).toBe(
-      "Este e-mail ja esta cadastrado. Tente fazer login ou use outro e-mail."
+      "Este e-mail ja esta cadastrado. Tente fazer login ou use outro e-mail.",
     );
   });
 
@@ -386,7 +383,7 @@ describe("getRegisterErrorMessage", () => {
   it("retorna mensagem de rede quando nao ha conexao", () => {
     const err = new Error("Network Error");
     expect(getRegisterErrorMessage(err)).toBe(
-      "Ocorreu um erro inesperado. Tente novamente mais tarde."
+      "Ocorreu um erro inesperado. Tente novamente mais tarde.",
     );
   });
 });

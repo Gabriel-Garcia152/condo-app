@@ -134,6 +134,19 @@ export class AttachmentService {
     return attachments.map((a) => this.toResponse(a));
   }
 
+  async getContentUrl(id: string, user: AccessUser): Promise<string> {
+    const attachment = await this.prisma.attachment.findUnique({
+      where: { id },
+      include: { request: true },
+    });
+    if (!attachment) {
+      throw new NotFoundException('Anexo não encontrado');
+    }
+
+    await assertCanAccessRequest(this.prisma, user, attachment.request);
+    return this.storage.getSignedUrl(attachment.storageKey);
+  }
+
   async remove(id: string, user: AccessUser): Promise<void> {
     assertApprovedMembership(user);
 
@@ -203,7 +216,9 @@ export class AttachmentService {
   }): IAttachment {
     return {
       id: attachment.id,
-      url: attachment.url,
+      // A URL de conteúdo passa por autorização da solicitação antes de gerar
+      // um link temporário para o storage privado.
+      url: `/api/attachments/${attachment.id}/content`,
       type: attachment.type as IAttachment['type'],
       originalName: attachment.originalName,
       mimeType: attachment.mimeType,

@@ -53,7 +53,7 @@ export class AuthController {
   ): Promise<AuthResponseDto> {
     const result = await this.authService.login(dto);
     this.setAuthCookies(res, result.access_token, result.refresh_token);
-    return result;
+    return { user: result.user };
   }
 
   @Post('refresh')
@@ -72,14 +72,25 @@ export class AuthController {
       null;
     const result = await this.authService.refresh(refreshToken ?? '');
     this.setAuthCookies(res, result.access_token, result.refresh_token);
-    return result;
+    return { user: result.user };
   }
 
   @Post('logout')
   @HttpCode(HttpStatus.OK)
-  @ApiOperation({ summary: 'Encerra sessão e limpa os cookies' })
-  logout(@Res({ passthrough: true }) res: Response): { message: string } {
-    this.clearAuthCookies(res);
+  @ApiOperation({ summary: 'Revoga a sessão atual e limpa os cookies' })
+  async logout(
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
+  ): Promise<{ message: string }> {
+    const cookies = req.cookies as Record<string, string> | undefined;
+    try {
+      await this.authService.logout(
+        cookies?.[ACCESS_COOKIE] ?? null,
+        cookies?.[REFRESH_COOKIE] ?? null,
+      );
+    } finally {
+      this.clearAuthCookies(res);
+    }
     return { message: 'Sessão encerrada' };
   }
 
@@ -115,7 +126,7 @@ export class AuthController {
   ): Promise<AuthResponseDto> {
     const result = await this.authService.verifyEmail(dto);
     this.setAuthCookies(res, result.access_token, result.refresh_token);
-    return result;
+    return { user: result.user };
   }
 
   @Post('resend-confirmation')

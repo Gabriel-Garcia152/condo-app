@@ -2,10 +2,12 @@
 
 **Status:** Accepted
 **Date:** 2026-07-30
-**Last reviewed:** 2026-09-27
+**Last reviewed:** 2026-10-14
 **Deciders:** Dev team
 
 > **Revisão 2026-09-27.** O status era `Proposed`, mas **toda** a implementação descrita nas seçõesOpções/Consequências está no código: rewrites ativos em `next.config.ts`, `sameSite: 'lax'`, `baseURL: "/api"` no Axios e `middleware.ts` reativado protegendo `/dashboard`. O "Fluxo Atual" abaixo descreve o estado **anterior** à decisão e foi mantido como registro histórico.
+>
+> **Nota 2026-10-14.** No Next.js 16 a convenção `middleware.ts` foi renomeada para `proxy.ts` (função `export function proxy`) e o arquivo passou para `src/proxy.ts` (o projeto usa `src/`). A proteção de `/dashboard` descrita aqui é a mesma, só mudou o nome/local do arquivo.
 >
 > Uma dependência posterior: a origem da identidade passou a ser o Supabase Auth — ver [`0003-supabase-auth-migration.md`](0003-supabase-auth-migration.md). As duas ADRs são complementares: esta resolve **como o cookie chega ao browser**, a 0003 resolve **quem emite o token**.
 
@@ -288,12 +290,12 @@ const allowedOrigins = isProduction
 
 > **Estado atual:** `main.ts` mantém CORS ativo em **todos** os ambientes, com `credentials: true` e whitelist de `CORS_ORIGIN` (split por vírgula, default `http://localhost:3001`). A simplificação acima não foi aplicada.
 
-### 5. Reativar `middleware.ts` — **implementado**
+### 5. Reativar a proteção de rotas (`proxy.ts`) — **implementado**
 
-Após confirmar que o cookie funciona como first-party, reativar a proteção de rotas no Edge:
+Após confirmar que o cookie funciona como first-party, reativar a proteção de rotas no Edge (hoje em `src/proxy.ts`, ex-`middleware.ts`):
 
 ```ts
-export function middleware(request: NextRequest) {
+export function proxy(request: NextRequest) {
   const token = request.cookies.get("auth-token")?.value;
   const { pathname } = request.nextUrl;
 

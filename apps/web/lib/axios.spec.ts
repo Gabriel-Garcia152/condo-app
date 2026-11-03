@@ -27,20 +27,18 @@ function make401(config?: Record<string, unknown>) {
 }
 
 function setWindow(pathname: string) {
-  const hrefSetter = jest.fn();
+  const redirect = jest.fn();
   Object.defineProperty(globalThis, "window", {
     value: {
       location: {
         pathname,
-        set href(_value: string) {
-          hrefSetter();
-        },
+        replace: redirect,
       },
     },
     configurable: true,
     writable: true,
   });
-  return hrefSetter;
+  return redirect;
 }
 
 describe("lib/axios", () => {
@@ -96,6 +94,15 @@ describe("lib/axios", () => {
     expect(instance.post).not.toHaveBeenCalled();
   });
 
+  it("não redireciona nem tenta refresh na landing pública", async () => {
+    const redirect = setWindow("/");
+    const error = make401({ url: "/users/me" });
+
+    await expect(rejectedHandler(error)).rejects.toBe(error);
+    expect(instance.post).not.toHaveBeenCalled();
+    expect(redirect).not.toHaveBeenCalled();
+  });
+
   it("tenta refresh e reexecuta a requisição original em 401", async () => {
     setWindow("/dashboard");
     instance.post.mockResolvedValueOnce({ data: {} });
@@ -110,12 +117,12 @@ describe("lib/axios", () => {
   });
 
   it("não tenta refresh de novo quando a requisição já foi reaproveitada", async () => {
-    const hrefSetter = setWindow("/dashboard");
+    const redirect = setWindow("/dashboard");
     const error = make401({ url: "/users/me", _retry: true });
 
     await expect(rejectedHandler(error)).rejects.toBe(error);
     expect(instance.post).not.toHaveBeenCalled();
-    expect(hrefSetter).toHaveBeenCalled();
+    expect(redirect).toHaveBeenCalled();
   });
 
   it("compartilha um único refresh entre múltiplos 401 simultâneos", async () => {
@@ -143,23 +150,23 @@ describe("lib/axios", () => {
   });
 
   it("faz logout e redireciona para /login quando o refresh falha", async () => {
-    const hrefSetter = setWindow("/requests");
+    const redirect = setWindow("/requests");
     instance.post.mockRejectedValueOnce(new Error("Unauthorized"));
     const error = make401({ url: "/users/me" });
 
     await expect(rejectedHandler(error)).rejects.toBe(error);
     expect(instance.post).toHaveBeenCalledWith("/auth/logout");
-    expect(hrefSetter).toHaveBeenCalled();
+    expect(redirect).toHaveBeenCalled();
   });
 
   it("redireciona apenas uma vez em múltiplos 401 com refresh falho", async () => {
-    const hrefSetter = setWindow("/requests");
+    const redirect = setWindow("/requests");
     instance.post.mockRejectedValueOnce(new Error("Network Error"));
     const error = make401({ url: "/users/me" });
 
     await rejectedHandler(error).catch(() => undefined);
     await rejectedHandler(error).catch(() => undefined);
 
-    expect(hrefSetter).toHaveBeenCalledTimes(1);
+    expect(redirect).toHaveBeenCalledTimes(1);
   });
 });

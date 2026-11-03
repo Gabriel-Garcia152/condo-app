@@ -17,6 +17,19 @@ const refreshApi = axios.create({
 let refreshPromise: Promise<boolean> | null = null;
 let isRedirectingToLogin = false;
 
+const AUTH_ROUTES = [
+  "/login",
+  "/register",
+  "/forgot-password",
+  "/reset-password",
+];
+const PUBLIC_ROUTES = ["/", "/auth/callback"];
+
+function isPublicRoute(pathname: string): boolean {
+  if (PUBLIC_ROUTES.includes(pathname)) return true;
+  return AUTH_ROUTES.some((route) => pathname.startsWith(route));
+}
+
 async function tryRefresh(): Promise<boolean> {
   await refreshApi.post("/auth/refresh");
   return true;
@@ -36,7 +49,7 @@ function refreshSession(): Promise<boolean> {
 function redirectOnce() {
   if (!isRedirectingToLogin && typeof window !== "undefined") {
     isRedirectingToLogin = true;
-    window.location.href = "/login";
+    window.location.replace("/login");
   }
 }
 
@@ -48,13 +61,8 @@ api.interceptors.response.use(
     }
 
     const { pathname } = window.location;
-    const isAuthPage =
-      pathname.startsWith("/login") ||
-      pathname.startsWith("/register") ||
-      pathname.startsWith("/forgot-password") ||
-      pathname.startsWith("/reset-password");
 
-    if (isAuthPage) {
+    if (isPublicRoute(pathname)) {
       return Promise.reject(error);
     }
 

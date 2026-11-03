@@ -8,6 +8,7 @@ import {
   useCallback,
 } from "react";
 import type { ReactNode } from "react";
+import { usePathname } from "next/navigation";
 import type {
   IUser,
   ILoginInput,
@@ -40,15 +41,33 @@ interface AuthContextType {
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
 export function AuthProvider({ children }: { children: ReactNode }) {
+  const pathname = usePathname();
+  const isProtectedRoute = pathname?.startsWith("/dashboard") ?? false;
   const [user, setUser] = useState<IUser | null>(null);
-  const [isLoading, setIsLoading] = useState(true);
+  const [isLoading, setIsLoading] = useState(isProtectedRoute);
 
   useEffect(() => {
+    // Rotas públicas (landing, login, cadastro...) não devem disparar
+    // GET /users/me: o 401 resultante acionaria o redirect global de sessão.
+    if (!isProtectedRoute) return;
+
+    let active = true;
+
     getMeService()
-      .then(setUser)
-      .catch(() => setUser(null))
-      .finally(() => setIsLoading(false));
-  }, []);
+      .then((data) => {
+        if (active) setUser(data);
+      })
+      .catch(() => {
+        if (active) setUser(null);
+      })
+      .finally(() => {
+        if (active) setIsLoading(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [isProtectedRoute]);
 
   const login = useCallback(async (data: ILoginInput) => {
     const response = await loginService(data);

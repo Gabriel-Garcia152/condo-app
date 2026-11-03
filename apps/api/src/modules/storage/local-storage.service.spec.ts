@@ -21,6 +21,7 @@ function makeConfig(publicUrl?: string) {
   return {
     getOrThrow: jest.fn((key: string) => {
       if (key === 'UPLOAD_DIR') return '/tmp/uploads';
+      if (key === 'SUPABASE_JWT_SECRET') return 'test-signing-secret';
       throw new Error(`Missing config ${key}`);
     }),
     get: jest.fn((key: string) =>

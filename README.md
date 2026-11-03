@@ -92,6 +92,7 @@ cp apps/api/.env.example apps/api/.env
 #   SUPABASE_ANON_KEY      — anon key do projeto
 #   SUPABASE_SERVICE_ROLE_KEY — service role key
 #   SUPABASE_JWT_SECRET    — Settings > API > JWT Secret
+#   S3_PUBLIC_ENDPOINT    — endpoint S3 acessível pelo navegador para URLs assinadas
 #   CORS_ORIGIN            — domínio do frontend
 #   API_URL                — URL pública da API (usada nos rewrites do web)
 
@@ -139,7 +140,7 @@ Autenticação via **Supabase Auth (GoTrue)** — Supabase é a fonte de identid
 5. Middleware do Next.js verifica o cookie e protege rotas como `/dashboard`.
 6. Recuperação de senha: `/forgot-password` → `POST /auth/forgot-password`; o link de redefinição (GoTrue) abre `/reset-password` → `POST /auth/reset-password`.
 7. Sessões pendentes/recusadas (`PENDING`/`REJECTED`) podem se autenticar (para o próprio `/users/me`) mas recebem `403` em recursos que exigem aprovação.
-8. Logout via `POST /auth/logout` — **apenas limpa os dois cookies** no servidor. Não há revogação no GoTrue: o refresh token continua válido até expirar (~30d) ou até a próxima rotação.
+8. Logout via `POST /auth/logout` — a API revoga a sessão atual no GoTrue com escopo `local` e limpa os dois cookies. O access token JWT emitido antes do logout ainda pode ser aceito até expirar (padrão: ~1h).
 
 ---
 
@@ -178,8 +179,8 @@ A política de acesso é centralizada em `apps/api/src/common/access/request-acc
 
 O sistema utiliza o padrão Strategy para armazenamento de imagens:
 
-- **MinIO (S3)** — driver `s3`, armazena no bucket `condo-app` via AWS SDK
-- **Local** — driver `local`, salva em `./uploads/` e serve via `express.static`
+- **MinIO (S3)** — driver `s3`, armazena no bucket privado `condo-app` via AWS SDK e gera links de leitura assinados com validade curta
+- **Local** — driver `local`, salva em `./uploads/` e serve por links HMAC assinados com validade curta
 
 O driver é selecionado pela variável `STORAGE_DRIVER` (valores: `s3` ou `local`).
 

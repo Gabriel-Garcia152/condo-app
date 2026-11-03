@@ -98,12 +98,15 @@ Swagger UI only enabled when `SWAGGER_ENABLED=true`. Default is `false`. Added `
 
 Cinco serviços: `minio`, `minio-init`, `migrate`, `api`, `web`.
 - **Não há serviço `postgres`** — o banco vem da stack Supabase (`supabase start`, porta 54322, alcançada via `host.docker.internal:54322` em dev; Supabase Cloud em prod)
-- `migrate` roda `prisma migrate deploy`; o `api` depende dele (`service_completed_successfully`) e do `minio` (healthcheck)
+- `migrate` roda `prisma migrate deploy`; o `api` depende da migração e de `minio-init` (`service_completed_successfully`)
 - `minio-init` cria o bucket `condo-app` automaticamente
+- MinIO usa `cgr.dev/chainguard/minio:latest`; o inicializador usa `cgr.dev/chainguard/minio-client:latest-dev`
+- A imagem MinIO roda com UID/GID `65532`. Ao reutilizar um volume criado pelo container antigo, ajuste a propriedade uma vez (sem apagar os dados): `docker run --rm --user 0 --entrypoint /bin/sh -v condo-app_minio_data:/data cgr.dev/chainguard/minio-client:latest-dev -c 'chown -R 65532:65532 /data'`
+- Como a imagem mínima não inclui `curl`, `minio-init` espera a API responder com `mc ready local`; a API depende da conclusão do inicializador
 - Volume dedicado `uploads_data`
 - `web` recebe `API_URL` como **build arg** (avaliado em build time pelo `next.config.ts`)
 - **Segredos:** o compose de **dev** traz defaults inline para as `SUPABASE_*` (útil para `supabase start`); o override de **prod** (`docker-compose.prod.yaml`) troca tudo por `${VAR:?obrigatório}` e falha se alguma faltar
-- `minio` tem healthcheck (`mc ready local`); a API tem endpoint de health em `/health`
+- `minio-init` espera o MinIO responder via `mc ready local` antes de criar o bucket; a API tem endpoint de health em `/health`
 
 ### 7. JWT_EXPIRES_IN from env ⟳
 
@@ -129,7 +132,7 @@ Cinco serviços: `minio`, `minio-init`, `migrate`, `api`, `web`.
 - `auth.controller.ts` define **dois cookies** via `setAuthCookies`: `auth-token` (access token
   Supabase, 1h) e `auth-refresh-token` (refresh token, 30d) — ambos `httpOnly`,
   `secure`, `sameSite`, `path: '/'`
-- `POST /auth/logout` limpa os dois cookies via `clearAuthCookies`
+- `POST /auth/logout` revoga a sessão atual no GoTrue com escopo `local` e limpa os dois cookies
 - `jwt.strategy.ts` lê `auth-token` do cookie primeiro, com fallback para `Authorization: Bearer`
   (compatibilidade Swagger/API); valida o token via JWKS + fallback HS256 (`aud='authenticated'`,
   `iss` do projeto, leeway de `exp`)
@@ -139,7 +142,7 @@ Cinco serviços: `minio`, `minio-init`, `migrate`, `api`, `web`.
 - `lib/axios.ts` envia `withCredentials: true`; interceptor de 401 tenta `POST /auth/refresh`
   antes do logout, com **fila (promise lock)** para requests concorrentes
 - `auth-context.tsx` chama `GET /users/me` no mount (cookie); sem `localStorage` com tokens
-- `services/auth.ts` chama `POST /auth/logout` para limpar os cookies no servidor
+- `services/auth.ts` chama `POST /auth/logout` para revogar a sessão atual e limpar os cookies
 
 ### 9. /uploads Auth ⟳
 
@@ -148,11 +151,10 @@ Cinco serviços: `minio`, `minio-init`, `migrate`, `api`, `web`.
 | **Severity** | HIGH |
 | **File** | `apps/api/src/main.ts` |
 
-JWT validation middleware runs **before** `express.static('/uploads')`. Verifies `auth-token` cookie or `Authorization` header.
-
-**Depois (Supabase):** a validação agora é assinatura matemática do **access token do Supabase**
-via JWKS (`/auth/v1/.well-known/jwks.json`) com fallback HS256 (`SUPABASE_JWT_SECRET`), checando
-`aud`/`iss` — **sem round-trip ao banco** e sem consulta a `public.users`. Retorna 401 se ausente/inválido.
+**Atual (2026-10-27):** os arquivos locais só são servidos por URL HMAC com validade curta.
+Anexos e avatares passam primeiro por rotas autenticadas da API; elas validam o acesso ao recurso
+e redirecionam para URLs assinadas de até 15 minutos. O bucket S3/MinIO não recebe política de
+leitura pública. Quando `STORAGE_DRIVER=s3`, o diretório local não é servido.
 
 ### 10. Global Exception Filter
 
@@ -365,7 +367,6 @@ Single origin continues to work (passed as string instead of array).
 | M2 | **Orfãos no storage** | `DELETE /request/:id` apaga os registros `Attachment` mas não os objetos no MinIO. Não há job de limpeza. |
 | M4 | **Sem e2e de integração real** | O único spec e2e (`test/app.e2e-spec.ts`) importa o `AppModule` real e só verifica `GET /` → `Hello World!`. Não cobre fluxos autenticados contra o banco. |
 | M5 | **Sem error boundaries no Next** | Não existem `error.tsx`, `not-found.tsx` nem `loading.tsx` em `apps/web/src/app`. Uma exceção em renderização sobe para a tela de erro padrão do Next. |
-| M6 | **`POST /auth/logout` não revoga no GoTrue** | O handler só limpa os cookies. O refresh token continua válido no GoTrue até expirar (30d) ou até a rotação. Considerar `anon.auth.signOut()`. |
 
 ### LOW Priority
 
@@ -390,8 +391,8 @@ Single origin continues to work (passed as string instead of array).
 AllExceptionsFilter (global)
   → helmet()
     → cookieParser()
-      → createUploadAuthMiddleware em /uploads  (valida assinatura do token)
-        → express.static('/uploads')
+      → createUploadAuthMiddleware em /uploads (somente driver local; valida HMAC e expiração)
+        → express.static('/uploads') (somente driver local)
           → CORS (credentials: true, whitelist de CORS_ORIGIN)
             → ValidationPipe (whitelist, forbidNonWhitelisted, transform)
               → ThrottlerGuard (APP_GUARD) → JwtAuthGuard → RolesGuard
@@ -409,6 +410,7 @@ Overrides por handler:
 | `GET /condominium` (público) | 20 req / 60s |
 | `POST /condominium/:id/join` | 5 req / 60s |
 | `PATCH /request/:id/status` | 5 req / 60s |
+| `GET /attachments/:id/content`, `GET /users/:id/avatar` | 30 req/s e 120 req/min |
 
 Os endpoints `/auth/*` **não** têm override próprio — ver *Remaining Items* (L8).
 
@@ -423,15 +425,15 @@ Os endpoints `/auth/*` **não** têm override próprio — ver *Remaining Items*
 4. `POST /auth/refresh` → rotaciona refresh token e re-seta os dois cookies
 5. `JwtStrategy` valida o access token por **JWKS com fallback HS256**; carrega usuário do Prisma
    por `sub`; checa `isActive` + membership
-6. `POST /auth/logout` → limpa os dois cookies (não chama `signOut` no GoTrue — ver *Remaining Items* M6)
+6. `POST /auth/logout` → chama `auth.admin.signOut(accessToken, 'local')` para revogar a sessão atual no GoTrue e limpa os dois cookies
 7. Senha: "Esqueceu a senha?" no login → `/forgot-password` → e-mail com link →
    `/reset-password` (valida OTP `recovery` antes de `auth.admin.updateUserById({ password })`)
 
 ### Upload Security
 
-JWT validation middleware runs before `express.static`. Cookie or Bearer token required for
-`/uploads/*` paths. Valida a assinatura do access token do Supabase via JWKS (fallback HS256)
-sem round-trip ao banco.
+Os endpoints de conteúdo de anexos e avatares exigem sessão e verificam a autorização antes de
+emitir o redirect assinado. No driver local, `/uploads/*` valida a assinatura HMAC da URL e sua
+expiração; no driver S3, o redirect usa uma URL pré-assinada pelo SDK.
 
 ### Optimistic Locking
 
@@ -489,7 +491,7 @@ DATABASE_URL=... SUPABASE_URL=... SUPABASE_SERVICE_ROLE_KEY=... \
 | `NODE_ENV` | No | — | `production` ativa log levels restritos, shutdown hooks e exigir HTTPS em `SUPABASE_URL` |
 | `MAX_FILE_SIZE` | No | `5242880` (5MB) | Limite de anexo |
 | `AVATAR_MAX_FILE_SIZE` | No | `2097152` (2MB) | Limite de avatar |
-| `S3_ENDPOINT` / `S3_REGION` / `S3_ACCESS_KEY` / `S3_SECRET_KEY` / `S3_BUCKET` / `S3_PUBLIC_URL` | Se `s3` | — | Credenciais e URL pública do storage |
+| `S3_ENDPOINT` / `S3_PUBLIC_ENDPOINT` / `S3_REGION` / `S3_ACCESS_KEY` / `S3_SECRET_KEY` / `S3_BUCKET` / `S3_PUBLIC_URL` | Se `s3` | — | Endpoint interno, endpoint acessível pelo navegador para links assinados, credenciais e URL base legada |
 | `LOCAL_PUBLIC_URL` / `UPLOAD_DIR` | Se `local` | `http://localhost:3000/uploads` / `./uploads` | Driver local |
 
 > `JWT_SECRET`/`JWT_EXPIRES_IN` (legados) foram **removidos** no cutover — não existem mais.
@@ -537,3 +539,4 @@ Cobre: auth (Supabase/GoTrue mocks, JwtVerifier, JwtStrategy, RolesGuard), users
 | 2026-09-14 | Fix fluxo de confirmação em produção: templates com link fixo `{{ .SiteURL }}/auth/callback` (`type=email`) e `reset-password` (`type=recovery`); register passa a expor o erro real do GoTrue (400 em vez de 409 genérico); login distingue "e-mail não confirmado"; boot valida `SUPABASE_URL` sem path; callback redireciona para o painel. |
 | 2026-09-27 | Revisão de consistência docs × código. Correções: `APP_FILTER` → `useGlobalFilters`; throttles por-handler listados corretamente (o de auth nunca existiu); rotas no plural → `/request` singular; removida a alegação de healthcheck `pg_isready` (não há serviço postgres); removida a alegação de check de 32 chars no secret (não implementado — registrado como M1); contagens de testes atualizadas (API 243, Web 76); `Remaining Items` expandido de 1 para 9 itens com lacunas reais (órfãos de storage, Budget/Rating sem superfície, ausência de e2e, error boundaries, logout sem revogação). |
 | 2026-10-08 | WORKER_FLOW: orçamentos (`Budget`/`BudgetStatus`), avaliação (`Rating`), bloqueios por prestador/empresa (`CondominiumRestriction`), vínculo empresa↔prestador (`CompanyMembership`) e cadastro de empresas. Atalhos de status do síndico e reabrir `BUDGETING→OPEN` removidos. M3 (orçamento/avaliação sem superfície) resolvido; índice `User(companyId)` removido; 21 `@@index`; suítes API 29/404 e web 15/140. |
+| 2026-10-27 | Logout agora revoga a sessão atual no GoTrue (`scope=local`), tenta renovar um access token expirado usando o refresh cookie e sempre limpa os cookies locais. |

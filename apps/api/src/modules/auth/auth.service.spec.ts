@@ -38,6 +38,7 @@ const mockAdminClient = {
   auth: {
     admin: {
       updateUserById: jest.fn(),
+      signOut: jest.fn(),
     },
   },
 };
@@ -362,6 +363,56 @@ describe('AuthService', () => {
       await expect(service.refresh('expired-token')).rejects.toThrow(
         UnauthorizedException,
       );
+    });
+  });
+
+  describe('logout', () => {
+    it('revokes only the current Supabase session using the access token', async () => {
+      admin.signOut.mockResolvedValue({ error: null });
+
+      await service.logout('access-token', 'refresh-token');
+
+      expect(admin.signOut).toHaveBeenCalledWith('access-token', 'local');
+      expect(anon.refreshSession).not.toHaveBeenCalled();
+    });
+
+    it('refreshes an expired access token and revokes the refreshed session', async () => {
+      admin.signOut
+        .mockResolvedValueOnce({ error: { message: 'JWT expired' } })
+        .mockResolvedValueOnce({ error: null });
+      anon.refreshSession.mockResolvedValue({
+        data: {
+          session: {
+            access_token: 'new-access-token',
+            refresh_token: 'rotated-refresh-token',
+          },
+          user: { id: '1' },
+        },
+        error: null,
+      });
+
+      await service.logout('expired-access-token', 'refresh-token');
+
+      expect(anon.refreshSession).toHaveBeenCalledWith({
+        refresh_token: 'refresh-token',
+      });
+      expect(admin.signOut).toHaveBeenNthCalledWith(
+        1,
+        'expired-access-token',
+        'local',
+      );
+      expect(admin.signOut).toHaveBeenNthCalledWith(
+        2,
+        'new-access-token',
+        'local',
+      );
+    });
+
+    it('does nothing when both cookies are absent', async () => {
+      await service.logout(null, null);
+
+      expect(admin.signOut).not.toHaveBeenCalled();
+      expect(anon.refreshSession).not.toHaveBeenCalled();
     });
   });
 

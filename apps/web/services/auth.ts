@@ -91,6 +91,6 @@ export async function getMeService(): Promise<IUser> {
 export async function logoutService(): Promise<void> {
   await api.post("/auth/logout");
   if (typeof window !== "undefined") {
-    window.location.href = "/login";
+    window.location.replace("/login");
   }
 }

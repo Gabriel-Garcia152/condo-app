@@ -12,6 +12,14 @@
     "dev": "turbo run dev"
   },
   "dependencies": {},
+  "overrides": {
+    "body-parser": "2.4.0",
+    "fast-uri": "3.1.9",
+    "multer": "2.5.0",
+    "@nestjs/swagger": {
+      "js-yaml": "5.5.0"
+    }
+  },
   "devDependencies": {
     "@nestjs/cli": "^11.0.0",
     "turbo": "^2.10.2"
