@@ -16,8 +16,10 @@ import {
 } from '@condo-app/shared-types';
 import type { ICreateUserInput } from '@condo-app/shared-types';
 import { ValidateCondominiumScope } from '../../../common/validators/condominium-scope.validator';
-
-const PASSWORD_REGEX = /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d).{8,}$/;
+import {
+  PASSWORD_MESSAGE,
+  PASSWORD_REGEX,
+} from '../../../common/validators/password.constants';
 
 /**
  * `platformRole` e `condominiumId` são mutuamente exclusivos (ver
@@ -53,10 +55,7 @@ export class CreateUserDto implements ICreateUserInput {
     description:
       'Mínimo 8 caracteres, com pelo menos 1 maiúscula, 1 minúscula e 1 dígito',
   })
-  @Matches(PASSWORD_REGEX, {
-    message:
-      'A senha deve ter no mínimo 8 caracteres, com pelo menos 1 letra maiúscula, 1 minúscula e 1 dígito',
-  })
+  @Matches(PASSWORD_REGEX, { message: PASSWORD_MESSAGE })
   password!: string;
 
   @ApiPropertyOptional({

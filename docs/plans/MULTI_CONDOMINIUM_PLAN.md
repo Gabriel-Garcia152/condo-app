@@ -480,6 +480,12 @@ só é verdadeira para quem **não** tem condomínio aprovado:
 - Não há troca automática de condomínio ao aprovar: aprovação é do síndico receptor, e o
   usuário troca pelo menu da sidebar quando quiser (seção 3).
 
+**Revisão 2026-11-03.** O cadastro público deixou de pedir `condominiumId`: `POST /auth/register`
+recebe só `{ name, email, password }` e o trigger cria apenas o `User`. A escolha do condomínio
+e a solicitação de entrada passam a acontecer sempre depois do login, pela tela de bloqueio do
+painel (`PendingApproval`), reutilizando o mesmo `join()` desta seção. A criação administrativa
+(`POST /users`) continua exigindo condomínio.
+
 ### 6.2 Navegação: um único ponto de troca de condomínio
 
 **Diagnóstico de UI (2026-09-28).** A primeira entrega da §6.1 colocou o par *trocar condomínio

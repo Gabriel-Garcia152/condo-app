@@ -133,8 +133,8 @@ Frontend Next.js com formulários de login/cadastro, dashboard com avatar do usu
 
 Autenticação via **Supabase Auth (GoTrue)** — Supabase é a fonte de identidade (`auth.users`); o frontend nunca vê tokens, apenas cookies HttpOnly definidos pela API.
 
-1. Usuário acessa `/register` — a API chama `POST /auth/register` e retorna `{ email, message }`; o email de confirmação é enviado pelo GoTrue (Inbucket em dev, SMTP em prod).
-2. Usuário confirma o email pelo link (`/auth/callback`) e acessa `/login` — `POST /auth/login` valida no GoTrue.
+1. Usuário acessa `/register` — a API chama `POST /auth/register` com `{ name, email, password }` e retorna `{ email, message }`; o email de confirmação é enviado pelo GoTrue (Inbucket em dev, SMTP em prod). O condomínio **não** é escolhido no cadastro.
+2. Usuário confirma o email pelo link (`/auth/callback`) e acessa `/login` — `POST /auth/login` valida no GoTrue. Sem vínculo, o painel oferece a busca de condomínio e o pedido de entrada (`POST /condominium/:id/join`).
 3. API define cookies HttpOnly `auth-token` (access, ~1h) e `auth-refresh-token` (refresh, ~30d).
 4. Frontend usa `withCredentials: true` — cookies enviados automaticamente; em 401 o axios tenta refresh via `POST /auth/refresh` (com promise lock) antes de redirecionar.
 5. Middleware do Next.js verifica o cookie e protege rotas como `/dashboard`.

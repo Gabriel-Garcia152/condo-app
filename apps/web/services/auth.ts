@@ -1,6 +1,6 @@
 import {
   ILoginInput,
-  ICreateUserInput,
+  IRegisterInput,
   IAuthResponse,
   IRegisterResult,
   IForgotPasswordInput,
@@ -22,7 +22,7 @@ export async function loginService(data: ILoginInput): Promise<IAuthResponse> {
  * Registra um novo usuário. A conta fica pendente até a confirmação do e-mail.
  */
 export async function registerService(
-  data: ICreateUserInput
+  data: IRegisterInput
 ): Promise<IRegisterResult> {
   const response = await api.post<IRegisterResult>("/auth/register", data);
   return response.data;

@@ -103,8 +103,6 @@ describe("registerService", () => {
       name: "Test User",
       email: "test@condo.app",
       password: "123456",
-      role: "RESIDENT" as const,
-      condominiumId: "4b0be639-7384-4ca8-90be-2cf1fcdb2612",
     };
 
     const result = await registerService(input);
@@ -128,8 +126,6 @@ describe("registerService", () => {
         name: "Test",
         email: "existing@condo.app",
         password: "123456",
-        role: "RESIDENT",
-        condominiumId: "4b0be639-7384-4ca8-90be-2cf1fcdb2612",
       }),
     ).rejects.toMatchObject(error);
   });
@@ -139,7 +135,9 @@ describe("registerService", () => {
       response: {
         status: 400,
         data: {
-          message: ["condominiumId must be a UUID"],
+          message: [
+            "A senha deve ter no mínimo 8 caracteres, com pelo menos 1 letra maiúscula, 1 minúscula e 1 dígito",
+          ],
           error: "Bad Request",
           statusCode: 400,
         },
@@ -151,9 +149,7 @@ describe("registerService", () => {
       registerService({
         name: "Test",
         email: "test@condo.app",
-        password: "123456",
-        role: "RESIDENT",
-        condominiumId: "invalid",
+        password: "123",
       }),
     ).rejects.toMatchObject(error);
   });
@@ -369,14 +365,14 @@ describe("getRegisterErrorMessage", () => {
         status: 400,
         data: {
           message: [
-            "condominiumId must be a UUID",
+            "email must be an email",
             "password must be longer than or equal to 6 characters",
           ],
         },
       },
     };
     const msg = getRegisterErrorMessage(err);
-    expect(msg).toContain("ID do Condominio");
+    expect(msg).toContain("E-mail");
     expect(msg).toContain("Senha");
   });
 

@@ -11,8 +11,8 @@ import { ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger';
 import type { Request, Response } from 'express';
 import { ConfigService } from '@nestjs/config';
 import { AuthService } from './auth.service';
-import { CreateUserDto } from '../users/dto/create-user.dto';
 import { LoginDto } from '../users/dto/login.dto';
+import { RegisterDto } from './dto/register.dto';
 import { ForgotPasswordDto } from './dto/forgot-password.dto';
 import { ResetPasswordDto } from './dto/reset-password.dto';
 import { VerifyEmailDto } from './dto/verify-email.dto';
@@ -38,7 +38,7 @@ export class AuthController {
   })
   @ApiResponse({ status: 201, type: RegisterResultDto })
   @ApiResponse({ status: 409, description: 'Dados inválidos ou já utilizados' })
-  async register(@Body() dto: CreateUserDto): Promise<RegisterResultDto> {
+  async register(@Body() dto: RegisterDto): Promise<RegisterResultDto> {
     return this.authService.register(dto);
   }
 

@@ -94,8 +94,6 @@ describe('AuthController', () => {
         name: 'Test User',
         email: 'test@example.com',
         password: 'Password123',
-        role: CondominiumRole.RESIDENT,
-        condominiumId: 'condo1',
       };
 
       const result = await controller.register(dto);

@@ -10,13 +10,12 @@ import {
   WarningCircle,
   CheckCircle,
 } from "@phosphor-icons/react";
-import type { ICreateUserInput } from "@condo-app/shared-types";
+import type { IRegisterInput } from "@condo-app/shared-types";
 import { getRegisterErrorMessage } from "@/lib/error-handler";
 import { useAuth } from "@/providers/auth-context";
 import { resendConfirmationService } from "@/services/auth";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { CondominiumSearch } from "@/components/condominium/condominium-search";
 import {
   Card,
   CardContent,
@@ -33,7 +32,6 @@ export function RegisterForm() {
     email: string;
     password: string;
     confirmPassword: string;
-    condominiumId?: string;
   }>({
     name: "",
     email: "",
@@ -71,14 +69,10 @@ export function RegisterForm() {
     setIsLoading(true);
 
     try {
-      const payload: ICreateUserInput = {
+      const payload: IRegisterInput = {
         name: formData.name,
         email: formData.email,
         password: formData.password,
-        role: "RESIDENT",
-        ...(formData.condominiumId
-          ? { condominiumId: formData.condominiumId }
-          : {}),
       };
       const result = await register(payload);
       setRegisteredEmail(result.email);
@@ -272,15 +266,6 @@ export function RegisterForm() {
               )}
             </button>
           </div>
-
-          <CondominiumSearch
-            onSelect={(condominium) =>
-              setFormData((prev) => ({
-                ...prev,
-                condominiumId: condominium?.id,
-              }))
-            }
-          />
 
           <Button type="submit" className="w-full mt-2" isLoading={isLoading}>
             Cadastrar

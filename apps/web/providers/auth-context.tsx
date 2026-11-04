@@ -12,7 +12,7 @@ import { usePathname } from "next/navigation";
 import type {
   IUser,
   ILoginInput,
-  ICreateUserInput,
+  IRegisterInput,
   IRegisterResult,
   IVerifyEmailInput,
 } from "@condo-app/shared-types";
@@ -30,7 +30,7 @@ interface AuthContextType {
   isAuthenticated: boolean;
   isLoading: boolean;
   login: (data: ILoginInput) => Promise<void>;
-  register: (data: ICreateUserInput) => Promise<IRegisterResult>;
+  register: (data: IRegisterInput) => Promise<IRegisterResult>;
   verifyEmail: (data: IVerifyEmailInput) => Promise<void>;
   logout: () => void;
   updateUser: (data: Partial<IUser>) => void;
@@ -74,7 +74,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setUser(response.user);
   }, []);
 
-  const register = useCallback(async (data: ICreateUserInput) => {
+  const register = useCallback(async (data: IRegisterInput) => {
     // Confirmação de e-mail habilitada: o register não abre sessão.
     return registerService(data);
   }, []);

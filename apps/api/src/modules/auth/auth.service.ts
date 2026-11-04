@@ -14,8 +14,8 @@ import {
   SUPABASE_ADMIN_CLIENT,
   SUPABASE_ANON_CLIENT,
 } from './supabase/supabase.constants';
-import { CreateUserDto } from '../users/dto/create-user.dto';
 import { LoginDto } from '../users/dto/login.dto';
+import { RegisterDto } from './dto/register.dto';
 import { ResetPasswordDto } from './dto/reset-password.dto';
 import { VerifyEmailDto } from './dto/verify-email.dto';
 import { AuthResponseDto } from './dto/auth-response.dto';
@@ -38,10 +38,8 @@ export class AuthService {
 
   private readonly logger = new Logger(AuthService.name);
 
-  async register(dto: CreateUserDto): Promise<RegisterResultDto> {
+  async register(dto: RegisterDto): Promise<RegisterResultDto> {
     const userMetadata: Record<string, string> = { name: dto.name };
-    if (dto.condominiumId) userMetadata.condominiumId = dto.condominiumId;
-    if (dto.companyId) userMetadata.companyId = dto.companyId;
 
     const redirectTo = `${this.configService.get<string>(
       'WEB_APP_URL',

@@ -226,7 +226,7 @@ CREATE TRIGGER on_auth_user_updated
 ### 6. Frontend — `apps/web`
 
 - **`lib/axios.ts`**: interceptor de 401 passa a tentar `POST /api/auth/refresh` antes do logout, **com fila (promise lock)** — requisições concorrentes que recebem 401 aguardam a **mesma** chamada de refresh (uma única em andamento por vez) e repetem o request original; evita refreshes duplicados que invalidariam a sessão do GoTrue. São duas instâncias do Axios (`api` e `refreshApi`) para que o refresh não dispare o próprio interceptor.
-- **`condominiumId` no cadastro**: o web **não** chama `signUp` diretamente — faz `POST /auth/register` e a **API** monta o `user_metadata` a partir do `CreateUserDto` antes de chamar `signUp`, para o trigger injetar `public.users` (usuário + membership).
+- **`condominiumId` no cadastro**: o web **não** chama `signUp` diretamente — faz `POST /auth/register`. **Revisão 2026-11-03:** o cadastro público passou a enviar apenas `{ name, email, password }`; o trigger cria somente `public.users` (sem membership) e o vínculo é solicitado depois do login via `POST /condominium/:id/join`.
 - **Confirm email ligado:** `signUp` não devolve sessão/access token — `auth-context` e o
   `register-form` ganham estado "verifique a caixa de entrada" (sem redirect imediato para
   `/dashboard`).

@@ -245,7 +245,7 @@ Registro, login, refresh, verificação de e-mail, reenvio e reset/recovery dele
 - **Confirm email ligado** (`enable_confirmations`): `signUp` não abre sessão; resposta tem estado
   "verifique seu e-mail"; rotas `/auth/callback`, `/forgot-password`, `/reset-password`
 - **Triggers** (`public.handle_new_user`/`handle_auth_user_update`) sincronizam
-  `auth.users → public.users` (cria `User` + `CondominiumMembership(PENDING)` atômicos;
+  `auth.users → public.users` (cria só `User` no cadastro público; `CondominiumMembership(PENDING)` nasce no `join`;
   reflete `email_confirmed_at → emailVerified`)
 - **Sincronização pós-signup**: `User` é criado pelo trigger com papel default; roles
   (`GlobalRole`/`CondominiumRole`, incl. `WORKER`) e vínculos (membership de condomínio e
@@ -416,12 +416,12 @@ Os endpoints `/auth/*` **não** têm override próprio — ver *Remaining Items*
 
 ### Auth Flow (Supabase / GoTrue)
 
-1. `POST /auth/register` → `auth.signUp` (client anon) → cria usuário em `auth.users`; trigger
-   `on_auth_user_created` insere `public.users` + `CondominiumMembership(PENDING)`;
+1. `POST /auth/register` → `auth.signUp` (client anon) com `{ name, email, password }` → cria usuário em `auth.users`; trigger
+   `on_auth_user_created` insere `public.users` (sem condomínio/membership);
    GoTrue envia e-mail de confirmação → estado "verifique seu e-mail" na UI
 2. Confirmação: link no e-mail → `/auth/callback` (troca token/OTP) → `emailVerified` sincronizado
    pelo trigger `on_auth_user_updated`
-3. `POST /auth/login` → `signInWithPassword` → cookies `auth-token` (1h) + `auth-refresh-token` (30d)
+3. `POST /auth/login` → `signInWithPassword` → cookies `auth-token` (1h) + `auth-refresh-token` (30d). Sem vínculo, o painel oferece a busca e `POST /condominium/:id/join` (membership `PENDING`)
 4. `POST /auth/refresh` → rotaciona refresh token e re-seta os dois cookies
 5. `JwtStrategy` valida o access token por **JWKS com fallback HS256**; carrega usuário do Prisma
    por `sub`; checa `isActive` + membership

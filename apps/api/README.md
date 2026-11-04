@@ -178,7 +178,7 @@ npm run build && npm run start:prod   # produção
 ## Endpoints principais
 
 ### Autenticação
-- `POST /auth/register` — cadastro via Supabase `signUp` (envia e-mail de confirmação) (público)
+- `POST /auth/register` — cadastro via Supabase `signUp` com `{ name, email, password }` (envia e-mail de confirmação; o condomínio é escolhido depois via `POST /condominium/:id/join`) (público)
 - `POST /auth/verify-email` — valida token de confirmação de e-mail (público)
 - `POST /auth/resend-confirmation` — reenvia o e-mail de confirmação (público)
 - `POST /auth/login` — login (define access token + refresh token em cookies httpOnly; não retorna tokens no corpo) (público)
