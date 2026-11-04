@@ -383,7 +383,7 @@ sumir junto com o condomínio.
 - `N:1` → `Condominium` (condomínio solicitado)
 
 **Ciclo de vida:**
-- Trigger `public.handle_new_user()` cria o vínculo como `PENDING` no mesmo `signup` (a partir de `raw_user_meta_data->>'condominiumId'`), quando o condomínio é informado
+- Trigger `public.handle_new_user()` cria o vínculo como `PENDING` no mesmo `signup` (a partir de `raw_user_meta_data->>'condominiumId'`), quando o condomínio é informado. O cadastro público não envia mais esse metadata: nesse caso o trigger cria só o `User`, e o vínculo nasce depois via `POST /condominium/:id/join`
 - `POST /condominium/:id/join` cria (ou reenvia) o vínculo como `PENDING` para usuários cujo papel efetivo é `RESIDENT` ou `SYNDIC`; quem já tem outro condomínio pode pedir entrada em mais um, e quem já está `APPROVED` naquele condomínio recebe `APPROVED` de volta sem alterar nada. O vínculo nasce sempre como `RESIDENT` — a promoção a `SYNDIC` é do condomínio receptor, na aprovação
 - `PATCH /users/:id/access` transiciona para `APPROVED` ou `REJECTED`. `User.condominiumId` só muda
   quando está vazio, e nessa caso passa a ser o **condomínio recém-aprovado** — é o que a pessoa

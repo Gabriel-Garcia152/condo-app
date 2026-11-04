@@ -121,9 +121,6 @@ describe('AuthService', () => {
         name: 'Test User',
         email: 'test@example.com',
         password: 'Password123',
-        role: CondominiumRole.RESIDENT,
-        condominiumId: 'condo1',
-        companyId: 'company1',
       };
 
       const result = await service.register(dto);
@@ -132,11 +129,7 @@ describe('AuthService', () => {
         email: dto.email,
         password: dto.password,
         options: {
-          data: {
-            name: dto.name,
-            condominiumId: dto.condominiumId,
-            companyId: dto.companyId,
-          },
+          data: { name: dto.name },
           emailRedirectTo: 'http://localhost:3001/auth/callback',
         },
       });
@@ -146,7 +139,7 @@ describe('AuthService', () => {
       });
     });
 
-    it('should omit condominiumId/companyId from metadata when not provided', async () => {
+    it('should not create condominium membership metadata on public registration', async () => {
       anon.signUp.mockResolvedValue({
         data: { user: { id: '1' } },
         error: null,
@@ -156,17 +149,17 @@ describe('AuthService', () => {
         name: 'Test User',
         email: 'test@example.com',
         password: 'Password123',
-        role: CondominiumRole.RESIDENT,
       });
 
-      expect(anon.signUp).toHaveBeenCalledWith({
-        email: 'test@example.com',
-        password: 'Password123',
-        options: {
-          data: { name: 'Test User' },
-          emailRedirectTo: 'http://localhost:3001/auth/callback',
-        },
-      });
+      const signUpCall = (
+        anon.signUp.mock.calls as Array<
+          [{ options: { data: Record<string, unknown> } }]
+        >
+      )[0][0];
+      const metadata = signUpCall.options.data;
+      expect(metadata).toEqual({ name: 'Test User' });
+      expect(metadata).not.toHaveProperty('condominiumId');
+      expect(metadata).not.toHaveProperty('companyId');
     });
 
     it('should throw ConflictException if email is already registered', async () => {
@@ -182,7 +175,6 @@ describe('AuthService', () => {
           name: 'Test User',
           email: 'test@example.com',
           password: 'Password123',
-          role: CondominiumRole.RESIDENT,
         }),
       ).rejects.toThrow(ConflictException);
     });
@@ -197,7 +189,6 @@ describe('AuthService', () => {
         name: 'Test User',
         email: 'test@example.com',
         password: 'Password123',
-        role: CondominiumRole.RESIDENT,
       });
 
       await expect(promise).rejects.toThrow(BadRequestException);

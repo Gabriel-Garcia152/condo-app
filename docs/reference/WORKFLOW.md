@@ -205,7 +205,7 @@ flowchart TD
 flowchart TD
     A[Usuário envia /register] --> B["POST /auth/register"]
     B --> C[GoTrue cria em auth.users<br/>e envia e-mail de confirmação]
-    C --> D[Trigger on_auth_user_created<br/>cria public.User + Membership PENDING]
+    C --> D[Trigger on_auth_user_created<br/>cria public.User (sem membership)]
     D --> E["UI mostra 'verifique seu e-mail'<br/>(sessão NÃO é aberta)"]
     E --> F["Usuário clica no link<br/>(Inbucket em dev :54324)"]
     F --> G["/auth/callback?token=..&email=..&type=email"]

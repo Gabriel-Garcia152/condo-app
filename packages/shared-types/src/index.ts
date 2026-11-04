@@ -1,5 +1,6 @@
 export type {
   ICreateUserInput,
+  IRegisterInput,
   ICreateUserMembershipInput,
   IUpdateUserInput,
   ICreateCondominiumInput,

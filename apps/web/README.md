@@ -107,7 +107,7 @@ apps/web/
 | Rota | Descrição | Acesso |
 |------|-----------|--------|
 | `/login` | Login | Público |
-| `/register` | Cadastro | Público |
+| `/register` | Cadastro (sem condomínio; vínculo após o login) | Público |
 | `/forgot-password` | Recuperação de senha | Público |
 | `/reset-password` | Redefinição de senha | Público |
 | `/auth/callback` | Confirmação de e-mail / troca de token | Público |
