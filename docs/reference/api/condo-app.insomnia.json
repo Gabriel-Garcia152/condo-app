@@ -21,10 +21,8 @@
         "userId": "",
         "requestId": "",
         "attachmentId": "",
-        "filename": "",
         "companyId": "",
         "budgetId": "",
-        "workerId": "",
         "restrictionId": ""
       }
     },
@@ -65,18 +63,12 @@
       "name": "Attachments"
     },
     {
-      "_type": "request_group",
-      "_id": "5eba00fe-b150-4ef3-854b-58bbe71a0fb9",
-      "parentId": "0dc890b8-6948-40a3-83bf-b0401dc97339",
-      "name": "Uploads"
-    },
-    {
       "_type": "request",
       "_id": "8c01fb60-1a48-4fd7-8847-22cfbf789608",
       "parentId": "45100cce-c1d7-4ac0-8411-2d368daa2f92",
       "name": "Root (hello)",
       "method": "GET",
-      "url": "http://localhost:3000/",
+      "url": "{{ baseUrl }}/",
       "parameters": [],
       "headers": [
         {
@@ -93,7 +85,7 @@
       "parentId": "45100cce-c1d7-4ac0-8411-2d368daa2f92",
       "name": "Liveness",
       "method": "GET",
-      "url": "http://localhost:3000/health/live",
+      "url": "{{ baseUrl }}/health/live",
       "parameters": [],
       "headers": [
         {
@@ -110,7 +102,7 @@
       "parentId": "45100cce-c1d7-4ac0-8411-2d368daa2f92",
       "name": "Readiness (DB)",
       "method": "GET",
-      "url": "http://localhost:3000/health",
+      "url": "{{ baseUrl }}/health",
       "parameters": [],
       "headers": [
         {
@@ -127,7 +119,7 @@
       "parentId": "45100cce-c1d7-4ac0-8411-2d368daa2f92",
       "name": "Readiness (alias)",
       "method": "GET",
-      "url": "http://localhost:3000/health/ready",
+      "url": "{{ baseUrl }}/health/ready",
       "parameters": [],
       "headers": [
         {
@@ -144,7 +136,7 @@
       "parentId": "b8482489-d00f-4824-8655-a6d608427dfb",
       "name": "Register",
       "method": "POST",
-      "url": "http://localhost:3000/auth/register",
+      "url": "{{ baseUrl }}/auth/register",
       "parameters": [],
       "headers": [
         {
@@ -159,7 +151,7 @@
       "authentication": {},
       "body": {
         "mimeType": "application/json",
-        "text": "{\n  \"name\": \"Novo Morador\",\n  \"email\": \"morador2@condo.app\",\n  \"password\": \"SenhaSegura123\",\n  \"role\": \"RESIDENT\"\n}"
+        "text": "{\n  \"name\": \"Novo Morador\",\n  \"email\": \"morador2@condo.app\",\n  \"password\": \"SenhaSegura123\"\n}"
       },
       "description": "Cria conta com email de confirmação (GoTrue). Responde { email, message } sem abrir sessão. O email cai no Inbucket em dev (http://localhost:54324)."
     },
@@ -169,7 +161,7 @@
       "parentId": "b8482489-d00f-4824-8655-a6d608427dfb",
       "name": "Login",
       "method": "POST",
-      "url": "http://localhost:3000/auth/login",
+      "url": "{{ baseUrl }}/auth/login",
       "parameters": [],
       "headers": [
         {
@@ -194,7 +186,7 @@
       "parentId": "b8482489-d00f-4824-8655-a6d608427dfb",
       "name": "Refresh",
       "method": "POST",
-      "url": "http://localhost:3000/auth/refresh",
+      "url": "{{ baseUrl }}/auth/refresh",
       "parameters": [],
       "headers": [
         {
@@ -211,7 +203,7 @@
       "parentId": "b8482489-d00f-4824-8655-a6d608427dfb",
       "name": "Logout",
       "method": "POST",
-      "url": "http://localhost:3000/auth/logout",
+      "url": "{{ baseUrl }}/auth/logout",
       "parameters": [],
       "headers": [
         {
@@ -228,7 +220,7 @@
       "parentId": "b8482489-d00f-4824-8655-a6d608427dfb",
       "name": "Verify Email",
       "method": "POST",
-      "url": "http://localhost:3000/auth/verify-email",
+      "url": "{{ baseUrl }}/auth/verify-email",
       "parameters": [],
       "headers": [
         {
@@ -253,7 +245,7 @@
       "parentId": "b8482489-d00f-4824-8655-a6d608427dfb",
       "name": "Resend Confirmation",
       "method": "POST",
-      "url": "http://localhost:3000/auth/resend-confirmation",
+      "url": "{{ baseUrl }}/auth/resend-confirmation",
       "parameters": [],
       "headers": [
         {
@@ -278,7 +270,7 @@
       "parentId": "b8482489-d00f-4824-8655-a6d608427dfb",
       "name": "Forgot Password",
       "method": "POST",
-      "url": "http://localhost:3000/auth/forgot-password",
+      "url": "{{ baseUrl }}/auth/forgot-password",
       "parameters": [],
       "headers": [
         {
@@ -303,7 +295,7 @@
       "parentId": "b8482489-d00f-4824-8655-a6d608427dfb",
       "name": "Reset Password",
       "method": "POST",
-      "url": "http://localhost:3000/auth/reset-password",
+      "url": "{{ baseUrl }}/auth/reset-password",
       "parameters": [],
       "headers": [
         {
@@ -328,7 +320,7 @@
       "parentId": "e4f406b2-c48f-4873-8876-b93ca6744626",
       "name": "GET /users/me",
       "method": "GET",
-      "url": "http://localhost:3000/users/me",
+      "url": "{{ baseUrl }}/users/me",
       "parameters": [],
       "headers": [
         {
@@ -345,7 +337,7 @@
       "parentId": "e4f406b2-c48f-4873-8876-b93ca6744626",
       "name": "PATCH /users/me",
       "method": "PATCH",
-      "url": "http://localhost:3000/users/me",
+      "url": "{{ baseUrl }}/users/me",
       "parameters": [],
       "headers": [
         {
@@ -370,7 +362,7 @@
       "parentId": "e4f406b2-c48f-4873-8876-b93ca6744626",
       "name": "PATCH /users/me/avatar",
       "method": "PATCH",
-      "url": "http://localhost:3000/users/me/avatar",
+      "url": "{{ baseUrl }}/users/me/avatar",
       "parameters": [],
       "headers": [
         {
@@ -403,7 +395,7 @@
       "parentId": "e4f406b2-c48f-4873-8876-b93ca6744626",
       "name": "GET /users",
       "method": "GET",
-      "url": "http://localhost:3000/users",
+      "url": "{{ baseUrl }}/users",
       "parameters": [
         {
           "name": "role",
@@ -436,7 +428,7 @@
       "parentId": "e4f406b2-c48f-4873-8876-b93ca6744626",
       "name": "GET /users/:id",
       "method": "GET",
-      "url": "http://localhost:3000/users/{{userId}}",
+      "url": "{{ baseUrl }}/users/{{userId}}",
       "parameters": [],
       "headers": [
         {
@@ -449,11 +441,28 @@
     },
     {
       "_type": "request",
+      "_id": "bc800cfb-d993-4ddd-8331-f413df699b23",
+      "parentId": "e4f406b2-c48f-4873-8876-b93ca6744626",
+      "name": "GET /users/:id/avatar",
+      "method": "GET",
+      "url": "{{ baseUrl }}/users/{{userId}}/avatar",
+      "parameters": [],
+      "headers": [
+        {
+          "name": "Accept",
+          "value": "application/json"
+        }
+      ],
+      "authentication": {},
+      "description": "Acessa o avatar por link temporário (redirect assinado).\n\nRequer papel: usuário autenticado."
+    },
+    {
+      "_type": "request",
       "_id": "d31c5bae-3d0b-4a33-8ed4-4533539596d3",
       "parentId": "e4f406b2-c48f-4873-8876-b93ca6744626",
       "name": "POST /users",
       "method": "POST",
-      "url": "http://localhost:3000/users",
+      "url": "{{ baseUrl }}/users",
       "parameters": [],
       "headers": [
         {
@@ -468,7 +477,7 @@
       "authentication": {},
       "body": {
         "mimeType": "application/json",
-        "text": "{\n  \"name\": \"Prestador Novo\",\n  \"email\": \"prestador2@condo.app\",\n  \"password\": \"SenhaSegura123\",\n  \"platformRole\": \"WORKER\",\n  \"companyId\": \"{{companyId}}\"\n}"
+        "text": "{\n  \"name\": \"Prestador Novo\",\n  \"email\": \"prestador2@condo.app\",\n  \"password\": \"SenhaSegura123\",\n  \"platformRole\": \"WORKER\",\n  \"companyId\": \"{{companyId}}\",\n  \"trade\": \"ELECTRICAL\",\n  \"phone\": \"11999990000\"\n}"
       },
       "description": "\n\nRequer papel: PLATFORM_ADMIN, SYNDIC."
     },
@@ -478,7 +487,7 @@
       "parentId": "e4f406b2-c48f-4873-8876-b93ca6744626",
       "name": "PATCH /users/:id",
       "method": "PATCH",
-      "url": "http://localhost:3000/users/{{userId}}",
+      "url": "{{ baseUrl }}/users/{{userId}}",
       "parameters": [],
       "headers": [
         {
@@ -503,7 +512,7 @@
       "parentId": "e4f406b2-c48f-4873-8876-b93ca6744626",
       "name": "PATCH /users/:id/access",
       "method": "PATCH",
-      "url": "http://localhost:3000/users/{{userId}}/access",
+      "url": "{{ baseUrl }}/users/{{userId}}/access",
       "parameters": [],
       "headers": [
         {
@@ -528,7 +537,7 @@
       "parentId": "e4f406b2-c48f-4873-8876-b93ca6744626",
       "name": "DELETE /users/:id",
       "method": "DELETE",
-      "url": "http://localhost:3000/users/{{userId}}",
+      "url": "{{ baseUrl }}/users/{{userId}}",
       "parameters": [],
       "headers": [
         {
@@ -545,7 +554,7 @@
       "parentId": "e9348b32-5116-401f-8b79-a3bbf225a008",
       "name": "GET /condominium",
       "method": "GET",
-      "url": "http://localhost:3000/condominium",
+      "url": "{{ baseUrl }}/condominium",
       "parameters": [
         {
           "name": "search",
@@ -568,7 +577,7 @@
       "parentId": "e9348b32-5116-401f-8b79-a3bbf225a008",
       "name": "GET /condominium/:id",
       "method": "GET",
-      "url": "http://localhost:3000/condominium/{{condominiumId}}",
+      "url": "{{ baseUrl }}/condominium/{{condominiumId}}",
       "parameters": [],
       "headers": [
         {
@@ -585,7 +594,7 @@
       "parentId": "e9348b32-5116-401f-8b79-a3bbf225a008",
       "name": "POST /condominium",
       "method": "POST",
-      "url": "http://localhost:3000/condominium",
+      "url": "{{ baseUrl }}/condominium",
       "parameters": [],
       "headers": [
         {
@@ -610,7 +619,7 @@
       "parentId": "e9348b32-5116-401f-8b79-a3bbf225a008",
       "name": "POST /condominium/:id/join",
       "method": "POST",
-      "url": "http://localhost:3000/condominium/{{condominiumId}}/join",
+      "url": "{{ baseUrl }}/condominium/{{condominiumId}}/join",
       "parameters": [],
       "headers": [
         {
@@ -627,7 +636,7 @@
       "parentId": "e9348b32-5116-401f-8b79-a3bbf225a008",
       "name": "PATCH /condominium/:id",
       "method": "PATCH",
-      "url": "http://localhost:3000/condominium/{{condominiumId}}",
+      "url": "{{ baseUrl }}/condominium/{{condominiumId}}",
       "parameters": [],
       "headers": [
         {
@@ -652,7 +661,7 @@
       "parentId": "e9348b32-5116-401f-8b79-a3bbf225a008",
       "name": "DELETE /condominium/:id",
       "method": "DELETE",
-      "url": "http://localhost:3000/condominium/{{condominiumId}}",
+      "url": "{{ baseUrl }}/condominium/{{condominiumId}}",
       "parameters": [],
       "headers": [
         {
@@ -669,7 +678,7 @@
       "parentId": "e9348b32-5116-401f-8b79-a3bbf225a008",
       "name": "GET /condominium/:id/members",
       "method": "GET",
-      "url": "http://localhost:3000/condominium/{{condominiumId}}/members",
+      "url": "{{ baseUrl }}/condominium/{{condominiumId}}/members",
       "parameters": [
         {
           "name": "status",
@@ -692,7 +701,7 @@
       "parentId": "1b200014-4cae-4f59-875e-ecddfbbabbbc",
       "name": "POST /request",
       "method": "POST",
-      "url": "http://localhost:3000/request",
+      "url": "{{ baseUrl }}/request",
       "parameters": [],
       "headers": [
         {
@@ -717,7 +726,7 @@
       "parentId": "1b200014-4cae-4f59-875e-ecddfbbabbbc",
       "name": "GET /request",
       "method": "GET",
-      "url": "http://localhost:3000/request",
+      "url": "{{ baseUrl }}/request",
       "parameters": [
         {
           "name": "status",
@@ -755,7 +764,7 @@
       "parentId": "1b200014-4cae-4f59-875e-ecddfbbabbbc",
       "name": "GET /request/:id",
       "method": "GET",
-      "url": "http://localhost:3000/request/{{requestId}}",
+      "url": "{{ baseUrl }}/request/{{requestId}}",
       "parameters": [],
       "headers": [
         {
@@ -772,7 +781,7 @@
       "parentId": "1b200014-4cae-4f59-875e-ecddfbbabbbc",
       "name": "PATCH /request/:id",
       "method": "PATCH",
-      "url": "http://localhost:3000/request/{{requestId}}",
+      "url": "{{ baseUrl }}/request/{{requestId}}",
       "parameters": [],
       "headers": [
         {
@@ -797,7 +806,7 @@
       "parentId": "1b200014-4cae-4f59-875e-ecddfbbabbbc",
       "name": "PATCH /request/:id/status",
       "method": "PATCH",
-      "url": "http://localhost:3000/request/{{requestId}}/status",
+      "url": "{{ baseUrl }}/request/{{requestId}}/status",
       "parameters": [],
       "headers": [
         {
@@ -822,7 +831,7 @@
       "parentId": "1b200014-4cae-4f59-875e-ecddfbbabbbc",
       "name": "DELETE /request/:id",
       "method": "DELETE",
-      "url": "http://localhost:3000/request/{{requestId}}",
+      "url": "{{ baseUrl }}/request/{{requestId}}",
       "parameters": [],
       "headers": [
         {
@@ -839,7 +848,7 @@
       "parentId": "fd76d59e-e3a7-4c4e-8daf-b976f9dc4011",
       "name": "POST /attachments",
       "method": "POST",
-      "url": "http://localhost:3000/attachments",
+      "url": "{{ baseUrl }}/attachments",
       "parameters": [],
       "headers": [
         {
@@ -866,13 +875,13 @@
             "name": "type",
             "value": "ISSUE_EVIDENCE",
             "description": "ISSUE_EVIDENCE|BUDGET_DOC|WORK_PROOF|INVOICE",
-            "type": "file"
+            "type": "text"
           },
           {
             "name": "requestId",
             "value": "{{requestId}}",
             "description": "UUID da solicitação",
-            "type": "file"
+            "type": "text"
           }
         ]
       },
@@ -884,7 +893,7 @@
       "parentId": "fd76d59e-e3a7-4c4e-8daf-b976f9dc4011",
       "name": "GET /attachments/by-request/:requestId",
       "method": "GET",
-      "url": "http://localhost:3000/attachments/by-request/{{requestId}}",
+      "url": "{{ baseUrl }}/attachments/by-request/{{requestId}}",
       "parameters": [],
       "headers": [
         {
@@ -897,11 +906,28 @@
     },
     {
       "_type": "request",
+      "_id": "1121af49-1f4a-404c-afcb-2128485f119a",
+      "parentId": "fd76d59e-e3a7-4c4e-8daf-b976f9dc4011",
+      "name": "GET /attachments/:id/content",
+      "method": "GET",
+      "url": "{{ baseUrl }}/attachments/{{attachmentId}}/content",
+      "parameters": [],
+      "headers": [
+        {
+          "name": "Accept",
+          "value": "application/json"
+        }
+      ],
+      "authentication": {},
+      "description": "Acessa o conteúdo do anexo por link temporário (redirect assinado).\n\nRequer papel: usuário autenticado."
+    },
+    {
+      "_type": "request",
       "_id": "c12d5196-02a6-4d09-8d6e-1e3b0c8937bb",
       "parentId": "fd76d59e-e3a7-4c4e-8daf-b976f9dc4011",
       "name": "DELETE /attachments/:id",
       "method": "DELETE",
-      "url": "http://localhost:3000/attachments/{{attachmentId}}",
+      "url": "{{ baseUrl }}/attachments/{{attachmentId}}",
       "parameters": [],
       "headers": [
         {
@@ -914,28 +940,11 @@
     },
     {
       "_type": "request",
-      "_id": "55cc0267-71f3-4776-8e54-15e814db7161",
-      "parentId": "5eba00fe-b150-4ef3-854b-58bbe71a0fb9",
-      "name": "GET /uploads/:filename",
-      "method": "GET",
-      "url": "http://localhost:3000/uploads/{{filename}}",
-      "parameters": [],
-      "headers": [
-        {
-          "name": "Accept",
-          "value": "application/json"
-        }
-      ],
-      "authentication": {},
-      "description": "Arquivo estático protegido por JWT (cookies). Precisa do cookie auth-token setado pelo login."
-    },
-    {
-      "_type": "request",
       "_id": "e5f77596-b709-49ac-8b54-ce7ce35074ea",
       "parentId": "e4f406b2-c48f-4873-8876-b93ca6744626",
       "name": "GET /users/me/condominiums",
       "method": "GET",
-      "url": "http://localhost:3000/users/me/condominiums",
+      "url": "{{ baseUrl }}/users/me/condominiums",
       "parameters": [],
       "headers": [
         {
@@ -957,7 +966,7 @@
       "parentId": "e4f406b2-c48f-4873-8876-b93ca6744626",
       "name": "PATCH /users/me/active-condominium",
       "method": "PATCH",
-      "url": "http://localhost:3000/users/me/active-condominium",
+      "url": "{{ baseUrl }}/users/me/active-condominium",
       "parameters": [],
       "headers": [
         {
@@ -983,7 +992,7 @@
       "parentId": "e4f406b2-c48f-4873-8876-b93ca6744626",
       "name": "POST /users/:id/memberships",
       "method": "POST",
-      "url": "http://localhost:3000/users/{{userId}}/memberships",
+      "url": "{{ baseUrl }}/users/{{userId}}/memberships",
       "parameters": [],
       "headers": [
         {
@@ -1009,7 +1018,7 @@
       "parentId": "e4f406b2-c48f-4873-8876-b93ca6744626",
       "name": "DELETE /users/:id/memberships/:condominiumId",
       "method": "DELETE",
-      "url": "http://localhost:3000/users/{{userId}}/memberships/{{condominiumId}}",
+      "url": "{{ baseUrl }}/users/{{userId}}/memberships/{{condominiumId}}",
       "parameters": [],
       "headers": [
         {

@@ -138,7 +138,7 @@
             "description": "Cria conta com email de confirmação (GoTrue). Responde { email, message } sem abrir sessão. O email cai no Inbucket em dev (http://localhost:54324).",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"name\": \"Novo Morador\",\n  \"email\": \"morador2@condo.app\",\n  \"password\": \"SenhaSegura123\",\n  \"role\": \"RESIDENT\"\n}",
+              "raw": "{\n  \"name\": \"Novo Morador\",\n  \"email\": \"morador2@condo.app\",\n  \"password\": \"SenhaSegura123\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -495,6 +495,32 @@
           "response": []
         },
         {
+          "name": "GET /users/:id/avatar",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/users/{{userId}}/avatar",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "users",
+                "{{userId}}",
+                "avatar"
+              ],
+              "variable": []
+            },
+            "description": "Acessa o avatar por link temporário (redirect assinado).\n\nRequer papel: usuário autenticado."
+          },
+          "response": []
+        },
+        {
           "name": "GET /users",
           "request": {
             "method": "GET",
@@ -612,7 +638,7 @@
             "description": "\n\nRequer papel: PLATFORM_ADMIN, SYNDIC.",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"name\": \"Prestador Novo\",\n  \"email\": \"prestador2@condo.app\",\n  \"password\": \"SenhaSegura123\",\n  \"platformRole\": \"WORKER\",\n  \"companyId\": \"{{companyId}}\"\n}",
+              "raw": "{\n  \"name\": \"Prestador Novo\",\n  \"email\": \"prestador2@condo.app\",\n  \"password\": \"SenhaSegura123\",\n  \"platformRole\": \"WORKER\",\n  \"companyId\": \"{{companyId}}\",\n  \"trade\": \"ELECTRICAL\",\n  \"phone\": \"11999990000\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -1889,6 +1915,32 @@
           "response": []
         },
         {
+          "name": "GET /attachments/:id/content",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/attachments/{{attachmentId}}/content",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "attachments",
+                "{{attachmentId}}",
+                "content"
+              ],
+              "variable": []
+            },
+            "description": "Acessa o conteúdo do anexo por link temporário (redirect assinado).\n\nRequer papel: usuário autenticado."
+          },
+          "response": []
+        },
+        {
           "name": "DELETE /attachments/:id",
           "request": {
             "method": "DELETE",
@@ -1910,36 +1962,6 @@
               "variable": []
             },
             "description": "\n\nRequer papel: RESIDENT, SYNDIC, PLATFORM_ADMIN.\n\nRetorna: 204 No Content."
-          },
-          "response": []
-        }
-      ]
-    },
-    {
-      "name": "Uploads",
-      "item": [
-        {
-          "name": "GET /uploads/:filename",
-          "request": {
-            "method": "GET",
-            "header": [
-              {
-                "key": "Accept",
-                "value": "application/json"
-              }
-            ],
-            "url": {
-              "raw": "{{baseUrl}}/uploads/{{filename}}",
-              "host": [
-                "{{baseUrl}}"
-              ],
-              "path": [
-                "uploads",
-                "{{filename}}"
-              ],
-              "variable": []
-            },
-            "description": "Arquivo estático protegido por JWT (cookies). Precisa do cookie auth-token setado pelo login."
           },
           "response": []
         }
@@ -1968,7 +1990,15 @@
       "value": ""
     },
     {
-      "key": "filename",
+      "key": "companyId",
+      "value": ""
+    },
+    {
+      "key": "budgetId",
+      "value": ""
+    },
+    {
+      "key": "restrictionId",
       "value": ""
     }
   ]
