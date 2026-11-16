@@ -17,6 +17,11 @@ import { RatingModule } from './modules/rating/rating.module';
 import { RestrictionModule } from './modules/restriction/restriction.module';
 import { CompanyModule } from './modules/company/company.module';
 
+function envNumber(name: string, fallback: number): number {
+  const value = Number(process.env[name]);
+  return Number.isFinite(value) && value > 0 ? value : fallback;
+}
+
 @Module({
   imports: [
     ConfigModule.forRoot({
@@ -26,13 +31,13 @@ import { CompanyModule } from './modules/company/company.module';
     ThrottlerModule.forRoot([
       {
         name: 'short',
-        ttl: 1000,
-        limit: 3,
+        ttl: envNumber('THROTTLE_SHORT_TTL_MS', 1000),
+        limit: envNumber('THROTTLE_SHORT_LIMIT', 3),
       },
       {
         name: 'long',
-        ttl: 60000,
-        limit: 20,
+        ttl: envNumber('THROTTLE_LONG_TTL_MS', 60000),
+        limit: envNumber('THROTTLE_LONG_LIMIT', 20),
       },
     ]),
     PrismaModule,

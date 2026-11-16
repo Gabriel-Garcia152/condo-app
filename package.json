@@ -9,9 +9,11 @@
     "lint": "turbo run lint",
     "test": "turbo run test",
     "build": "turbo run build",
-    "dev": "turbo run dev"
+    "dev": "turbo run dev",
+    "test:e2e": "npm run -w @condo-app/api test:e2e",
+    "test:e2e:cleanup": "npm run -w @condo-app/api test:e2e:cleanup",
+    "test:newman": "npm run -w @condo-app/api test:newman"
   },
-  "dependencies": {},
   "overrides": {
     "body-parser": "2.4.0",
     "fast-uri": "3.1.9",
@@ -22,6 +24,8 @@
   },
   "devDependencies": {
     "@nestjs/cli": "^11.0.0",
+    "dotenv": "^18.0.10",
+    "newman": "^6.2.3",
     "turbo": "^2.10.2"
   },
   "packageManager": "npm@10.9.4"

@@ -246,6 +246,8 @@ npm run -w @condo-app/api prisma:seed
 
 ## Testes
 
+### Unitários
+
 O projeto utiliza **Jest** para testes unitários. Todos os módulos possuem cobertura de service + controller:
 
 - `auth`
@@ -255,20 +257,55 @@ O projeto utiliza **Jest** para testes unitários. Todos os módulos possuem cob
 - `attachment`
 - `storage`
 
-**Total:** 22 suites / 243 testes (verificado em 2026-09-27)
-
-### Como rodar
-
 ```bash
-# Rodar todos os testes
-npm run test
-
-# Modo watch
+npm run test          # unitários
 npm run test:watch
-
-# Cobertura
 npm run test:cov
 ```
+
+### e2e reais com Supabase
+
+Os testes em `test/*.e2e-spec.ts` sobem a aplicação Nest com `configureApp` e usam
+`supertest` contra o **Supabase local real** (Postgres + GoTrue). Não há mock de banco.
+
+Pré-requisitos:
+
+```bash
+npx supabase start
+npm run prisma:migrate
+npm run prisma:seed
+cp .env.test.example .env.test   # preencha as chaves do `supabase status -o env`
+```
+
+O `.env.test` é ignorado pelo git. O runner carrega `.env` e depois `.env.test`
+(com override), exige `E2E_ALLOW_LOCAL_DB=true` e só aceita `DATABASE_URL`/`SUPABASE_URL`
+de loopback; URLs de Supabase Cloud/produção são recusadas. Os testes **não** resetam
+o banco nem rodam migrations destrutivas.
+
+```bash
+npm run test:e2e          # Jest + Supertest, serial (--runInBand)
+npm run test:e2e:watch
+npm run test:e2e:cleanup  # remove somente dados com E2E_PREFIX/e2e-email-prefix
+```
+
+Cada execução gera prefixos únicos (`E2E-<runId>-`, `e2e-<runId>-`). A limpeza remove
+solicitações, anexos, orçamentos, avaliações, bloqueios, memberships e usuários por
+prefixo/IDs; nunca usa `deleteMany({})` amplo. O seed precisa existir porque os testes
+fazem login com `admin@condo.app`, `sindico@condo.app` etc.
+
+### Newman (coleção Postman canônica)
+
+```bash
+npm run test:newman
+```
+
+O runner compila a API, sobe `dist/src/main.js` em `3100` se necessário, executa apenas
+a pasta **E2E CRUD (Newman)** de
+`docs/reference/api/condo-app.postman_collection.json`, grava `newman-report.xml` e
+chama `test:e2e:cleanup` ao final. O upload multipart usa
+`docs/reference/api/fixtures/e2e.png`; o `workingDir` é a raiz do monorepo.
+A empresa criada no fluxo não tem endpoint `DELETE`, então a limpeza final via Prisma
+remove esse registro por prefixo.
 
 ---
 
@@ -291,7 +328,7 @@ npm run test:cov
 - [ ] Módulo de orçamentos (`Budget`) — endpoints e UI (modelo já existe no schema)
 - [ ] Endpoint de avaliação (`Rating`) — modelo já existe no schema
 - [ ] Notificações em tempo real
-- [ ] e2e de integração real (hoje `test/app.e2e-spec.ts` só cobre `GET /`)
+- [x] e2e de integração real com Supabase local + Newman (`test:e2e`, `test:newman`)
 - [ ] 2FA para operações sensíveis
 - [ ] Validação de comprimento mínimo do `SUPABASE_JWT_SECRET` (hoje só há `getOrThrow`)
 

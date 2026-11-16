@@ -119,9 +119,44 @@ Backend NestJS com autenticação via Supabase Auth (GoTrue), CRUD de usuários/
 Comandos úteis:
 
 ```bash
-npm run test -w @condo-app/api    # Testes unitários (29 suites / 404 testes)
+npm run test -w @condo-app/api    # Testes unitários (30 suites / 415 testes)
 npm run -w @condo-app/api prisma:studio # Interface do banco
 ```
+
+### Testes e2e reais (Supabase) e Newman
+
+Os testes `test:e2e` usam o **Supabase local de verdade** (Postgres + GoTrue), com dados
+únicos por execução e limpeza por prefixo. Eles não rodam no `npm run test` (unitário).
+
+```bash
+# 1. Suba o Supabase local e aplique migrations + seed
+npx supabase start
+npm run -w @condo-app/api prisma:migrate
+npm run -w @condo-app/api prisma:seed
+
+# 2. Configure o ambiente de teste (arquivo ignorado pelo git)
+cp apps/api/.env.test.example apps/api/.env.test
+# Preencha SUPABASE_ANON_KEY, SUPABASE_SERVICE_ROLE_KEY e SUPABASE_JWT_SECRET
+
+# 3. Execute
+npm run test:e2e          # Jest + Supertest (auth, users, condomínios, empresas, solicitações)
+npm run test:newman       # build + coleção Postman "E2E CRUD (Newman)" + cleanup
+npm run test:e2e:cleanup  # limpeza manual por prefixo E2E_PREFIX/e2e-email-prefix
+```
+
+Regras de segurança dos testes:
+
+- Só executa contra URLs de **loopback** (`localhost`/`127.0.0.1`); aborta se `DATABASE_URL` ou
+  `SUPABASE_URL` apontarem para outro host, inclusive Supabase Cloud.
+- Exige `E2E_ALLOW_LOCAL_DB=true` no `.env.test` (ou no ambiente) como confirmação explícita.
+- Não executa `supabase db reset`, `prisma migrate reset` nem `prisma migrate dev`.
+- Cria dados com prefixo único por run (`E2E-<runId>-` e `e2e-<runId>-`) e remove apenas esses
+  registros. Nunca usa `deleteMany({})` amplo.
+- O Newman usa `docs/reference/api/condo-app.postman_collection.json`,
+  `condo-app.postman_environment.json`, o fixture `docs/reference/api/fixtures/e2e.png` e grava
+  `apps/api/newman-report.xml`.
+- Se a API já estiver rodando em `3100`, pare-a ou use `NEWMAN_REUSE_SERVER=true` somente com o
+  throttle relaxado do ambiente de teste.
 
 ### Web (`apps/web`)
 

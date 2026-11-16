@@ -31,6 +31,27 @@
       ]
     },
 
+    "test:e2e": {
+      "dependsOn": ["^build", "typecheck"],
+      "cache": false,
+      "outputs": [],
+      "passThroughEnv": ["*"]
+    },
+
+    "test:e2e:cleanup": {
+      "dependsOn": ["^build"],
+      "cache": false,
+      "outputs": [],
+      "passThroughEnv": ["*"]
+    },
+
+    "test:newman": {
+      "dependsOn": ["^build"],
+      "cache": false,
+      "outputs": [],
+      "passThroughEnv": ["*"]
+    },
+
     "build": {
       "dependsOn": [
         "^build"

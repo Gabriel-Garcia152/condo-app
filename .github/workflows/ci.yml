@@ -54,6 +54,7 @@ jobs:
             echo "SUPABASE_ANON_KEY=$ANON_KEY"
             echo "SUPABASE_SERVICE_ROLE_KEY=$SERVICE_ROLE_KEY"
             echo "SUPABASE_JWT_SECRET=$JWT_SECRET"
+            echo "E2E_ALLOW_LOCAL_DB=true"
           } >> "$GITHUB_ENV"
 
       - name: Prisma Generate
@@ -62,8 +63,17 @@ jobs:
       - name: Prisma Migrate
         run: npm run -w @condo-app/api prisma:migrate
 
-      - name: Test
-        run: npm run test 
+      - name: Seed database
+        run: npm run -w @condo-app/api prisma:seed
+
+      - name: Unit tests
+        run: npm run test
+
+      - name: E2E tests (Supabase + Supertest)
+        run: npm run test:e2e
+
+      - name: Newman E2E collection
+        run: npm run test:newman
 
   build:
     runs-on: ubuntu-latest
