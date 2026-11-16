@@ -27,8 +27,7 @@ export class AppController {
     };
   }
 
-  @Get('health')
-  @Get('health/ready')
+  @Get(['health', 'health/ready'])
   @ApiOperation({
     summary: 'Readiness: verifica conectividade com o banco de dados',
   })

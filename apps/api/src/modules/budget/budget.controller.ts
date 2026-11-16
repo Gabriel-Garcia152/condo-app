@@ -65,6 +65,7 @@ export class BudgetController {
   }
 
   @Post('request/:requestId/budgets/:budgetId/approve')
+  @HttpCode(HttpStatus.OK)
   @UseGuards(RolesGuard)
   @Roles(CondominiumRole.SYNDIC, GlobalRole.PLATFORM_ADMIN)
   @ApiOperation({ summary: 'Aprova um orçamento e atribui o prestador' })

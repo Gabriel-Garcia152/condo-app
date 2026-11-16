@@ -9,9 +9,12 @@ uploads/
 .env
 .env.local
 .env.*.local
+.env.test
+.env.test.local
 
-# logs
+# logs and reports
 *.log
+newman-report.xml
 
 # OS
 .DS_Store
