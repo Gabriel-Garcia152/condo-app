@@ -1,0 +1,5 @@
+{
+  "id": "auth-login-cases",
+  "required": ["id", "description", "endpoint", "method", "input", "expected"],
+  "allowedStatuses": [200, 400, 401, 403]
+}

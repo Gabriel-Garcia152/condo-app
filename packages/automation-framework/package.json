@@ -1,0 +1,48 @@
+{
+  "name": "@condo-app/automation-framework",
+  "version": "0.1.0",
+  "private": true,
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "scripts": {
+    "build": "tsc -p tsconfig.json && cp -R src/data/datasets dist/data/ && cp -R src/data/schemas dist/data/",
+    "dev": "tsc -p tsconfig.json --watch",
+    "clean": "rm -rf dist",
+    "lint": "eslint \"{src,bin}/**/*.ts\"",
+    "format": "prettier --write \"{src,bin}/**/*.ts\" \"docs/**/*.md\"",
+    "typecheck": "tsc --noEmit",
+    "test": "jest",
+    "report": "node dist/cli/report.js",
+    "newman:log": "node dist/cli/ingest-newman.js",
+    "dataset:validate": "node dist/cli/validate-datasets.js"
+  },
+  "dependencies": {
+    "dotenv": "^18.0.10",
+    "pino": "^9.0.0"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.18.0",
+    "@types/jest": "^30.0.0",
+    "@types/node": "^22.0.0",
+    "eslint": "^9.18.0",
+    "eslint-plugin-prettier": "^5.2.2",
+    "globals": "^17.0.0",
+    "jest": "^30.0.0",
+    "prettier": "^3.4.2",
+    "ts-jest": "^29.4.12",
+    "ts-node": "^10.9.2",
+    "typescript": "^5.9.0",
+    "typescript-eslint": "^8.20.0"
+  },
+  "jest": {
+    "moduleFileExtensions": ["js", "json", "ts"],
+    "rootDir": "src",
+    "testRegex": ".*\\.spec\\.ts$",
+    "transform": {
+      "^.+\\.ts$": ["ts-jest", { "tsconfig": "<rootDir>/../tsconfig.json" }]
+    },
+    "testEnvironment": "node",
+    "collectCoverageFrom": ["**/*.ts"],
+    "coverageDirectory": "../coverage"
+  }
+}

@@ -22,7 +22,7 @@
     "test:watch": "jest --watch",
     "test:cov": "jest --coverage",
     "test:debug": "node --inspect-brk -r tsconfig-paths/register -r ts-node/register node_modules/.bin/jest --runInBand",
-    "test:e2e": "jest --config ./test/jest-e2e.json --runInBand",
+    "test:e2e": "mkdir -p ../../artifacts/reports && jest --config ./test/jest-e2e.json --runInBand --json --outputFile=../../artifacts/reports/jest-e2e.json",
     "start:hmr": "nest build --webpack --webpackPath webpack-hmr.config.js --watch",
     "test:e2e:watch": "jest --config ./test/jest-e2e.json --runInBand --watch",
     "test:e2e:cleanup": "ts-node --transpile-only --project tsconfig.json test/cleanup-e2e.ts",
@@ -31,6 +31,7 @@
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1095.0",
     "@aws-sdk/s3-request-presigner": "^3.1095.0",
+    "@condo-app/automation-framework": "*",
     "@condo-app/shared-types": "*",
     "@nestjs/common": "^11.0.1",
     "@nestjs/config": "^4.0.4",

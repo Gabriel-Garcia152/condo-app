@@ -1,0 +1,5 @@
+{
+  "id": "request-validation-cases",
+  "required": ["id", "description", "endpoint", "method", "input", "expected"],
+  "allowedStatuses": [400, 401, 403, 422]
+}

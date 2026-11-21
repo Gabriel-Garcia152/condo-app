@@ -1,0 +1,4 @@
+id,description,endpoint,method,input_json,expected_status,assertions_json
+area-invalida,"Área de serviço inexistente","/request","POST","{""title"":""E2E área inválida"",""description"":""Área fora do catálogo"",""area"":""UNKNOWN"",""condominiumId"":""{{ctx.condominiumId}}""}",400,"[""status == 400""]"
+titulo-vazio,"Título vazio","/request","POST","{""title"":"""",""description"":""Descrição válida"",""area"":""MASONRY"",""condominiumId"":""{{ctx.condominiumId}}""}",400,"[""status == 400""]"
+sem-condominio,"Sem condomínio","/request","POST","{""title"":""E2E sem condomínio"",""description"":""Descrição válida"",""area"":""MASONRY""}",400,"[""status == 400""]"
