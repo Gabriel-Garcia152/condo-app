@@ -33,9 +33,28 @@ Documentação técnica de referência (arquitetura e comportamento do sistema).
 - [`reference/WORKFLOW.md`](reference/WORKFLOW.md) — Fluxos de trabalho (solicitações, upload, avatar, autenticação, exclusão).
 - [`reference/REQUISITOS.md`](reference/REQUISITOS.md) — Requisitos do sistema (entidades, áreas de serviço, funcionalidades por papel, regras de negócio).
 - [`reference/api/condo-app.postman_collection.json`](reference/api/condo-app.postman_collection.json) — Coleção Postman (v2.1) para testar os endpoints. Importar em Postman > Import.
-- [`reference/api/condo-app.postman_environment.json`](reference/api/condo-app.postman_environment.json) — Environment do Postman/Newman. Para o fluxo completo automatizado, use `npm run test:newman` (ver `apps/api/README.md`).
+- [`reference/api/condo-app.postman_environment.json`](reference/api/condo-app.postman_environment.json) — Environment do Postman/Newman. Para o fluxo completo automatizado, use `npm run test:newman` (ver [Testes](#testes)).
 - [`reference/api/condo-app.insomnia.json`](reference/api/condo-app.insomnia.json) — Coleção Insomnia (export v4). Importar em Insomnia > Import.
   - Autenticação por cookies: rode `POST /auth/login` (ex.: `sindico@condo.app` / `SenhaSegura123`) e o cookie jar envia os cookies nas chamadas protegidas; OTPs de email saem no Inbucket (`http://localhost:54324`).
+
+<a id="testes"></a>
+
+## 🧪 Testes
+
+Índice das suítes e dos comandos (contagens verificadas em 2026-11-21):
+
+| Camada | Suítes | Casos | Comando na raiz | Documentação |
+|--------|--------|-------|-----------------|--------------|
+| Unitária — API (Jest) | 30 | 415 | `npm run test -w @condo-app/api` | [`apps/api/README.md`](../apps/api/README.md#testes) |
+| Unitária — web (Jest) | 15 | 141 | `npm run test -w web` | [`apps/web/README.md`](../apps/web/README.md#testes) |
+| e2e — API (Jest + Supertest + Supabase local) | 5 | 24 | `npm run test:e2e` | [`apps/api/test/`](../apps/api/test/) e [README raiz](../README.md#testes) |
+| e2e — coleção Postman (Newman) | 1 coleção, 8 etapas | — | `npm run test:newman` | [coleção](reference/api/condo-app.postman_collection.json) e [runner](../apps/api/test/newman/run-newman.mjs) |
+
+- `apps/api/test/*.e2e-spec.ts` cobre health, auth, usuários/RBAC, condomínios/empresas e o fluxo completo de solicitações (anexos, orçamentos, execução, avaliação e bloqueios).
+- A suíte e2e exige Supabase local (Postgres + GoTrue) e seed; há travas contra URLs remotas e limpeza por prefixo único. Regras completas no [README raiz](../README.md#testes).
+- `npm test` (raiz) roda somente as unitárias; o CI (`.github/workflows/ci.yml`) roda unitárias, e2e e Newman contra o Supabase local.
+- `packages/shared-types` não tem suíte própria; é validado pelo typecheck e pelo uso nas suítes de API/web.
+- Não há testes de componentes/browser no web: o Jest roda em `testEnvironment: "node"`.
 
 ## 🛠️ Operations
 

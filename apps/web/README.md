@@ -185,12 +185,12 @@ npm run test       # Jest
 
 ### Testes
 
-**8 suites / 76 testes** (verificado em 2026-09-27), todos passando:
+**15 suites / 141 testes** (verificado em 2026-11-21), todos passando. `npm run test` na raiz: `npm run test -w web`.
 
-- `lib/axios.spec.ts` — interceptor de refresh, promise lock, guard de página de auth
-- `lib/error-handler.spec.ts` — mapeamento de mensagens de erro (incl. "e-mail não confirmado")
-- `lib/utils.spec.ts`
-- `services/*.spec.ts` — `auth`, `requests`, `condominium`, `users`, `attachments`
+- `lib/` (6 suítes) — `axios` (refresh, promise lock, guard de página de auth), `error-handler` (incl. "e-mail não confirmado"), `admin-users`, `cnpj`, `condominium-link` e `utils`
+- `services/` (9 suítes) — `auth`, `requests`, `condominium`, `users`, `attachments`, `companies`, `budgets`, `ratings` e `restrictions`
+
+Não há suíte e2e no web; a automação de fluxos completos fica na API (Jest + Supertest e Newman) — veja o [índice de testes](../../docs/README.md#testes).
 
 ⚠️ `jest.config.ts` usa `testEnvironment: "node"` e **não há `jsdom` instalado**: não existe
 cobertura de componentes React. Testes de UI exigiriam adicionar o ambiente de DOM.
@@ -201,7 +201,7 @@ cobertura de componentes React. Testes de UI exigiriam adicionar o ambiente de D
 
 | Categoria | Tecnologia |
 |-----------|------------|
-| Framework | Next.js 16.2 (App Router) |
+| Framework | Next.js 16.4 (App Router) |
 | UI | React 19, Tailwind CSS v4 |
 | Componentes | shadcn/ui (Radix UI, CVA) |
 | HTTP | Axios (instâncias `api` + `refreshApi`) |
@@ -213,6 +213,6 @@ cobertura de componentes React. Testes de UI exigiriam adicionar o ambiente de D
 ## Não implementado (planejado)
 
 - **PWA** instalável com leitura offline — [`../../docs/plans/PWA_IMPLEMENTATION_PLAN.md`](../../docs/plans/PWA_IMPLEMENTATION_PLAN.md). Hoje não há `manifest.ts`, `sw.js` nem `next-pwa`.
-- **Orçamento e avaliação** — os modelos `Budget` e `Rating` existem na API, mas sem endpoints nem UI.
+- **Notificações em tempo real** — sem push/SSE; a listagem não atualiza sozinha.
 - **Error boundaries** — sem `error.tsx`/`not-found.tsx`/`loading.tsx`.
 - **Testes de componente** — `jest.config.ts` roda em ambiente `node`.

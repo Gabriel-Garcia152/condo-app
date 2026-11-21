@@ -115,18 +115,34 @@ DATABASE_URL="<supabase-connection-string>" npx prisma migrate deploy
 ### API (`apps/api`)
 
 Backend NestJS com autenticação via Supabase Auth (GoTrue), CRUD de usuários/condomínios/empresas/solicitações, máquina de status com validação por papel (`GlobalRole.PLATFORM_ADMIN`/`WORKER` + `CondominiumRole.RESIDENT`/`SYNDIC`), fluxo do prestador (orçamentos, avaliação e bloqueios por prestador/empresa), upload de imagens (attachments + avatar), armazenamento em MinIO (S3) ou local, e documentação Swagger em `/api`.
-
 Comandos úteis:
 
 ```bash
-npm run test -w @condo-app/api    # Testes unitários (30 suites / 415 testes)
 npm run -w @condo-app/api prisma:studio # Interface do banco
 ```
 
-### Testes e2e reais (Supabase) e Newman
+Para suítes e comandos de teste, veja [Testes](#testes).
 
-Os testes `test:e2e` usam o **Supabase local de verdade** (Postgres + GoTrue), com dados
-únicos por execução e limpeza por prefixo. Eles não rodam no `npm run test` (unitário).
+### Web (`apps/web`)
+
+Frontend Next.js com formulários de login/cadastro, dashboard com avatar do usuário, lista de solicitações com filtro por área, criação de solicitação com upload de imagens (preview + validação), página de detalhes com timeline de histórico, galeria de anexos com preview de imagens, transições de status por papel, fila do prestador, painel de orçamentos (proposta do prestador + aprovação do síndico), avaliação pós-conclusão, tela de bloqueios (prestador/empresa), tela de administração (condomínios, empresas, entradas e usuários), estatísticas e gestão de moradores, página de perfil do usuário (edição de nome + avatar) e proteção de rotas via middleware.
+
+---
+
+## Testes
+
+| Camada | Suítes | Casos | Comando (raiz) | Abrangência |
+|--------|--------|-------|----------------|-------------|
+| API unitária (Jest) | 30 | 415 | `npm run test -w @condo-app/api` | services, controllers, guards, DTOs, filtros, storage e máquina de estados |
+| Web unitária (Jest) | 15 | 141 | `npm run test -w web` | `lib/`, serviços HTTP e regras de acesso/compartilhamento |
+| API e2e (Jest + Supertest) | 5 | 24 | `npm run test:e2e` | health, auth, usuários/RBAC, condomínios/empresas e fluxo completo de solicitação |
+| API e2e (Newman) | 1 coleção, 8 etapas | — | `npm run test:newman` | CRUD encadeado da coleção Postman canônica |
+
+`npm test` na raiz roda apenas as suítes unitárias via Turborepo. Em 2026-11-21, as contagens unitárias foram aferidas por execução e as e2e pela quantidade de casos nos arquivos; elas evoluem conforme a suíte cresce. `packages/shared-types` não tem suíte própria — é exercitado indiretamente pelo typecheck e pelas suítes de API/web. Documentação detalhada: [`apps/api/README.md#testes`](apps/api/README.md#testes), [`apps/web/README.md#testes`](apps/web/README.md#testes) e [`docs/README.md#testes`](docs/README.md#testes).
+
+### e2e de integração (Supabase local)
+
+Os testes em `apps/api/test/*.e2e-spec.ts` usam o **Supabase local de verdade** (Postgres + GoTrue), sem mock de banco, com dados únicos por execução e limpeza por prefixo. Não rodam no `npm run test` (unitário).
 
 ```bash
 # 1. Suba o Supabase local e aplique migrations + seed
@@ -139,7 +155,7 @@ cp apps/api/.env.test.example apps/api/.env.test
 # Preencha SUPABASE_ANON_KEY, SUPABASE_SERVICE_ROLE_KEY e SUPABASE_JWT_SECRET
 
 # 3. Execute
-npm run test:e2e          # Jest + Supertest (auth, users, condomínios, empresas, solicitações)
+npm run test:e2e          # Jest + Supertest (health, auth, users, condomínios/empresas, solicitações)
 npm run test:newman       # build + coleção Postman "E2E CRUD (Newman)" + cleanup
 npm run test:e2e:cleanup  # limpeza manual por prefixo E2E_PREFIX/e2e-email-prefix
 ```
@@ -155,12 +171,10 @@ Regras de segurança dos testes:
 - O Newman usa `docs/reference/api/condo-app.postman_collection.json`,
   `condo-app.postman_environment.json`, o fixture `docs/reference/api/fixtures/e2e.png` e grava
   `apps/api/newman-report.xml`.
-- Se a API já estiver rodando em `3100`, pare-a ou use `NEWMAN_REUSE_SERVER=true` somente com o
-  throttle relaxado do ambiente de teste.
+- Se a API já estiver rodando em `3100`, pare-a ou use `NEWMAN_REUSE_SERVER=true` somente com
+  o throttle relaxado do ambiente de teste.
 
-### Web (`apps/web`)
-
-Frontend Next.js com formulários de login/cadastro, dashboard com avatar do usuário, lista de solicitações com filtro por área, criação de solicitação com upload de imagens (preview + validação), página de detalhes com timeline de histórico, galeria de anexos com preview de imagens, transições de status por papel, fila do prestador, painel de orçamentos (proposta do prestador + aprovação do síndico), avaliação pós-conclusão, tela de bloqueios (prestador/empresa), tela de administração (condomínios, empresas, entradas e usuários), estatísticas e gestão de moradores, página de perfil do usuário (edição de nome + avatar) e proteção de rotas via middleware.
+O CI (`.github/workflows/ci.yml`) sobe o Supabase local, aplica migrations e seed, e roda as três camadas: unitária, e2e e Newman.
 
 ---
 

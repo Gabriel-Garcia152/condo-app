@@ -248,14 +248,11 @@ npm run -w @condo-app/api prisma:seed
 
 ### Unitários
 
-O projeto utiliza **Jest** para testes unitários. Todos os módulos possuem cobertura de service + controller:
-
-- `auth`
-- `users`
-- `condominium`
-- `request`
-- `attachment`
-- `storage`
+**30 suítes / 415 testes** (verificado em 2026-11-21), todos passando. O `rootDir` do Jest é
+`src/` e o `testRegex` é `.*\.spec\.ts$`. A cobertura alcança services e controllers de
+`auth`, `users`, `condominium`, `request`, `attachment`, `budget`, `rating`, `restriction`,
+`company` e `storage`, além de guards, estratégia JWT, DTOs, access policy, magic bytes,
+filtro global de erros e limpeza de solicitações antigas.
 
 ```bash
 npm run test          # unitários
@@ -265,8 +262,16 @@ npm run test:cov
 
 ### e2e reais com Supabase
 
-Os testes em `test/*.e2e-spec.ts` sobem a aplicação Nest com `configureApp` e usam
-`supertest` contra o **Supabase local real** (Postgres + GoTrue). Não há mock de banco.
+**5 suítes / 24 casos** em `test/*.e2e-spec.ts`:
+
+- `app.e2e-spec.ts` — `GET /` e healthchecks
+- `auth.e2e-spec.ts` — login seed, refresh/logout, validação e RBAC
+- `users.e2e-spec.ts` — CRUD, perfil, memberships, aprovação de acesso e RBAC
+- `condominium-company.e2e-spec.ts` — condomínios, empresas, pedido de entrada e RBAC
+- `request-flow.e2e-spec.ts` — solicitações, anexos, orçamentos, execução, avaliação, bloqueios e exclusão
+
+Cada suíte sobe a aplicação Nest com `configureApp` e usa `supertest` contra o
+**Supabase local real** (Postgres + GoTrue). Não há mock de banco.
 
 Pré-requisitos:
 
@@ -301,8 +306,9 @@ npm run test:newman
 
 O runner compila a API, sobe `dist/src/main.js` em `3100` se necessário, executa apenas
 a pasta **E2E CRUD (Newman)** de
-`docs/reference/api/condo-app.postman_collection.json`, grava `newman-report.xml` e
-chama `test:e2e:cleanup` ao final. O upload multipart usa
+`docs/reference/api/condo-app.postman_collection.json` (8 etapas: setup, auth/usuários,
+condomínio/empresa, solicitação/anexos, orçamentos, execução/avaliação, bloqueios e
+cleanup), grava `newman-report.xml` e chama `test:e2e:cleanup` ao final. O upload multipart usa
 `docs/reference/api/fixtures/e2e.png`; o `workingDir` é a raiz do monorepo.
 A empresa criada no fluxo não tem endpoint `DELETE`, então a limpeza final via Prisma
 remove esse registro por prefixo.
@@ -325,8 +331,8 @@ remove esse registro por prefixo.
 
 ## Melhorias futuras
 
-- [ ] Módulo de orçamentos (`Budget`) — endpoints e UI (modelo já existe no schema)
-- [ ] Endpoint de avaliação (`Rating`) — modelo já existe no schema
+- [x] Módulo de orçamentos (`Budget`) — endpoints, UI e cobertura em testes unitários/e2e/Newman
+- [x] Avaliação (`Rating`) — endpoint, UI e cobertura em testes unitários/e2e/Newman
 - [ ] Notificações em tempo real
 - [x] e2e de integração real com Supabase local + Newman (`test:e2e`, `test:newman`)
 - [ ] 2FA para operações sensíveis
