@@ -138,6 +138,7 @@ Frontend Next.js com formulários de login/cadastro, dashboard com avatar do usu
 | API e2e (Jest + Supertest) | 5 | 24 | `npm run test:e2e` | health, auth, usuários/RBAC, condomínios/empresas e fluxo completo de solicitação |
 | API e2e (Newman) | 1 coleção, 8 etapas | — | `npm run test:newman` | CRUD encadeado da coleção Postman canônica |
 | Framework de automação | 3 suítes | 6 | `npm test -w @condo-app/automation-framework` | config, RequestManager, datasets e relatório |
+| Cobertura unitária (front + back) | — | — | `npm run test:cov` | resumo agregado de statements/branches/functions/lines + HTML em `apps/*/coverage/lcov-report/` |
 | Relatório unificado | — | — | `npm run report:test` | logs + Jest + Newman em `artifacts/reports/` |
 
 `npm test` na raiz roda apenas as suítes unitárias via Turborepo. Em 2026-11-21, as contagens unitárias foram aferidas por execução e as e2e pela quantidade de casos nos arquivos; elas evoluem conforme a suíte cresce. `packages/shared-types` não tem suíte própria — é exercitado indiretamente pelo typecheck e pelas suítes de API/web. Documentação detalhada: [`apps/api/README.md#testes`](apps/api/README.md#testes), [`apps/web/README.md#testes`](apps/web/README.md#testes), [`docs/README.md#testes`](docs/README.md#testes) e [framework de automação](packages/automation-framework/docs/ARCHITECTURE.md).

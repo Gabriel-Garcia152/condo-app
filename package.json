@@ -8,6 +8,7 @@
   "scripts": {
     "lint": "turbo run lint",
     "test": "turbo run test",
+    "test:cov": "node scripts/coverage-summary.mjs",
     "build": "turbo run build",
     "dev": "turbo run dev",
     "test:e2e": "npm run -w @condo-app/automation-framework build && npm run -w @condo-app/api test:e2e",

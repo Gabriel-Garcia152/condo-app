@@ -52,6 +52,7 @@ Documentação técnica de referência (arquitetura e comportamento do sistema).
 | Unitária — web (Jest) | 15 | 141 | `npm run test -w web` | [`apps/web/README.md`](../apps/web/README.md#testes) |
 | e2e — API (Jest + Supertest + Supabase local) | 5 | 24 | `npm run test:e2e` | [`apps/api/test/`](../apps/api/test/), [framework](../packages/automation-framework/docs/ARCHITECTURE.md) e [README raiz](../README.md#testes) |
 | e2e — coleção Postman (Newman) | 1 coleção, 8 etapas | — | `npm run test:newman` | [coleção](reference/api/condo-app.postman_collection.json) e [runner](../apps/api/test/newman/run-newman.mjs) |
+| Cobertura unitária (front + back) | — | — | `npm run test:cov` | resumo agregado e HTML em `apps/*/coverage/lcov-report/` |
 | Relatório unificado | — | — | `npm run report:test` | `artifacts/reports/index.html` |
 | Validação de datasets | 2 datasets | — | `npm run test:datasets` | [GenAI datasets](../packages/automation-framework/docs/GENAI_DATASETS.md) |
 
