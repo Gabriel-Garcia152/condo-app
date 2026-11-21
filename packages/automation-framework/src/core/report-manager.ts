@@ -69,7 +69,7 @@ export class ReportManager {
     const failures = [...jest.failures];
     if (newman && newman.failures + newman.errors > 0) {
       failures.push(
-        `Newman: ${newman.failures + newman.errors} falha(s) em ${newman.tests} asserções`,
+        `Newman: ${newman.failures + newman.errors} falha(s) em ${newman.tests} requisições`,
       );
     }
 
