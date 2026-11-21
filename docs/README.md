@@ -29,6 +29,9 @@ Documentação técnica de referência (arquitetura e comportamento do sistema).
 - [`reference/ARCHITECTURE.md`](reference/ARCHITECTURE.md) — Arquitetura do Condo Garcia (backend NestJS, frontend Next.js, shared-types, infra).
 - [`reference/DATABASE.md`](reference/DATABASE.md) — Entidades e relacionamentos (diagrama ER, enums, modelos).
 - [`reference/DESIGN_PATTERNS.md`](reference/DESIGN_PATTERNS.md) — Padrões de projeto (modular monolith, repository, strategy, guard, DTO, FSM, etc.).
+- [`../packages/automation-framework/docs/ARCHITECTURE.md`](../packages/automation-framework/docs/ARCHITECTURE.md) — Arquitetura do framework de automação e2e.
+- [`../packages/automation-framework/docs/LOGGING_CONVENTIONS.md`](../packages/automation-framework/docs/LOGGING_CONVENTIONS.md) — Eventos, campos e redação dos logs estruturados.
+- [`../packages/automation-framework/docs/GENAI_DATASETS.md`](../packages/automation-framework/docs/GENAI_DATASETS.md) — Formato e validação dos datasets JSON/CSV.
 - [`reference/STATE_DIAGRAM.md`](reference/STATE_DIAGRAM.md) — Diagrama de estados das solicitações (transições por papel, controle de acesso).
 - [`reference/WORKFLOW.md`](reference/WORKFLOW.md) — Fluxos de trabalho (solicitações, upload, avatar, autenticação, exclusão).
 - [`reference/REQUISITOS.md`](reference/REQUISITOS.md) — Requisitos do sistema (entidades, áreas de serviço, funcionalidades por papel, regras de negócio).
@@ -47,8 +50,10 @@ Documentação técnica de referência (arquitetura e comportamento do sistema).
 |--------|--------|-------|-----------------|--------------|
 | Unitária — API (Jest) | 30 | 415 | `npm run test -w @condo-app/api` | [`apps/api/README.md`](../apps/api/README.md#testes) |
 | Unitária — web (Jest) | 15 | 141 | `npm run test -w web` | [`apps/web/README.md`](../apps/web/README.md#testes) |
-| e2e — API (Jest + Supertest + Supabase local) | 5 | 24 | `npm run test:e2e` | [`apps/api/test/`](../apps/api/test/) e [README raiz](../README.md#testes) |
+| e2e — API (Jest + Supertest + Supabase local) | 5 | 24 | `npm run test:e2e` | [`apps/api/test/`](../apps/api/test/), [framework](../packages/automation-framework/docs/ARCHITECTURE.md) e [README raiz](../README.md#testes) |
 | e2e — coleção Postman (Newman) | 1 coleção, 8 etapas | — | `npm run test:newman` | [coleção](reference/api/condo-app.postman_collection.json) e [runner](../apps/api/test/newman/run-newman.mjs) |
+| Relatório unificado | — | — | `npm run report:test` | `artifacts/reports/index.html` |
+| Validação de datasets | 2 datasets | — | `npm run test:datasets` | [GenAI datasets](../packages/automation-framework/docs/GENAI_DATASETS.md) |
 
 - `apps/api/test/*.e2e-spec.ts` cobre health, auth, usuários/RBAC, condomínios/empresas e o fluxo completo de solicitações (anexos, orçamentos, execução, avaliação e bloqueios).
 - A suíte e2e exige Supabase local (Postgres + GoTrue) e seed; há travas contra URLs remotas e limpeza por prefixo único. Regras completas no [README raiz](../README.md#testes).

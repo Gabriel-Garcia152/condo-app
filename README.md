@@ -137,8 +137,10 @@ Frontend Next.js com formulários de login/cadastro, dashboard com avatar do usu
 | Web unitária (Jest) | 15 | 141 | `npm run test -w web` | `lib/`, serviços HTTP e regras de acesso/compartilhamento |
 | API e2e (Jest + Supertest) | 5 | 24 | `npm run test:e2e` | health, auth, usuários/RBAC, condomínios/empresas e fluxo completo de solicitação |
 | API e2e (Newman) | 1 coleção, 8 etapas | — | `npm run test:newman` | CRUD encadeado da coleção Postman canônica |
+| Framework de automação | 3 suítes | 6 | `npm test -w @condo-app/automation-framework` | config, RequestManager, datasets e relatório |
+| Relatório unificado | — | — | `npm run report:test` | logs + Jest + Newman em `artifacts/reports/` |
 
-`npm test` na raiz roda apenas as suítes unitárias via Turborepo. Em 2026-11-21, as contagens unitárias foram aferidas por execução e as e2e pela quantidade de casos nos arquivos; elas evoluem conforme a suíte cresce. `packages/shared-types` não tem suíte própria — é exercitado indiretamente pelo typecheck e pelas suítes de API/web. Documentação detalhada: [`apps/api/README.md#testes`](apps/api/README.md#testes), [`apps/web/README.md#testes`](apps/web/README.md#testes) e [`docs/README.md#testes`](docs/README.md#testes).
+`npm test` na raiz roda apenas as suítes unitárias via Turborepo. Em 2026-11-21, as contagens unitárias foram aferidas por execução e as e2e pela quantidade de casos nos arquivos; elas evoluem conforme a suíte cresce. `packages/shared-types` não tem suíte própria — é exercitado indiretamente pelo typecheck e pelas suítes de API/web. Documentação detalhada: [`apps/api/README.md#testes`](apps/api/README.md#testes), [`apps/web/README.md#testes`](apps/web/README.md#testes), [`docs/README.md#testes`](docs/README.md#testes) e [framework de automação](packages/automation-framework/docs/ARCHITECTURE.md).
 
 ### e2e de integração (Supabase local)
 
@@ -155,8 +157,10 @@ cp apps/api/.env.test.example apps/api/.env.test
 # Preencha SUPABASE_ANON_KEY, SUPABASE_SERVICE_ROLE_KEY e SUPABASE_JWT_SECRET
 
 # 3. Execute
-npm run test:e2e          # Jest + Supertest (health, auth, users, condomínios/empresas, solicitações)
-npm run test:newman       # build + coleção Postman "E2E CRUD (Newman)" + cleanup
+npm run test:e2e          # build do framework + Jest/Supertest instrumentado
+npm run test:newman       # build + coleção Postman "E2E CRUD (Newman)" + log + cleanup
+npm run test:datasets     # valida os datasets JSON/CSV do framework
+npm run report:test       # consolida logs, Jest e Newman em artifacts/reports
 npm run test:e2e:cleanup  # limpeza manual por prefixo E2E_PREFIX/e2e-email-prefix
 ```
 

@@ -288,9 +288,10 @@ de loopback; URLs de Supabase Cloud/produção são recusadas. Os testes **não*
 o banco nem rodam migrations destrutivas.
 
 ```bash
-npm run test:e2e          # Jest + Supertest, serial (--runInBand)
+npm run test:e2e          # Jest + Supertest via @condo-app/automation-framework
 npm run test:e2e:watch
 npm run test:e2e:cleanup  # remove somente dados com E2E_PREFIX/e2e-email-prefix
+npm run report:test       # consolida logs + Jest + Newman em artifacts/reports
 ```
 
 Cada execução gera prefixos únicos (`E2E-<runId>-`, `e2e-<runId>-`). A limpeza remove
