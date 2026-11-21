@@ -14,7 +14,7 @@ if (!xmlPath) {
   const summary = ingestNewmanReport(resolve(xmlPath), logger, runId);
   console.log(
     summary
-      ? `Newman: ${summary.tests} asserções, ${summary.failures + summary.errors} falhas`
+      ? `Newman: ${summary.tests} requisições, ${summary.failures + summary.errors} falhas`
       : 'Relatório Newman não encontrado; nada a registrar',
   );
 }

@@ -165,7 +165,7 @@ export class ReportManager {
 <tr><td>Testes Jest e2e</td><td>${summary.jest.tests}</td></tr>
 <tr><td>Passaram</td><td>${summary.jest.passed}</td></tr>
 <tr><td>Falharam</td><td>${summary.jest.failed}</td></tr>
-<tr><td>Asserções Newman</td><td>${summary.newman?.tests ?? 0}</td></tr>
+<tr><td>Requisições Newman</td><td>${summary.newman?.tests ?? 0}</td></tr>
 <tr><td>Falhas Newman</td><td>${(summary.newman?.failures ?? 0) + (summary.newman?.errors ?? 0)}</td></tr>
 </table>
 <h2>Eventos de log</h2>
