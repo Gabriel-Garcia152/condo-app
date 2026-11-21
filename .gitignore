@@ -15,6 +15,7 @@ uploads/
 # logs and reports
 *.log
 newman-report.xml
+artifacts/
 
 # OS
 .DS_Store

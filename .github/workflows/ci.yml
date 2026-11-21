@@ -26,6 +26,9 @@ jobs:
       - name: Lint
         run: npm run lint
 
+      - name: Validate automation datasets
+        run: npm run test:datasets
+
   test:      
     runs-on: ubuntu-latest
 
@@ -74,6 +77,18 @@ jobs:
 
       - name: Newman E2E collection
         run: npm run test:newman
+
+      - name: Consolidate test report
+        if: always()
+        run: npm run report:test
+
+      - name: Upload test report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-report
+          path: artifacts/reports/
+          if-no-files-found: warn
 
   build:
     runs-on: ubuntu-latest
