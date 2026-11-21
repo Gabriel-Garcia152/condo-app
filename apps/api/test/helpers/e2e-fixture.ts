@@ -1,17 +1,23 @@
+import type {
+  HttpAgent,
+  RequestManager,
+} from '@condo-app/automation-framework';
 import request from 'supertest';
-import { App } from 'supertest/types';
-import { E2eAgent } from './e2e-app';
+import type { App } from 'supertest/types';
 import { login } from './auth';
-import { SEED_USERS } from '../e2e-env';
 import { e2eCnpj, e2eEmail, e2eName, e2ePhone } from './e2e-data';
 
 export const E2E_PASSWORD = 'SenhaE2e123';
 
+function body<T>(response: { body: unknown }): T {
+  return response.body as T;
+}
+
 export interface E2eFixture {
-  admin: E2eAgent;
-  syndic: E2eAgent;
-  resident: E2eAgent;
-  worker: E2eAgent;
+  admin: HttpAgent;
+  syndic: HttpAgent;
+  resident: HttpAgent;
+  worker: HttpAgent;
   company: { id: string; name: string; cnpj: string };
   condominium: { id: string; name: string; cnpj: string };
   secondCondominium: { id: string; name: string; cnpj: string };
@@ -22,9 +28,12 @@ export interface E2eFixture {
   };
 }
 
-export async function createE2eFixture(server: App): Promise<E2eFixture> {
-  const admin = request.agent(server);
-  await login(admin, SEED_USERS.admin);
+export async function createE2eFixture(
+  server: App,
+  manager: RequestManager,
+): Promise<E2eFixture> {
+  const admin = manager.registerAgent('admin', request.agent(server));
+  await login(admin, 'admin@condo.app');
 
   const companyCnpj = e2eCnpj();
   const companyResponse = await admin
@@ -52,10 +61,16 @@ export async function createE2eFixture(server: App): Promise<E2eFixture> {
     })
     .expect(201);
 
-  const company = { ...companyResponse.body, cnpj: companyCnpj };
-  const condominium = { ...condominiumResponse.body, cnpj: condominiumCnpj };
+  const company = {
+    ...body<{ id: string; name: string }>(companyResponse),
+    cnpj: companyCnpj,
+  };
+  const condominium = {
+    ...body<{ id: string; name: string }>(condominiumResponse),
+    cnpj: condominiumCnpj,
+  };
   const secondCondominium = {
-    ...secondCondominiumResponse.body,
+    ...body<{ id: string; name: string }>(secondCondominiumResponse),
     cnpj: secondCondominiumCnpj,
   };
 
@@ -95,13 +110,17 @@ export async function createE2eFixture(server: App): Promise<E2eFixture> {
     })
     .expect(201);
 
-  const syndic = request.agent(server);
-  const resident = request.agent(server);
-  const worker = request.agent(server);
+  const syndic = manager.registerAgent('syndic', request.agent(server));
+  const resident = manager.registerAgent('resident', request.agent(server));
+  const worker = manager.registerAgent('worker', request.agent(server));
 
-  await login(syndic, syndicResponse.body.email, E2E_PASSWORD);
-  await login(resident, residentResponse.body.email, E2E_PASSWORD);
-  await login(worker, workerResponse.body.email, E2E_PASSWORD);
+  const syndicUser = body<{ id: string; email: string }>(syndicResponse);
+  const residentUser = body<{ id: string; email: string }>(residentResponse);
+  const workerUser = body<{ id: string; email: string }>(workerResponse);
+
+  await login(syndic, syndicUser.email, E2E_PASSWORD);
+  await login(resident, residentUser.email, E2E_PASSWORD);
+  await login(worker, workerUser.email, E2E_PASSWORD);
 
   return {
     admin,
@@ -112,9 +131,9 @@ export async function createE2eFixture(server: App): Promise<E2eFixture> {
     condominium,
     secondCondominium,
     users: {
-      syndic: syndicResponse.body,
-      resident: residentResponse.body,
-      worker: workerResponse.body,
+      syndic: syndicUser,
+      resident: residentUser,
+      worker: workerUser,
     },
   };
 }

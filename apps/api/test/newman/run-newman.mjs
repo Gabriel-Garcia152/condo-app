@@ -128,6 +128,21 @@ function runNewman() {
   });
 }
 
+function logNewmanSummary() {
+  const cli = resolve(
+    repoRoot,
+    'packages/automation-framework/dist/cli/ingest-newman.js',
+  );
+  const result = spawnSync(process.execPath, [cli, reportPath, runId], {
+    cwd: repoRoot,
+    env: process.env,
+    stdio: 'inherit',
+  });
+  if (result.status !== 0) {
+    console.error('Não foi possível registrar o resumo Newman no log estruturado.');
+  }
+}
+
 function runCleanup() {
   const command = process.platform === 'win32' ? 'npm.cmd' : 'npm';
   const result = spawnSync(command, ['run', 'test:e2e:cleanup'], {
@@ -175,6 +190,7 @@ try {
   console.error(error);
   exitCode = 1;
 } finally {
+  logNewmanSummary();
   runCleanup();
   if (serverProcess && !serverProcess.killed) {
     serverProcess.kill('SIGTERM');

@@ -1,10 +1,10 @@
 import { expect } from '@jest/globals';
 import type { PrismaClient } from '@prisma/client';
-import { E2eAgent } from './e2e-app';
+import type { HttpAgent } from '@condo-app/automation-framework';
 import { SEED_PASSWORD, SEED_USERS } from '../e2e-env';
 
 export async function login(
-  agent: E2eAgent,
+  agent: HttpAgent,
   email: string,
   password = SEED_PASSWORD,
 ) {
@@ -16,7 +16,7 @@ export async function login(
   return response;
 }
 
-export async function logout(agent: E2eAgent) {
+export async function logout(agent: HttpAgent) {
   await agent.post('/auth/logout').expect(200);
 }
 

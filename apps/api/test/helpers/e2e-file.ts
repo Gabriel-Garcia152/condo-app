@@ -1,4 +1,1 @@
-export const E2E_PNG = Buffer.from(
-  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/p9sAAAAASUVORK5CYII=',
-  'base64',
-);
+export { E2E_PNG } from '@condo-app/automation-framework';

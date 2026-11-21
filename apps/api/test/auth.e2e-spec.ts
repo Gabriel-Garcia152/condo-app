@@ -1,38 +1,19 @@
-import request from 'supertest';
-import { INestApplication } from '@nestjs/common';
-import { App } from 'supertest/types';
-import { createE2eApp } from './helpers/e2e-app';
-import {
-  cleanupE2eData,
-  getE2eContext,
-  E2eContext,
-} from './helpers/e2e-context';
-import { assertSeedData, login, logout } from './helpers/auth';
+import { createDefaultDataProvider } from '@condo-app/automation-framework';
+import { login, logout } from './helpers/auth';
 import { SEED_PASSWORD, SEED_USERS } from './e2e-env';
+import { setupE2eSuite } from './framework';
 
 describe('Auth (e2e)', () => {
-  let app: INestApplication<App>;
-  let server: App;
-  let context: E2eContext;
-
-  beforeAll(async () => {
-    ({ app, server } = await createE2eApp());
-    context = getE2eContext(app);
-    await assertSeedData(context.prisma);
-  });
-
-  afterAll(async () => {
-    await cleanupE2eData(context);
-    await app.close();
-  });
+  const suite = setupE2eSuite('Auth');
+  const anonymous = () => suite.request.as('anonymous');
 
   it('faz login dos usuários do seed e retorna o usuário atual', async () => {
-    for (const email of [
+    for (const [index, email] of [
       SEED_USERS.admin,
       SEED_USERS.syndic,
       SEED_USERS.resident,
-    ]) {
-      const agent = request.agent(server);
+    ].entries()) {
+      const agent = suite.newAgent(`auth-seed-${index}`);
       const response = await login(agent, email);
 
       expect(response.headers['set-cookie']).toBeDefined();
@@ -45,7 +26,7 @@ describe('Auth (e2e)', () => {
   });
 
   it('renova a sessão pelo cookie de refresh', async () => {
-    const agent = request.agent(server);
+    const agent = suite.newAgent('auth-refresh');
     await login(agent, SEED_USERS.resident);
 
     const refreshed = await agent.post('/auth/refresh').expect(200);
@@ -55,7 +36,7 @@ describe('Auth (e2e)', () => {
   });
 
   it('encerra a sessão e limpa os cookies', async () => {
-    const agent = request.agent(server);
+    const agent = suite.newAgent('auth-logout');
     await login(agent, SEED_USERS.resident);
     await logout(agent);
 
@@ -63,26 +44,33 @@ describe('Auth (e2e)', () => {
     await agent.post('/auth/refresh').expect(401);
   });
 
-  it('rejeita credenciais inválidas e payload inválido', async () => {
-    await request(server)
-      .post('/auth/login')
-      .send({ email: SEED_USERS.admin, password: 'SenhaErrada123' })
-      .expect(401);
+  it('rejeita credenciais inválidas usando dataset validado', async () => {
+    const provider = createDefaultDataProvider();
+    const schema = provider.loadSchema('schemas/auth-login.schema.json');
+    const cases = provider
+      .resolve(provider.load('datasets/auth-login-cases.json'), suite.ctx)
+      .filter((testCase) => testCase.id !== 'login-valido-admin');
 
-    await request(server)
-      .post('/auth/login')
-      .send({ email: SEED_USERS.admin })
-      .expect(400);
+    expect(provider.validate(cases, schema)).toEqual([]);
+    expect(cases.length).toBeGreaterThan(0);
+
+    for (const testCase of cases) {
+      const response = await anonymous()
+        .post(testCase.endpoint)
+        .send(testCase.input)
+        .expect(testCase.expected.status);
+      expect(response.status).toBe(testCase.expected.status);
+    }
   });
 
   it('protege rotas autenticadas e aplica RBAC', async () => {
-    await request(server).get('/users/me').expect(401);
+    await anonymous().get('/users/me').expect(401);
 
-    const resident = request.agent(server);
+    const resident = suite.newAgent('auth-rbac-resident');
     await login(resident, SEED_USERS.resident, SEED_PASSWORD);
     await resident.get('/users').expect(403);
 
-    const admin = request.agent(server);
+    const admin = suite.newAgent('auth-rbac-admin');
     await login(admin, SEED_USERS.admin);
     await admin.get('/users').expect(200);
     await logout(admin);
