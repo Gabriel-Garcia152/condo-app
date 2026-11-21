@@ -99,7 +99,7 @@ describe('Request flow (e2e)', () => {
       expect(content.headers.location).toContain('/uploads/');
 
       await fx()
-        .resident.delete(path('/attachments/{{ctx.requestId}}'))
+        .resident.delete(`/attachments/${uploaded.body.id}`)
         .expect(204);
     }
 
