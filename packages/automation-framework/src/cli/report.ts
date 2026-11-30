@@ -10,7 +10,11 @@ const report = new ReportManager().generate({
   logDir: config.logDir,
   reportDir: config.reportDir,
   junitPath: resolve(config.apiRoot, 'newman-report.xml'),
-  jestJsonPath: resolve(config.reportDir, 'jest-e2e.json'),
+  jestJsonPaths: [
+    resolve(config.reportDir, 'jest-e2e-smoke.json'),
+    resolve(config.reportDir, 'jest-e2e-regression.json'),
+    resolve(config.reportDir, 'jest-e2e.json'),
+  ],
 });
 
 console.log(`Relatório gerado: ${report.htmlPath}`);

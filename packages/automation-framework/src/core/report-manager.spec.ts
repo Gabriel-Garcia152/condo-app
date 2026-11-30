@@ -52,6 +52,22 @@ describe('ReportManager', () => {
       }),
     );
     writeFileSync(
+      join(reportDir, 'jest-e2e-smoke.json'),
+      JSON.stringify({
+        numTotalTests: 1,
+        numPassedTests: 1,
+        numFailedTests: 0,
+        testResults: [
+          {
+            name: 'health.smoke.e2e-spec.ts',
+            assertionResults: [
+              { fullName: 'liveness', status: 'passed', duration: 12 },
+            ],
+          },
+        ],
+      }),
+    );
+    writeFileSync(
       join(root, 'newman.xml'),
       '<testsuites tests="10" failures="1" errors="0"><testsuite name="a" /></testsuites>',
     );
@@ -60,12 +76,18 @@ describe('ReportManager', () => {
       runId: 'r1',
       logDir,
       reportDir,
-      jestJsonPath: join(reportDir, 'jest-e2e.json'),
+      jestJsonPaths: [
+        join(reportDir, 'jest-e2e.json'),
+        join(reportDir, 'jest-e2e-smoke.json'),
+      ],
       junitPath: join(root, 'newman.xml'),
     });
 
     expect(result.summary.events.request).toBe(1);
+    expect(result.summary.jest.tests).toBe(3);
     expect(result.summary.jest.failed).toBe(1);
+    expect(result.summary.jestByTier.smoke.tests).toBe(1);
+    expect(result.summary.tiers.smoke.jestTests).toBe(1);
     expect(result.summary.newman?.tests).toBe(10);
     expect(result.summary.failures.length).toBeGreaterThan(0);
     expect(readFileSync(result.htmlPath, 'utf8')).toContain(

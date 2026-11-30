@@ -3,7 +3,11 @@ import { E2E_PNG } from './helpers/e2e-file';
 import { setupE2eSuite } from './framework';
 
 describe('Request flow (e2e)', () => {
-  const suite = setupE2eSuite('Request flow', { fixture: true });
+  const suite = setupE2eSuite('Request flow', {
+    fixture: true,
+    tier: 'regression',
+    speed: 'slow',
+  });
   const fx = () => suite.fixture;
   const path = (template: string) => suite.ctx.resolve(template);
   const requestId = () => suite.ctx.get<string>('requestId') ?? '';

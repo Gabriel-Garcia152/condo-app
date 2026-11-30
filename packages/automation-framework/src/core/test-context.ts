@@ -1,5 +1,6 @@
 import { randomUUID } from 'crypto';
 import type { AutomationConfig } from '../config/config.loader';
+import { DEFAULT_TEST_PROFILE, type TestProfile } from './test-profile';
 
 export function stringifyContextValue(value: unknown): string {
   if (value === undefined) {
@@ -30,16 +31,22 @@ export class TestContext {
   readonly prefix: string;
   readonly emailPrefix: string;
   readonly suite: string;
+  readonly profile: TestProfile;
   testCase: string;
   correlationId: string;
 
   private readonly vars = new Map<string, unknown>();
 
-  constructor(config: AutomationConfig, suite: string) {
+  constructor(
+    config: AutomationConfig,
+    suite: string,
+    profile: TestProfile = DEFAULT_TEST_PROFILE,
+  ) {
     this.runId = config.runId;
     this.prefix = config.prefix;
     this.emailPrefix = config.emailPrefix;
     this.suite = suite;
+    this.profile = profile;
     this.testCase = 'setup';
     this.correlationId = randomUUID();
   }

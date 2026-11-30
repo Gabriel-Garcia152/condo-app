@@ -29,6 +29,9 @@ jobs:
       - name: Validate automation datasets
         run: npm run test:datasets
 
+      - name: Validate test classification
+        run: npm run test:classify
+
   test:      
     runs-on: ubuntu-latest
 
@@ -69,13 +72,16 @@ jobs:
       - name: Seed database
         run: npm run -w @condo-app/api prisma:seed
 
-      - name: Unit tests
-        run: npm run test
+      - name: Smoke tests
+        run: npm run test:smoke
 
-      - name: E2E tests (Supabase + Supertest)
+      - name: Regression unit tests
+        run: npm run test:regression:fast
+
+      - name: Regression e2e tests (Supabase + Supertest)
         run: npm run test:e2e
 
-      - name: Newman E2E collection
+      - name: Regression Newman collection
         run: npm run test:newman
 
       - name: Consolidate test report

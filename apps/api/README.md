@@ -262,13 +262,17 @@ npm run test:cov
 
 ### e2e reais com Supabase
 
-**5 suítes / 24 casos** em `test/*.e2e-spec.ts`:
+**6 suítes / 24 casos** em `test/*.e2e-spec.ts`:
 
-- `app.e2e-spec.ts` — `GET /` e healthchecks
-- `auth.e2e-spec.ts` — login seed, refresh/logout, validação e RBAC
-- `users.e2e-spec.ts` — CRUD, perfil, memberships, aprovação de acesso e RBAC
-- `condominium-company.e2e-spec.ts` — condomínios, empresas, pedido de entrada e RBAC
-- `request-flow.e2e-spec.ts` — solicitações, anexos, orçamentos, execução, avaliação, bloqueios e exclusão
+- `health.smoke.e2e-spec.ts` — `GET /` e healthchecks
+- `auth.smoke.e2e-spec.ts` — login seed e RBAC
+- `auth.regression.e2e-spec.ts` — refresh, logout e validação por dataset
+- `users.regression.e2e-spec.ts` — CRUD, perfil, memberships, aprovação de acesso e RBAC
+- `condominium-company.regression.e2e-spec.ts` — condomínios, empresas, pedido de entrada e RBAC
+- `request-flow.regression.e2e-spec.ts` — solicitações, anexos, orçamentos, execução, avaliação, bloqueios e exclusão
+
+Cada suíte declara `tier`/`speed` em `setupE2eSuite` e é selecionada pelos configs
+`test/jest-e2e.smoke.json` e `test/jest-e2e.regression.json`.
 
 Cada suíte sobe a aplicação Nest com `configureApp` e usa `supertest` contra o
 **Supabase local real** (Postgres + GoTrue). Não há mock de banco.
@@ -288,7 +292,10 @@ de loopback; URLs de Supabase Cloud/produção são recusadas. Os testes **não*
 o banco nem rodam migrations destrutivas.
 
 ```bash
+npm run test:smoke        # na raiz: datasets + smoke Jest + Newman "Health"
 npm run test:e2e          # Jest + Supertest via @condo-app/automation-framework
+npm run test:e2e:smoke     # somente *.smoke.e2e-spec.ts
+npm run test:e2e:regression # somente *.regression.e2e-spec.ts
 npm run test:e2e:watch
 npm run test:e2e:cleanup  # remove somente dados com E2E_PREFIX/e2e-email-prefix
 npm run report:test       # consolida logs + Jest + Newman em artifacts/reports
@@ -305,11 +312,13 @@ fazem login com `admin@condo.app`, `sindico@condo.app` etc.
 npm run test:newman
 ```
 
-O runner compila a API, sobe `dist/src/main.js` em `3100` se necessário, executa apenas
-a pasta **E2E CRUD (Newman)** de
-`docs/reference/api/condo-app.postman_collection.json` (8 etapas: setup, auth/usuários,
+O runner compila a API, sobe `dist/src/main.js` em `3100` se necessário e executa por
+padrão a pasta **E2E CRUD (Newman)** de
+`docs/reference/api/condo-app.postman_collection.json`. Use `--folder "Health"` (ou
+`NEWMAN_FOLDER=Health`) para o smoke; o default continua sendo o fluxo completo
+(8 etapas: setup, auth/usuários,
 condomínio/empresa, solicitação/anexos, orçamentos, execução/avaliação, bloqueios e
-cleanup), grava `newman-report.xml` e chama `test:e2e:cleanup` ao final. O upload multipart usa
+cleanup). O runner grava `newman-report.xml` e chama `test:e2e:cleanup` ao final. O upload multipart usa
 `docs/reference/api/fixtures/e2e.png`; o `workingDir` é a raiz do monorepo.
 A empresa criada no fluxo não tem endpoint `DELETE`, então a limpeza final via Prisma
 remove esse registro por prefixo.

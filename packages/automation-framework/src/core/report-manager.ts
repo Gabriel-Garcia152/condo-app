@@ -1,9 +1,11 @@
 import { existsSync, readFileSync, writeFileSync } from 'fs';
-import { resolve } from 'path';
+import { basename, resolve } from 'path';
 import {
   parseNewmanSummary,
   type NewmanSummary,
 } from '../adapters/newman-reporter';
+import { isTestSpeed, isTestTier } from './test-profile';
+import type { TestSpeed, TestTier } from './test-profile';
 
 interface JestAssertion {
   fullName?: string;
@@ -22,27 +24,66 @@ interface JestReport {
   }>;
 }
 
+export interface JestSummary {
+  tests: number;
+  passed: number;
+  failed: number;
+  durationMs: number;
+  failures: string[];
+}
+
+export interface TierSummary {
+  jestTests: number;
+  jestPassed: number;
+  jestFailed: number;
+  jestDurationMs: number;
+  newmanRequests: number;
+  newmanFailures: number;
+  newmanDurationMs: number;
+}
+
 export interface ReportInput {
   runId: string;
   logDir: string;
   reportDir: string;
   junitPath?: string;
-  jestJsonPath?: string;
+  jestJsonPaths?: string[];
 }
 
 export interface ReportSummary {
   runId: string;
   generatedAt: string;
   events: Record<string, number>;
-  jest: {
-    tests: number;
-    passed: number;
-    failed: number;
-    failures: string[];
-  };
+  jest: JestSummary;
+  jestByTier: Record<string, JestSummary>;
   newman: NewmanSummary | undefined;
+  tiers: Record<string, TierSummary>;
   failures: string[];
 }
+
+interface NewmanProfile {
+  folder?: string;
+  tier?: TestTier;
+  speed?: TestSpeed;
+}
+
+const emptyJestSummary = (): JestSummary => ({
+  tests: 0,
+  passed: 0,
+  failed: 0,
+  durationMs: 0,
+  failures: [],
+});
+
+const emptyTierSummary = (): TierSummary => ({
+  jestTests: 0,
+  jestPassed: 0,
+  jestFailed: 0,
+  jestDurationMs: 0,
+  newmanRequests: 0,
+  newmanFailures: 0,
+  newmanDurationMs: 0,
+});
 
 function escapeHtml(value: string): string {
   return value
@@ -52,6 +93,14 @@ function escapeHtml(value: string): string {
     .replace(/"/g, '&quot;');
 }
 
+function tierFromJestPath(path: string): TestTier {
+  const name = basename(path);
+  if (name.includes('smoke')) {
+    return 'smoke';
+  }
+  return 'regression';
+}
+
 export class ReportManager {
   generate(input: ReportInput): {
     jsonPath: string;
@@ -59,14 +108,19 @@ export class ReportManager {
     summary: ReportSummary;
   } {
     const logPath = resolve(input.logDir, `run-${input.runId}.jsonl`);
-    const events = this.countEvents(logPath);
-    const jest = this.readJest(input.jestJsonPath);
+    const { events, newmanProfile } = this.readLog(logPath);
+    const jest = this.readJest(input.jestJsonPaths ?? []);
     const newman =
       input.junitPath && existsSync(input.junitPath)
-        ? parseNewmanSummary(readFileSync(input.junitPath, 'utf8'))
+        ? parseNewmanSummary(
+            readFileSync(input.junitPath, 'utf8'),
+            newmanProfile.folder ?? 'collection',
+            newmanProfile.tier ?? 'regression',
+            newmanProfile.speed ?? 'slow',
+          )
         : undefined;
 
-    const failures = [...jest.failures];
+    const failures = [...jest.total.failures];
     if (newman && newman.failures + newman.errors > 0) {
       failures.push(
         `Newman: ${newman.failures + newman.errors} falha(s) em ${newman.tests} requisições`,
@@ -77,8 +131,10 @@ export class ReportManager {
       runId: input.runId,
       generatedAt: new Date().toISOString(),
       events,
-      jest,
+      jest: jest.total,
+      jestByTier: jest.byTier,
       newman,
+      tiers: this.buildTiers(jest.byTier, newman),
       failures,
     };
 
@@ -94,50 +150,123 @@ export class ReportManager {
     return { jsonPath, htmlPath, summary };
   }
 
-  private countEvents(logPath: string): Record<string, number> {
-    if (!existsSync(logPath)) {
-      return {};
-    }
+  private readLog(logPath: string): {
+    events: Record<string, number>;
+    newmanProfile: NewmanProfile;
+  } {
     const events: Record<string, number> = {};
+    const newmanProfile: NewmanProfile = {};
+    if (!existsSync(logPath)) {
+      return { events, newmanProfile };
+    }
+
     for (const line of readFileSync(logPath, 'utf8').split('\n')) {
       if (!line.trim()) {
         continue;
       }
       try {
-        const entry = JSON.parse(line) as { event?: string };
+        const entry = JSON.parse(line) as {
+          event?: string;
+          folder?: string;
+          tier?: string;
+          speed?: string;
+        };
         const key = entry.event ?? 'unknown';
         events[key] = (events[key] ?? 0) + 1;
+        if (key === 'newman.summary') {
+          if (entry.folder) {
+            newmanProfile.folder = entry.folder;
+          }
+          if (entry.tier && isTestTier(entry.tier)) {
+            newmanProfile.tier = entry.tier;
+          }
+          if (entry.speed && isTestSpeed(entry.speed)) {
+            newmanProfile.speed = entry.speed;
+          }
+        }
       } catch {
         events.invalid = (events.invalid ?? 0) + 1;
       }
     }
-    return events;
+
+    return { events, newmanProfile };
   }
 
-  private readJest(path?: string): ReportSummary['jest'] {
-    const empty = { tests: 0, passed: 0, failed: 0, failures: [] as string[] };
-    if (!path || !existsSync(path)) {
-      return empty;
-    }
+  private readJest(paths: string[]): {
+    total: JestSummary;
+    byTier: Record<string, JestSummary>;
+  } {
+    const total = emptyJestSummary();
+    const byTier: Record<string, JestSummary> = {};
 
-    const report = JSON.parse(readFileSync(path, 'utf8')) as JestReport;
-    const failures: string[] = [];
-    for (const suite of report.testResults ?? []) {
-      for (const assertion of suite.assertionResults ?? []) {
-        if (assertion.status === 'failed') {
-          failures.push(
-            `${suite.name ?? 'suite'} :: ${assertion.fullName ?? 'teste sem nome'}`,
-          );
+    for (const path of paths) {
+      if (!existsSync(path)) {
+        continue;
+      }
+
+      const report = JSON.parse(readFileSync(path, 'utf8')) as JestReport;
+      const failures: string[] = [];
+      let durationMs = 0;
+      for (const suite of report.testResults ?? []) {
+        for (const assertion of suite.assertionResults ?? []) {
+          durationMs += assertion.duration ?? 0;
+          if (assertion.status === 'failed') {
+            failures.push(
+              `${suite.name ?? 'suite'} :: ${assertion.fullName ?? 'teste sem nome'}`,
+            );
+          }
         }
       }
+
+      const summary: JestSummary = {
+        tests: report.numTotalTests ?? 0,
+        passed: report.numPassedTests ?? 0,
+        failed: report.numFailedTests ?? 0,
+        durationMs,
+        failures,
+      };
+      total.tests += summary.tests;
+      total.passed += summary.passed;
+      total.failed += summary.failed;
+      total.durationMs += summary.durationMs;
+      total.failures.push(...summary.failures);
+
+      const tier = tierFromJestPath(path);
+      const current = byTier[tier] ?? emptyJestSummary();
+      current.tests += summary.tests;
+      current.passed += summary.passed;
+      current.failed += summary.failed;
+      current.durationMs += summary.durationMs;
+      current.failures.push(...summary.failures);
+      byTier[tier] = current;
     }
 
-    return {
-      tests: report.numTotalTests ?? 0,
-      passed: report.numPassedTests ?? 0,
-      failed: report.numFailedTests ?? 0,
-      failures,
-    };
+    return { total, byTier };
+  }
+
+  private buildTiers(
+    jestByTier: Record<string, JestSummary>,
+    newman: NewmanSummary | undefined,
+  ): Record<string, TierSummary> {
+    const tiers: Record<string, TierSummary> = {};
+    for (const [tier, jest] of Object.entries(jestByTier)) {
+      const current = tiers[tier] ?? emptyTierSummary();
+      current.jestTests = jest.tests;
+      current.jestPassed = jest.passed;
+      current.jestFailed = jest.failed;
+      current.jestDurationMs = jest.durationMs;
+      tiers[tier] = current;
+    }
+
+    if (newman) {
+      const current = tiers[newman.tier] ?? emptyTierSummary();
+      current.newmanRequests = newman.tests;
+      current.newmanFailures = newman.failures + newman.errors;
+      current.newmanDurationMs = Math.round(newman.time * 1000);
+      tiers[newman.tier] = current;
+    }
+
+    return tiers;
   }
 
   private renderHtml(summary: ReportSummary): string {
@@ -147,6 +276,12 @@ export class ReportManager {
           `<tr><td>${escapeHtml(key)}</td><td>${value}</td></tr>`,
       )
       .join('');
+    const tierRows = Object.entries(summary.tiers)
+      .map(
+        ([tier, values]) =>
+          `<tr><td>${escapeHtml(tier)}</td><td>${values.jestTests}</td><td>${values.jestFailed}</td><td>${values.newmanRequests}</td><td>${values.newmanFailures}</td><td>${values.jestDurationMs + values.newmanDurationMs} ms</td></tr>`,
+      )
+      .join('');
     const failureRows = summary.failures.length
       ? summary.failures
           .map((failure) => `<li>${escapeHtml(failure)}</li>`)
@@ -154,24 +289,28 @@ export class ReportManager {
       : '<li>Nenhuma falha registrada</li>';
 
     return `<!doctype html>
-<html lang="pt-BR">
-<head><meta charset="utf-8"><title>Relatório de testes ${escapeHtml(summary.runId)}</title></head>
-<body>
-<h1>Relatório de testes</h1>
-<p>Run: <strong>${escapeHtml(summary.runId)}</strong> — ${escapeHtml(summary.generatedAt)}</p>
-<h2>Resumo</h2>
-<table>
-<tr><th>Métrica</th><th>Valor</th></tr>
-<tr><td>Testes Jest e2e</td><td>${summary.jest.tests}</td></tr>
-<tr><td>Passaram</td><td>${summary.jest.passed}</td></tr>
-<tr><td>Falharam</td><td>${summary.jest.failed}</td></tr>
-<tr><td>Requisições Newman</td><td>${summary.newman?.tests ?? 0}</td></tr>
-<tr><td>Falhas Newman</td><td>${(summary.newman?.failures ?? 0) + (summary.newman?.errors ?? 0)}</td></tr>
-</table>
-<h2>Eventos de log</h2>
-<table><tr><th>Evento</th><th>Quantidade</th></tr>${rows}</table>
-<h2>Falhas</h2><ul>${failureRows}</ul>
-</body>
-</html>`;
+ <html lang="pt-BR">
+ <head><meta charset="utf-8"><title>Relatório de testes ${escapeHtml(summary.runId)}</title></head>
+ <body>
+ <h1>Relatório de testes</h1>
+ <p>Run: <strong>${escapeHtml(summary.runId)}</strong> — ${escapeHtml(summary.generatedAt)}</p>
+ <h2>Resumo</h2>
+ <table>
+ <tr><th>Métrica</th><th>Valor</th></tr>
+ <tr><td>Testes Jest e2e</td><td>${summary.jest.tests}</td></tr>
+ <tr><td>Passaram</td><td>${summary.jest.passed}</td></tr>
+ <tr><td>Falharam</td><td>${summary.jest.failed}</td></tr>
+ <tr><td>Requisições Newman</td><td>${summary.newman?.tests ?? 0}</td></tr>
+ <tr><td>Falhas Newman</td><td>${(summary.newman?.failures ?? 0) + (summary.newman?.errors ?? 0)}</td></tr>
+ </table>
+ <h2>Por criticidade</h2>
+ <table>
+ <tr><th>Tier</th><th>Testes Jest</th><th>Falhas Jest</th><th>Requests Newman</th><th>Falhas Newman</th><th>Duração</th></tr>${tierRows}
+ </table>
+ <h2>Eventos de log</h2>
+ <table><tr><th>Evento</th><th>Quantidade</th></tr>${rows}</table>
+ <h2>Falhas</h2><ul>${failureRows}</ul>
+ </body>
+ </html>`;
   }
 }

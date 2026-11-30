@@ -8,12 +8,14 @@ import {
   TestContext,
   assertAutomationEnvironment,
   createExecutionLogger,
+  DEFAULT_TEST_PROFILE,
   ensurePreconditions,
   loadAutomationConfig,
   logEvent,
   type AutomationConfig,
   type HttpAgent,
   type Logger,
+  type TestProfile,
 } from '@condo-app/automation-framework';
 import { createE2eApp } from '../helpers/e2e-app';
 import { assertSeedData } from '../helpers/auth';
@@ -33,11 +35,12 @@ export interface E2eSuite {
   ctx: TestContext;
   request: RequestManager;
   cleanupRegistry: CleanupRegistry;
+  profile: TestProfile;
   newAgent(name: string): HttpAgent;
   fixture?: E2eFixture;
 }
 
-export interface E2eSuiteOptions {
+export interface E2eSuiteOptions extends Partial<TestProfile> {
   fixture?: boolean;
   seed?: boolean;
 }
@@ -55,6 +58,10 @@ export function setupE2eSuite(
   options: E2eSuiteOptions = {},
 ): E2eSuite {
   const state = {} as E2eSuite;
+  const profile: TestProfile = {
+    tier: options.tier ?? DEFAULT_TEST_PROFILE.tier,
+    speed: options.speed ?? DEFAULT_TEST_PROFILE.speed,
+  };
   let logger: Logger;
 
   state.newAgent = (agentName: string): HttpAgent => {
@@ -64,8 +71,12 @@ export function setupE2eSuite(
 
   beforeAll(async () => {
     const config = loadAutomationConfig({ generateRunId: false });
-    const context = new TestContext(config, name);
-    logger = createExecutionLogger(config, { suite: name });
+    const context = new TestContext(config, name, profile);
+    logger = createExecutionLogger(config, {
+      suite: name,
+      tier: profile.tier,
+      speed: profile.speed,
+    });
     const manager = RequestManager.configure({ config, logger, context });
     const registry = new CleanupRegistry(logger);
     const { app, server } = await createE2eApp();
@@ -79,6 +90,7 @@ export function setupE2eSuite(
       ctx: context,
       request: manager,
       cleanupRegistry: registry,
+      profile,
     });
 
     manager.registerAgent('anonymous', request.agent(server));
@@ -86,6 +98,8 @@ export function setupE2eSuite(
     logEvent(logger, 'test.start', {
       testCase: `${name}.setup`,
       correlationId: context.correlationId,
+      tier: profile.tier,
+      speed: profile.speed,
     });
 
     await ensurePreconditions({
@@ -108,6 +122,8 @@ export function setupE2eSuite(
     logEvent(logger, 'test.start', {
       testCase,
       correlationId: state.ctx.correlationId,
+      tier: profile.tier,
+      speed: profile.speed,
     });
   });
 
@@ -116,6 +132,8 @@ export function setupE2eSuite(
     logEvent(logger, 'test.end', {
       testCase: state.ctx.testCase,
       correlationId: state.ctx.correlationId,
+      tier: profile.tier,
+      speed: profile.speed,
       cleanups: executed,
     });
   });
@@ -130,6 +148,8 @@ export function setupE2eSuite(
     });
     logEvent(logger, 'cleanup', {
       testCase: `${name}.teardown`,
+      tier: profile.tier,
+      speed: profile.speed,
       details: result,
     });
     await state.app.close();

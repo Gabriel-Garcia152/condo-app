@@ -23,9 +23,13 @@
     "test:cov": "jest --coverage",
     "test:debug": "node --inspect-brk -r tsconfig-paths/register -r ts-node/register node_modules/.bin/jest --runInBand",
     "test:e2e": "mkdir -p ../../artifacts/reports && jest --config ./test/jest-e2e.json --runInBand --json --outputFile=../../artifacts/reports/jest-e2e.json",
+    "test:e2e:smoke": "mkdir -p ../../artifacts/reports && jest --config ./test/jest-e2e.smoke.json --runInBand --json --outputFile=../../artifacts/reports/jest-e2e-smoke.json",
+    "test:e2e:regression": "mkdir -p ../../artifacts/reports && jest --config ./test/jest-e2e.regression.json --runInBand --json --outputFile=../../artifacts/reports/jest-e2e-regression.json",
     "start:hmr": "nest build --webpack --webpackPath webpack-hmr.config.js --watch",
     "test:e2e:watch": "jest --config ./test/jest-e2e.json --runInBand --watch",
     "test:e2e:cleanup": "ts-node --transpile-only --project tsconfig.json test/cleanup-e2e.ts",
+    "test:smoke": "npm run build && npm run test:e2e:smoke && node test/newman/run-newman.mjs --folder Health",
+    "test:regression:slow": "npm run build && npm run test:e2e && node test/newman/run-newman.mjs",
     "test:newman": "npm run build && node test/newman/run-newman.mjs"
   },
   "dependencies": {

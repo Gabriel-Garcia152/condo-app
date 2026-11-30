@@ -8,6 +8,11 @@
   "scripts": {
     "lint": "turbo run lint",
     "test": "turbo run test",
+    "test:smoke": "npm run -w @condo-app/automation-framework build && npm run -w @condo-app/automation-framework dataset:validate && npm run -w @condo-app/api test:smoke",
+    "test:regression:fast": "npm run test",
+    "test:regression:slow": "npm run -w @condo-app/automation-framework build && npm run -w @condo-app/api test:regression:slow",
+    "test:regression": "npm run test:regression:fast && npm run test:regression:slow",
+    "test:classify": "node scripts/validate-test-classification.mjs",
     "test:cov": "node scripts/coverage-summary.mjs",
     "build": "turbo run build",
     "dev": "turbo run dev",

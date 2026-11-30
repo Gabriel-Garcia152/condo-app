@@ -3,6 +3,7 @@ export * from './config/config.loader';
 export * from './core/logger';
 export * from './core/request-manager';
 export * from './core/test-context';
+export * from './core/test-profile';
 export * from './core/report-manager';
 export * from './support/assertions';
 export * from './support/cleanup-registry';

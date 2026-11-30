@@ -1,0 +1,21 @@
+{
+  "moduleFileExtensions": [
+    "js",
+    "json",
+    "ts"
+  ],
+  "rootDir": ".",
+  "testEnvironment": "node",
+  "testRegex": ".*\\.smoke\\.e2e-spec\\.ts$",
+  "transform": {
+    "^.+\\.(t|j)s$": "ts-jest"
+  },
+  "setupFiles": [
+    "<rootDir>/setup-e2e.ts"
+  ],
+  "testTimeout": 30000,
+  "maxWorkers": 1,
+  "transformIgnorePatterns": [
+    "/node_modules/(?!(jose)/)"
+  ]
+}

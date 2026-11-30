@@ -1,7 +1,11 @@
 import { setupE2eSuite } from './framework';
 
 describe('Health (e2e)', () => {
-  const suite = setupE2eSuite('Health', { seed: false });
+  const suite = setupE2eSuite('Health', {
+    seed: false,
+    tier: 'smoke',
+    speed: 'fast',
+  });
   const anonymous = () => suite.request.as('anonymous');
 
   it('GET / responde com Hello World', async () => {

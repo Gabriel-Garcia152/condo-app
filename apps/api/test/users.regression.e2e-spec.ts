@@ -3,7 +3,11 @@ import { e2eEmail, e2eName, e2ePhone } from './helpers/e2e-data';
 import { setupE2eSuite } from './framework';
 
 describe('Users (e2e)', () => {
-  const suite = setupE2eSuite('Users', { fixture: true });
+  const suite = setupE2eSuite('Users', {
+    fixture: true,
+    tier: 'regression',
+    speed: 'slow',
+  });
   const fx = () => suite.fixture;
   const anonymous = () => suite.request.as('anonymous');
 

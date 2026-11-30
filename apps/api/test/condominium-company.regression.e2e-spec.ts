@@ -2,7 +2,11 @@ import { e2eCnpj, e2eName } from './helpers/e2e-data';
 import { setupE2eSuite } from './framework';
 
 describe('Condominium and Company (e2e)', () => {
-  const suite = setupE2eSuite('Condominium and Company', { fixture: true });
+  const suite = setupE2eSuite('Condominium and Company', {
+    fixture: true,
+    tier: 'regression',
+    speed: 'slow',
+  });
   const fx = () => suite.fixture;
 
   it('lista, busca e atualiza empresas', async () => {
