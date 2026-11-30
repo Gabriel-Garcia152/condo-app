@@ -42,12 +42,26 @@ export interface TierSummary {
   newmanDurationMs: number;
 }
 
+export interface CoverageMetric {
+  total: number;
+  covered: number;
+  pct: number;
+}
+
+export interface CoverageSummary {
+  statements: CoverageMetric;
+  branches: CoverageMetric;
+  functions: CoverageMetric;
+  lines: CoverageMetric;
+}
+
 export interface ReportInput {
   runId: string;
   logDir: string;
   reportDir: string;
   junitPath?: string;
   jestJsonPaths?: string[];
+  coverageJsonPath?: string;
 }
 
 export interface ReportSummary {
@@ -57,6 +71,7 @@ export interface ReportSummary {
   jest: JestSummary;
   jestByTier: Record<string, JestSummary>;
   newman: NewmanSummary | undefined;
+  coverage: CoverageSummary | undefined;
   tiers: Record<string, TierSummary>;
   failures: string[];
 }
@@ -134,6 +149,7 @@ export class ReportManager {
       jest: jest.total,
       jestByTier: jest.byTier,
       newman,
+      coverage: this.readCoverage(input.coverageJsonPath),
       tiers: this.buildTiers(jest.byTier, newman),
       failures,
     };
@@ -244,6 +260,30 @@ export class ReportManager {
     return { total, byTier };
   }
 
+  private readCoverage(path: string | undefined): CoverageSummary | undefined {
+    if (!path || !existsSync(path)) {
+      return undefined;
+    }
+
+    const report = JSON.parse(readFileSync(path, 'utf8')) as {
+      total?: Partial<CoverageSummary>;
+    };
+    const total = report.total;
+    if (!total) {
+      return undefined;
+    }
+
+    const metric = (name: keyof CoverageSummary): CoverageMetric =>
+      total[name] ?? { total: 0, covered: 0, pct: 0 };
+
+    return {
+      statements: metric('statements'),
+      branches: metric('branches'),
+      functions: metric('functions'),
+      lines: metric('lines'),
+    };
+  }
+
   private buildTiers(
     jestByTier: Record<string, JestSummary>,
     newman: NewmanSummary | undefined,
@@ -287,6 +327,25 @@ export class ReportManager {
           .map((failure) => `<li>${escapeHtml(failure)}</li>`)
           .join('')
       : '<li>Nenhuma falha registrada</li>';
+    const coverageRows = summary.coverage
+      ? `<h2>Cobertura unitária da API</h2>
+  <table>
+  <tr><th>Métrica</th><th>Cobertas</th><th>Total</th><th>Percentual</th></tr>
+  ${(
+    [
+      ['Statements', summary.coverage.statements],
+      ['Branches', summary.coverage.branches],
+      ['Functions', summary.coverage.functions],
+      ['Lines', summary.coverage.lines],
+    ] as Array<[string, CoverageMetric]>
+  )
+    .map(
+      ([name, value]) =>
+        `<tr><td>${name}</td><td>${value.covered}</td><td>${value.total}</td><td>${value.pct}%</td></tr>`,
+    )
+    .join('')}
+  </table>`
+      : '';
 
     return `<!doctype html>
  <html lang="pt-BR">
@@ -301,9 +360,10 @@ export class ReportManager {
  <tr><td>Passaram</td><td>${summary.jest.passed}</td></tr>
  <tr><td>Falharam</td><td>${summary.jest.failed}</td></tr>
  <tr><td>Requisições Newman</td><td>${summary.newman?.tests ?? 0}</td></tr>
- <tr><td>Falhas Newman</td><td>${(summary.newman?.failures ?? 0) + (summary.newman?.errors ?? 0)}</td></tr>
- </table>
- <h2>Por criticidade</h2>
+  <tr><td>Falhas Newman</td><td>${(summary.newman?.failures ?? 0) + (summary.newman?.errors ?? 0)}</td></tr>
+  </table>
+  ${coverageRows}
+  <h2>Por criticidade</h2>
  <table>
  <tr><th>Tier</th><th>Testes Jest</th><th>Falhas Jest</th><th>Requests Newman</th><th>Falhas Newman</th><th>Duração</th></tr>${tierRows}
  </table>

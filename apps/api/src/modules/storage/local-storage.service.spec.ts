@@ -130,4 +130,44 @@ describe('LocalStorageService', () => {
     await expect(service.delete('avatars/x.png')).resolves.toBeUndefined();
     expect(logSpy).toHaveBeenCalled();
   });
+
+  it('creates a signed URL with the default expiration', async () => {
+    const service = new LocalStorageService(makeConfig());
+    const before = Math.floor(Date.now() / 1000);
+
+    const url = await service.getSignedUrl('avatars/photo.png');
+    const expires = Number(new URL(url).searchParams.get('expires'));
+
+    expect(url).toContain('/avatars/photo.png?');
+    expect(expires).toBeGreaterThanOrEqual(before + 900);
+    expect(expires).toBeLessThanOrEqual(before + 901);
+    expect(new URL(url).searchParams.get('signature')).toMatch(
+      /^[a-f0-9]{64}$/,
+    );
+  });
+
+  it.each([5000, 0])(
+    'clamps the signed URL expiration from %p',
+    async (value) => {
+      const service = new LocalStorageService(makeConfig());
+      const before = Math.floor(Date.now() / 1000);
+
+      const url = await service.getSignedUrl('avatars/photo.png', value);
+      const expires = Number(new URL(url).searchParams.get('expires'));
+
+      expect(expires).toBeGreaterThanOrEqual(before + 1);
+      expect(expires).toBeLessThanOrEqual(before + 900);
+    },
+  );
+
+  it.each([
+    '',
+    '/avatars/x.png',
+    'avatars/../secret.png',
+    'avatars\\..\\secret.png',
+  ])('rejects an invalid signed URL key %p', (key) => {
+    const service = new LocalStorageService(makeConfig());
+
+    expect(() => service.getSignedUrl(key)).toThrow('Invalid storage key');
+  });
 });

@@ -33,7 +33,9 @@ const mockPrismaService = {
     findUniqueOrThrow: jest.fn(),
     findMany: jest.fn(),
     update: jest.fn(),
+    updateMany: jest.fn(),
     delete: jest.fn(),
+    deleteMany: jest.fn(),
   },
   condominiumMembership: {
     create: jest.fn(),
@@ -308,6 +310,119 @@ describe('UsersService', () => {
           condominiumId: 'condo1',
         }),
       ).rejects.toThrow(ConflictException);
+    });
+
+    const workerBase = {
+      name: 'Prestador',
+      email: 'worker@example.com',
+      password: 'password123',
+      platformRole: GlobalRole.WORKER,
+      companyId: 'company1',
+      trade: ServiceArea.MASONRY,
+      phone: '11999990000',
+    };
+
+    it.each([
+      ['companyId', { companyId: undefined }],
+      ['trade', { trade: undefined }],
+      ['phone', { phone: undefined }],
+    ])('should reject a worker without %s', async (_field, override) => {
+      await expect(
+        service.create({ ...workerBase, ...override }),
+      ).rejects.toThrow(BadRequestException);
+      expect(admin.createUser).not.toHaveBeenCalled();
+    });
+
+    it('should reject a worker linked to an unknown company', async () => {
+      prisma.company.findUnique.mockResolvedValue(null);
+
+      await expect(service.create(workerBase)).rejects.toThrow(
+        'Empresa informada no vínculo não encontrada',
+      );
+      expect(admin.createUser).not.toHaveBeenCalled();
+    });
+
+    it('should throw a generic ConflictException for other Supabase errors', async () => {
+      admin.createUser.mockResolvedValue({
+        data: { user: null },
+        error: { message: 'boom' },
+      });
+
+      await expect(
+        service.create({
+          name: 'Test User',
+          email: 'test@example.com',
+          password: 'password123',
+          condominiumId: 'condo1',
+        }),
+      ).rejects.toThrow('Não foi possível criar o usuário');
+    });
+
+    it('should compensate a failed transaction by deleting the created user', async () => {
+      admin.createUser.mockResolvedValue({
+        data: { user: { id: '1' } },
+        error: null,
+      });
+      admin.deleteUser.mockResolvedValue({ error: null });
+      prisma.user.deleteMany.mockResolvedValue({ count: 1 });
+      prisma.$transaction.mockRejectedValueOnce(new Error('tx failed'));
+
+      await expect(
+        service.create({
+          name: 'Test User',
+          email: 'test@example.com',
+          password: 'password123',
+          condominiumId: 'condo1',
+        }),
+      ).rejects.toThrow('tx failed');
+      expect(admin.deleteUser).toHaveBeenCalledWith('1');
+      expect(prisma.user.deleteMany).toHaveBeenCalledWith({
+        where: { id: '1' },
+      });
+    });
+
+    it('should disable the local user when compensation cannot delete the auth user', async () => {
+      admin.createUser.mockResolvedValue({
+        data: { user: { id: '1' } },
+        error: null,
+      });
+      admin.deleteUser.mockResolvedValue({ error: new Error('delete failed') });
+      prisma.user.updateMany.mockResolvedValue({ count: 1 });
+      prisma.$transaction.mockRejectedValueOnce(new Error('tx failed'));
+
+      await expect(
+        service.create({
+          name: 'Test User',
+          email: 'test@example.com',
+          password: 'password123',
+          condominiumId: 'condo1',
+        }),
+      ).rejects.toThrow('tx failed');
+      expect(prisma.user.deleteMany).not.toHaveBeenCalled();
+      expect(prisma.user.updateMany).toHaveBeenCalledWith({
+        where: { id: '1' },
+        data: { isActive: false },
+      });
+    });
+
+    it('should swallow a failure to disable the orphaned local user', async () => {
+      admin.createUser.mockResolvedValue({
+        data: { user: { id: '1' } },
+        error: null,
+      });
+      admin.deleteUser.mockResolvedValue({ error: new Error('delete failed') });
+      prisma.user.updateMany.mockRejectedValueOnce(new Error('disable failed'));
+      prisma.$transaction.mockRejectedValueOnce(new Error('tx failed'));
+
+      await expect(
+        service.create({
+          name: 'Test User',
+          email: 'test@example.com',
+          password: 'password123',
+          condominiumId: 'condo1',
+        }),
+      ).rejects.toThrow('tx failed');
+      expect(prisma.user.updateMany).toHaveBeenCalled();
     });
   });
 

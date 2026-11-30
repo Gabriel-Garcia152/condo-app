@@ -222,6 +222,30 @@ describe('RatingService', () => {
         service.rate('req1', { score: 5 }, residentUser),
       ).rejects.toThrow(ConflictException);
     });
+
+    it('should rethrow unexpected errors from the rating creation', async () => {
+      prisma.rating.create.mockRejectedValue(new Error('database unavailable'));
+
+      await expect(
+        service.rate('req1', { score: 5 }, residentUser),
+      ).rejects.toThrow('database unavailable');
+    });
+
+    it('should reset the company rating when the aggregate has no score', async () => {
+      prisma.rating.create.mockResolvedValue(mockCreatedRating);
+      prisma.rating.aggregate.mockResolvedValue({
+        _avg: { score: null },
+        _count: { _all: 0 },
+      });
+      prisma.companyMembership.updateMany.mockResolvedValue({ count: 1 });
+
+      await service.rate('req1', { score: 5 }, residentUser);
+
+      expect(prisma.companyMembership.updateMany).toHaveBeenCalledWith({
+        where: { userId: 'worker1' },
+        data: { ratingAvg: 0, ratingCount: 0 },
+      });
+    });
   });
 
   describe('findByRequest', () => {

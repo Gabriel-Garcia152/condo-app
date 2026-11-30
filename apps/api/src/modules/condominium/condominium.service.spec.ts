@@ -365,6 +365,21 @@ describe('CondominiumService', () => {
       ).rejects.toThrow(ForbiddenException);
     });
 
+    it('should let a platform admin list members of any condominium', async () => {
+      prisma.condominiumMembership.findMany.mockResolvedValue([membershipRow]);
+
+      const result = await service.findMembers('other-condo', undefined, {
+        id: 'admin1',
+        role: GlobalRole.PLATFORM_ADMIN,
+        condominiumId: null,
+      });
+
+      expect(prisma.condominiumMembership.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({ where: { condominiumId: 'other-condo' } }),
+      );
+      expect(result).toHaveLength(1);
+    });
+
     it('should throw ForbiddenException for residents', async () => {
       await expect(
         service.findMembers('condo1', undefined, {
@@ -650,6 +665,30 @@ describe('CondominiumService', () => {
           membershipStatus: MembershipStatus.PENDING,
         }),
       ).rejects.toThrow(ForbiddenException);
+    });
+
+    it('should throw ForbiddenException for residents', async () => {
+      await expect(
+        service.getStats('condo1', {
+          ...syndic,
+          role: CondominiumRole.RESIDENT,
+        }),
+      ).rejects.toThrow(ForbiddenException);
+    });
+
+    it('should let a platform admin aggregate stats for any condominium', async () => {
+      mockGroups();
+
+      const result = await service.getStats('other-condo', {
+        id: 'admin1',
+        role: GlobalRole.PLATFORM_ADMIN,
+        condominiumId: null,
+      });
+
+      expect(result.requests.total).toBe(5);
+      expect(prisma.request.groupBy).toHaveBeenCalledWith(
+        expect.objectContaining({ where: { condominiumId: 'other-condo' } }),
+      );
     });
 
     it('should throw NotFoundException when condominium does not exist', async () => {

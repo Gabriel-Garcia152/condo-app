@@ -248,17 +248,23 @@ npm run -w @condo-app/api prisma:seed
 
 ### Unitários
 
-**30 suítes / 415 testes** (verificado em 2026-11-21), todos passando. O `rootDir` do Jest é
+**42 suítes / 551 testes** (verificado em 2026-11-30), todos passando. O `rootDir` do Jest é
 `src/` e o `testRegex` é `.*\.spec\.ts$`. A cobertura alcança services e controllers de
 `auth`, `users`, `condominium`, `request`, `attachment`, `budget`, `rating`, `restriction`,
 `company` e `storage`, além de guards, estratégia JWT, DTOs, access policy, magic bytes,
-filtro global de erros e limpeza de solicitações antigas.
+filtro global de erros, bootstrap da aplicação e limpeza de solicitações antigas.
 
 ```bash
 npm run test          # unitários
 npm run test:watch
-npm run test:cov
+npm run test:cov      # unitários com cobertura e threshold
 ```
+
+Na raiz, `npm run test:cov:api` é o gate de cobertura usado no CI. O resumo atual é
+`90,12%` de statements, `81,05%` de branches, `90,63%` de functions e `90,97%` de lines,
+com threshold de `81%` nas quatro métricas em `apps/api/package.json`. O relatório
+unificado (`npm run report:test`) inclui esse resumo a partir de
+`apps/api/coverage/coverage-summary.json`.
 
 ### e2e reais com Supabase
 

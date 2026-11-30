@@ -14,6 +14,7 @@
     "test:regression": "npm run test:regression:fast && npm run test:regression:slow",
     "test:classify": "node scripts/validate-test-classification.mjs",
     "test:cov": "node scripts/coverage-summary.mjs",
+    "test:cov:api": "npm run -w @condo-app/api test:cov -- --coverageReporters=text-summary --coverageReporters=json-summary --coverageReporters=lcov",
     "build": "turbo run build",
     "dev": "turbo run dev",
     "test:e2e": "npm run -w @condo-app/automation-framework build && npm run -w @condo-app/api test:e2e",

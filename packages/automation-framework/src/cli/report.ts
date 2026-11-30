@@ -15,6 +15,7 @@ const report = new ReportManager().generate({
     resolve(config.reportDir, 'jest-e2e-regression.json'),
     resolve(config.reportDir, 'jest-e2e.json'),
   ],
+  coverageJsonPath: resolve(config.apiRoot, 'coverage/coverage-summary.json'),
 });
 
 console.log(`Relatório gerado: ${report.htmlPath}`);

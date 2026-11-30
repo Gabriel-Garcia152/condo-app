@@ -48,19 +48,20 @@ Documentação técnica de referência (arquitetura e comportamento do sistema).
 
 | Camada | Suítes | Casos | Comando na raiz | Documentação |
 |--------|--------|-------|-----------------|--------------|
-| Unitária — API (Jest) | 30 | 415 | `npm run test -w @condo-app/api` | [`apps/api/README.md`](../apps/api/README.md#testes) |
+| Unitária — API (Jest) | 42 | 551 | `npm run test -w @condo-app/api` | [`apps/api/README.md`](../apps/api/README.md#testes) |
 | Unitária — web (Jest) | 15 | 141 | `npm run test -w web` | [`apps/web/README.md`](../apps/web/README.md#testes) |
 | e2e — API (Jest + Supertest + Supabase local) | 6 | 24 | `npm run test:e2e` | [`apps/api/test/`](../apps/api/test/), [framework](../packages/automation-framework/docs/ARCHITECTURE.md) e [README raiz](../README.md#testes) |
 | Smoke | — | — | `npm run test:smoke` | datasets, health/auth críticos e Newman `Health` |
 | Regressão rápida / lenta / completa | — | — | `npm run test:regression:fast` / `:slow` / `npm run test:regression` | [README raiz](../README.md#testes) |
 | e2e — coleção Postman (Newman) | 1 coleção, 8 etapas | — | `npm run test:newman` | [coleção](reference/api/condo-app.postman_collection.json) e [runner](../apps/api/test/newman/run-newman.mjs) |
 | Cobertura unitária (front + back) | — | — | `npm run test:cov` | resumo agregado e HTML em `apps/*/coverage/lcov-report/` |
-| Relatório unificado | — | — | `npm run report:test` | `artifacts/reports/index.html` |
+| Cobertura unitária (API, gate) | — | — | `npm run test:cov:api` | threshold de 81% nas quatro métricas; `apps/api/coverage/coverage-summary.json` |
+| Relatório unificado | — | — | `npm run report:test` | `artifacts/reports/index.html` com logs, Jest, Newman e cobertura da API |
 | Validação de datasets | 2 datasets | — | `npm run test:datasets` | [GenAI datasets](../packages/automation-framework/docs/GENAI_DATASETS.md) |
 
 - `apps/api/test/*.e2e-spec.ts` cobre health, auth, usuários/RBAC, condomínios/empresas e o fluxo completo de solicitações (anexos, orçamentos, execução, avaliação e bloqueios). Os arquivos usam sufixo `.smoke.` ou `.regression.`; `npm run test:classify` valida a convenção.
 - A suíte e2e exige Supabase local (Postgres + GoTrue) e seed; há travas contra URLs remotas e limpeza por prefixo único. Regras completas no [README raiz](../README.md#testes).
-- `npm test` (raiz) roda somente as unitárias; o CI (`.github/workflows/ci.yml`) roda unitárias, e2e e Newman contra o Supabase local.
+- `npm test` (raiz) roda somente as unitárias; o CI (`.github/workflows/ci.yml`) roda unitárias, cobertura backend isolada, e2e e Newman contra o Supabase local.
 - `packages/shared-types` não tem suíte própria; é validado pelo typecheck e pelo uso nas suítes de API/web.
 - Não há testes de componentes/browser no web: o Jest roda em `testEnvironment: "node"`.
 

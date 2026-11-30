@@ -94,4 +94,32 @@ describe('ReportManager', () => {
       'Relatório de testes',
     );
   });
+
+  it('inclui a cobertura unitária da API no resumo e no HTML', () => {
+    writeFileSync(
+      join(reportDir, 'coverage-summary.json'),
+      JSON.stringify({
+        total: {
+          statements: { total: 100, covered: 92, pct: 92 },
+          branches: { total: 50, covered: 41, pct: 82 },
+          functions: { total: 20, covered: 18, pct: 90 },
+          lines: { total: 99, covered: 91, pct: 91.92 },
+        },
+      }),
+    );
+
+    const result = new ReportManager().generate({
+      runId: 'r2',
+      logDir,
+      reportDir,
+      coverageJsonPath: join(reportDir, 'coverage-summary.json'),
+    });
+
+    expect(result.summary.coverage?.branches.pct).toBe(82);
+    expect(result.summary.coverage?.statements.covered).toBe(92);
+    expect(readFileSync(result.htmlPath, 'utf8')).toContain(
+      'Cobertura unitária da API',
+    );
+    expect(readFileSync(result.htmlPath, 'utf8')).toContain('82%');
+  });
 });
