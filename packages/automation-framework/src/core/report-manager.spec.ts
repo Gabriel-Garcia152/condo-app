@@ -122,4 +122,30 @@ describe('ReportManager', () => {
     );
     expect(readFileSync(result.htmlPath, 'utf8')).toContain('82%');
   });
+
+  it('agrega eventos de logs gerados por múltiplos workers em paralelo', () => {
+    writeFileSync(
+      join(logDir, 'run-r3.jsonl'),
+      `${JSON.stringify({ event: 'test.start' })}\n`,
+    );
+    writeFileSync(
+      join(logDir, 'run-r3-w2.jsonl'),
+      `${JSON.stringify({ event: 'request' })}\n${JSON.stringify({ event: 'assertion' })}\n`,
+    );
+    writeFileSync(
+      join(logDir, 'run-r3-w3.jsonl'),
+      `${JSON.stringify({ event: 'request' })}\n${JSON.stringify({ event: 'response' })}\n`,
+    );
+
+    const result = new ReportManager().generate({
+      runId: 'r3',
+      logDir,
+      reportDir,
+    });
+
+    expect(result.summary.events['test.start']).toBe(1);
+    expect(result.summary.events.request).toBe(2);
+    expect(result.summary.events.assertion).toBe(1);
+    expect(result.summary.events.response).toBe(1);
+  });
 });
