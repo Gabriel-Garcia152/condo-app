@@ -5,9 +5,9 @@
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
   "scripts": {
-    "build": "tsc -p tsconfig.json && cp -R src/data/datasets dist/data/ && cp -R src/data/schemas dist/data/",
+    "build": "tsc -p tsconfig.json && node -e \"const fs=require('fs');fs.cpSync('src/data/datasets','dist/data/datasets',{recursive:true});fs.cpSync('src/data/schemas','dist/data/schemas',{recursive:true});\"",
     "dev": "tsc -p tsconfig.json --watch",
-    "clean": "rm -rf dist",
+    "clean": "node -e \"require('fs').rmSync('dist',{recursive:true,force:true})\"",
     "lint": "eslint \"{src,bin}/**/*.ts\"",
     "format": "prettier --write \"{src,bin}/**/*.ts\" \"docs/**/*.md\"",
     "typecheck": "tsc --noEmit",
