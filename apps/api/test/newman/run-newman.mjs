@@ -106,6 +106,10 @@ function readFolder(argv) {
   return process.env.NEWMAN_FOLDER ?? 'E2E CRUD (Newman)';
 }
 
+const bail =
+  process.argv.slice(2).includes('--bail') ||
+  process.env.NEWMAN_BAIL === 'true' ||
+  process.env.E2E_FAIL_FAST === 'true';
 const folder = readFolder(process.argv.slice(2));
 const folderProfile =
   folder === 'Health'
@@ -142,6 +146,7 @@ function runNewman() {
         environment: environmentPath,
         folder,
         envVar,
+        bail,
         workingDir: repoRoot,
         timeoutRequest: 20000,
         reporters: ['cli', 'junit'],
