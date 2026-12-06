@@ -4,12 +4,12 @@ Pacote `@condo-app/automation-framework` concentra a infraestrutura reutilizáve
 
 ## Camadas
 
-- `config/config.loader.ts`: carrega `.env` e `.env.test`, aplica overrides de teste, valida URLs de loopback e resolve `runId`, prefixos e diretórios de artefatos.
-- `core/logger.ts`: logger Pino em JSONL por run, com redação de cookies, senhas e tokens.
+- `config/config.loader.ts`: carrega `.env` e `.env.test`, aplica overrides de teste, valida URLs de loopback, resolve `runId`, escopa prefixos por worker (`JEST_WORKER_ID`), `failFast` e diretórios de artefatos.
+- `core/logger.ts`: logger Pino em JSONL por run/worker (`run-<runId>-w<workerId>.jsonl`), com redação de cookies, senhas e tokens.
 - `core/test-context.ts`: variáveis por caso de teste (`{{ctx.nome}}`), `correlationId` e perfil `tier`/`speed`.
 - `core/test-profile.ts`: taxonomia `smoke|regression|extended` e `fast|slow`.
 - `core/request-manager.ts`: Singleton com agentes nomeados (`anonymous`, `admin`, `syndic`, `resident`, `worker`) e instrumentação automática de requests Supertest.
-- `support/`: pré-condições, registry de cleanup LIFO e asserções compartilhadas.
+- `support/`: pré-condições, registry de cleanup LIFO e asserções compartilhadas (`expectStatus`, `expectBodyMatch` e `SoftAssertions` com evento `assertion` no log).
 - `data/`: geradores, datasets JSON/CSV, schemas e validação.
 - `adapters/`: ingestão do XML JUnit gerado pelo Newman.
 - `core/report-manager.ts` + `cli/`: consolida logs, Jest e Newman em `artifacts/reports`.
