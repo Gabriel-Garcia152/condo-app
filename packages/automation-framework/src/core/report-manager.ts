@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, writeFileSync } from 'fs';
+import { existsSync, readdirSync, readFileSync, writeFileSync } from 'fs';
 import { basename, resolve } from 'path';
 import {
   parseNewmanSummary,
@@ -122,8 +122,10 @@ export class ReportManager {
     htmlPath: string;
     summary: ReportSummary;
   } {
-    const logPath = resolve(input.logDir, `run-${input.runId}.jsonl`);
-    const { events, newmanProfile } = this.readLog(logPath);
+    const { events, newmanProfile } = this.readLogsForRun(
+      input.logDir,
+      input.runId,
+    );
     const jest = this.readJest(input.jestJsonPaths ?? []);
     const newman =
       input.junitPath && existsSync(input.junitPath)
@@ -164,6 +166,48 @@ export class ReportManager {
     );
 
     return { jsonPath, htmlPath, summary };
+  }
+
+  private readLogsForRun(
+    logDir: string,
+    runId: string,
+  ): {
+    events: Record<string, number>;
+    newmanProfile: NewmanProfile;
+  } {
+    const events: Record<string, number> = {};
+    const newmanProfile: NewmanProfile = {};
+    if (!existsSync(logDir)) {
+      return { events, newmanProfile };
+    }
+
+    const baseName = `run-${runId}.jsonl`;
+    const workerPrefix = `run-${runId}-w`;
+    const files = readdirSync(logDir)
+      .filter(
+        (file) =>
+          file === baseName ||
+          (file.startsWith(workerPrefix) && file.endsWith('.jsonl')),
+      )
+      .sort();
+
+    for (const file of files) {
+      const parsed = this.readLog(resolve(logDir, file));
+      for (const [key, count] of Object.entries(parsed.events)) {
+        events[key] = (events[key] ?? 0) + count;
+      }
+      if (parsed.newmanProfile.folder) {
+        newmanProfile.folder = parsed.newmanProfile.folder;
+      }
+      if (parsed.newmanProfile.tier) {
+        newmanProfile.tier = parsed.newmanProfile.tier;
+      }
+      if (parsed.newmanProfile.speed) {
+        newmanProfile.speed = parsed.newmanProfile.speed;
+      }
+    }
+
+    return { events, newmanProfile };
   }
 
   private readLog(logPath: string): {
