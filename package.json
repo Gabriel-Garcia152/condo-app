@@ -8,6 +8,8 @@
   "scripts": {
     "lint": "turbo run lint",
     "test": "turbo run test",
+    "test:parallel": "turbo run test --concurrency=100%",
+    "test:fast-fail": "npm run -w @condo-app/automation-framework build && npm run -w @condo-app/api test:bail && npm run -w @condo-app/api test:e2e:smoke:bail",
     "test:smoke": "npm run -w @condo-app/automation-framework build && npm run -w @condo-app/automation-framework dataset:validate && npm run -w @condo-app/api test:smoke",
     "test:regression:fast": "npm run test",
     "test:regression:slow": "npm run -w @condo-app/automation-framework build && npm run -w @condo-app/api test:regression:slow",
@@ -18,8 +20,10 @@
     "build": "turbo run build",
     "dev": "turbo run dev",
     "test:e2e": "npm run -w @condo-app/automation-framework build && npm run -w @condo-app/api test:e2e",
+    "test:e2e:parallel": "npm run -w @condo-app/automation-framework build && npm run -w @condo-app/api test:e2e:parallel",
     "test:e2e:cleanup": "npm run -w @condo-app/automation-framework build && npm run -w @condo-app/api test:e2e:cleanup",
     "test:newman": "npm run -w @condo-app/automation-framework build && npm run -w @condo-app/api test:newman",
+    "test:newman:bail": "npm run -w @condo-app/automation-framework build && npm run -w @condo-app/api test:newman:bail",
     "test:datasets": "npm run -w @condo-app/automation-framework build && npm run -w @condo-app/automation-framework dataset:validate",
     "report:test": "npm run -w @condo-app/automation-framework build && node packages/automation-framework/dist/cli/report.js"
   },
