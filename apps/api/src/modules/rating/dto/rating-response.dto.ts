@@ -9,7 +9,7 @@ export class RatingResponseDto implements IRating {
   @ApiProperty({ minimum: 1, maximum: 5 })
   score!: number;
 
-  @ApiPropertyOptional()
+  @ApiPropertyOptional({ type: String, nullable: true })
   comment?: string | null;
 
   @ApiProperty()

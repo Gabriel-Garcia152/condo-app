@@ -6,7 +6,7 @@ class StatusHistoryEntry implements IStatusHistoryEntry {
   @ApiProperty()
   id!: string;
 
-  @ApiPropertyOptional()
+  @ApiPropertyOptional({ enum: RequestStatus, nullable: true })
   oldStatus?: RequestStatus;
 
   @ApiProperty({ enum: RequestStatus })

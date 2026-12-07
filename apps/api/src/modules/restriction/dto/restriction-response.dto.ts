@@ -8,10 +8,10 @@ export class RestrictionResponseDto implements ICondominiumRestriction {
   @ApiProperty()
   condominiumId!: string;
 
-  @ApiPropertyOptional()
+  @ApiPropertyOptional({ type: String, nullable: true })
   companyId?: string | null;
 
-  @ApiPropertyOptional()
+  @ApiPropertyOptional({ type: String, nullable: true })
   workerId?: string | null;
 
   @ApiPropertyOptional()
@@ -20,7 +20,7 @@ export class RestrictionResponseDto implements ICondominiumRestriction {
   @ApiPropertyOptional()
   workerName?: string;
 
-  @ApiPropertyOptional()
+  @ApiPropertyOptional({ type: String, nullable: true })
   reason?: string | null;
 
   @ApiProperty()

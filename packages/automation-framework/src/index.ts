@@ -1,10 +1,12 @@
 export type { Logger } from 'pino';
 export * from './config/config.loader';
 export * from './core/logger';
+export * from './core/contract-validator';
 export * from './core/request-manager';
 export * from './core/test-context';
 export * from './core/test-profile';
 export * from './core/report-manager';
+export * from './core/tcl-analyzer';
 export * from './support/assertions';
 export * from './support/cleanup-registry';
 export * from './support/preconditions';

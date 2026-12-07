@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, writeFileSync } from 'fs';
+import { existsSync, readFileSync, readdirSync, writeFileSync } from 'fs';
 import { basename, resolve } from 'path';
 import {
   parseNewmanSummary,
@@ -6,6 +6,7 @@ import {
 } from '../adapters/newman-reporter';
 import { isTestSpeed, isTestTier } from './test-profile';
 import type { TestSpeed, TestTier } from './test-profile';
+import type { TclSummary } from './tcl-analyzer';
 
 interface JestAssertion {
   fullName?: string;
@@ -62,6 +63,7 @@ export interface ReportInput {
   junitPath?: string;
   jestJsonPaths?: string[];
   coverageJsonPath?: string;
+  tcl?: TclSummary;
 }
 
 export interface ReportSummary {
@@ -72,6 +74,7 @@ export interface ReportSummary {
   jestByTier: Record<string, JestSummary>;
   newman: NewmanSummary | undefined;
   coverage: CoverageSummary | undefined;
+  tcl: TclSummary | undefined;
   tiers: Record<string, TierSummary>;
   failures: string[];
 }
@@ -123,7 +126,10 @@ export class ReportManager {
     summary: ReportSummary;
   } {
     const logPath = resolve(input.logDir, `run-${input.runId}.jsonl`);
-    const { events, newmanProfile } = this.readLog(logPath);
+    const { events, newmanProfile, failedContracts } = this.readLog(
+      input.logDir,
+      logPath,
+    );
     const jest = this.readJest(input.jestJsonPaths ?? []);
     const newman =
       input.junitPath && existsSync(input.junitPath)
@@ -141,6 +147,23 @@ export class ReportManager {
         `Newman: ${newman.failures + newman.errors} falha(s) em ${newman.tests} requisições`,
       );
     }
+    if (failedContracts > 0) {
+      failures.push(
+        `Contrato: ${failedContracts} evento(s) com outcome failed`,
+      );
+    }
+    if (input.tcl) {
+      if (input.tcl.percentages.schema < 100) {
+        failures.push(
+          `TCL schema abaixo de 100% (${input.tcl.percentages.schema}%)`,
+        );
+      }
+      if (input.tcl.percentages.contract < 100) {
+        failures.push(
+          `TCL contrato abaixo de 100% (${input.tcl.percentages.contract}%)`,
+        );
+      }
+    }
 
     const summary: ReportSummary = {
       runId: input.runId,
@@ -150,6 +173,7 @@ export class ReportManager {
       jestByTier: jest.byTier,
       newman,
       coverage: this.readCoverage(input.coverageJsonPath),
+      tcl: input.tcl,
       tiers: this.buildTiers(jest.byTier, newman),
       failures,
     };
@@ -166,46 +190,66 @@ export class ReportManager {
     return { jsonPath, htmlPath, summary };
   }
 
-  private readLog(logPath: string): {
+  private readLog(
+    logDir: string,
+    logPath: string,
+  ): {
     events: Record<string, number>;
     newmanProfile: NewmanProfile;
+    failedContracts: number;
   } {
     const events: Record<string, number> = {};
     const newmanProfile: NewmanProfile = {};
-    if (!existsSync(logPath)) {
-      return { events, newmanProfile };
+    let failedContracts = 0;
+    const files = existsSync(logDir)
+      ? readdirSync(logDir)
+          .filter((file) => file.startsWith('run-') && file.endsWith('.jsonl'))
+          .sort()
+          .map((file) => resolve(logDir, file))
+      : [];
+    if (files.length === 0 && existsSync(logPath)) {
+      files.push(logPath);
+    }
+    if (files.length === 0) {
+      return { events, newmanProfile, failedContracts };
     }
 
-    for (const line of readFileSync(logPath, 'utf8').split('\n')) {
-      if (!line.trim()) {
-        continue;
-      }
-      try {
-        const entry = JSON.parse(line) as {
-          event?: string;
-          folder?: string;
-          tier?: string;
-          speed?: string;
-        };
-        const key = entry.event ?? 'unknown';
-        events[key] = (events[key] ?? 0) + 1;
-        if (key === 'newman.summary') {
-          if (entry.folder) {
-            newmanProfile.folder = entry.folder;
-          }
-          if (entry.tier && isTestTier(entry.tier)) {
-            newmanProfile.tier = entry.tier;
-          }
-          if (entry.speed && isTestSpeed(entry.speed)) {
-            newmanProfile.speed = entry.speed;
-          }
+    for (const file of files) {
+      for (const line of readFileSync(file, 'utf8').split('\n')) {
+        if (!line.trim()) {
+          continue;
         }
-      } catch {
-        events.invalid = (events.invalid ?? 0) + 1;
+        try {
+          const entry = JSON.parse(line) as {
+            event?: string;
+            folder?: string;
+            tier?: string;
+            speed?: string;
+            outcome?: string;
+          };
+          const key = entry.event ?? 'unknown';
+          events[key] = (events[key] ?? 0) + 1;
+          if (key === 'contract' && entry.outcome === 'failed') {
+            failedContracts += 1;
+          }
+          if (key === 'newman.summary') {
+            if (entry.folder) {
+              newmanProfile.folder = entry.folder;
+            }
+            if (entry.tier && isTestTier(entry.tier)) {
+              newmanProfile.tier = entry.tier;
+            }
+            if (entry.speed && isTestSpeed(entry.speed)) {
+              newmanProfile.speed = entry.speed;
+            }
+          }
+        } catch {
+          events.invalid = (events.invalid ?? 0) + 1;
+        }
       }
     }
 
-    return { events, newmanProfile };
+    return { events, newmanProfile, failedContracts };
   }
 
   private readJest(paths: string[]): {
@@ -346,6 +390,76 @@ export class ReportManager {
     .join('')}
   </table>`
       : '';
+    const tclRows = summary.tcl
+      ? `<h2>Test Coverage Levels (TCL)</h2>
+  <p>Nível alcançado: <strong>${escapeHtml(summary.tcl.level)}</strong> — ${summary.tcl.totals.covered}/${summary.tcl.totals.operations} operações cobertas, ${summary.tcl.flows} fluxos multi-operação, ${summary.tcl.validation.cases} casos de validação executados.</p>
+  <table>
+  <tr><th>Nível</th><th>Atendido</th></tr>
+  ${Object.entries(summary.tcl.levels)
+    .map(
+      ([level, reached]) =>
+        `<tr><td>${escapeHtml(level)}</td><td>${reached ? 'sim' : 'não'}</td></tr>`,
+    )
+    .join('')}
+  </table>
+  <table>
+  <tr><th>Critério</th><th>Cobertas</th><th>Total</th><th>Percentual</th></tr>
+  ${(
+    [
+      [
+        'TCL2 operações',
+        summary.tcl.totals.covered,
+        summary.tcl.percentages.coverage,
+      ],
+      [
+        'TCL3 content-type',
+        summary.tcl.totals.contentTypes,
+        summary.tcl.percentages.contentTypes,
+      ],
+      [
+        'TCL4 status',
+        summary.tcl.totals.statusAssertions,
+        summary.tcl.percentages.statusAssertions,
+      ],
+      [
+        'TCL4 parâmetros',
+        summary.tcl.totals.parameters,
+        summary.tcl.percentages.parameters,
+      ],
+      [
+        'TCL5 validação negativa',
+        summary.tcl.totals.negativeValidation,
+        summary.tcl.percentages.negativeValidation,
+      ],
+      [
+        'TCL6 contrato',
+        summary.tcl.totals.contract,
+        summary.tcl.percentages.contract,
+      ],
+      [
+        'TCL6 schema de resposta',
+        summary.tcl.totals.schema,
+        summary.tcl.percentages.schema,
+      ],
+    ] as Array<[string, number, number]>
+  )
+    .map(
+      ([name, covered, pct]) =>
+        `<tr><td>${escapeHtml(name)}</td><td>${covered}</td><td>${summary.tcl?.totals.operations ?? 0}</td><td>${pct}%</td></tr>`,
+    )
+    .join('')}
+  </table>
+  ${
+    summary.tcl.gaps.length > 0
+      ? `<h3>Lacunas TCL</h3><ul>${summary.tcl.gaps
+          .map(
+            (gap) =>
+              `<li>${escapeHtml(gap.operation)}: ${escapeHtml(gap.missing.join(', '))}</li>`,
+          )
+          .join('')}</ul>`
+      : ''
+  }`
+      : '';
 
     return `<!doctype html>
  <html lang="pt-BR">
@@ -363,6 +477,7 @@ export class ReportManager {
   <tr><td>Falhas Newman</td><td>${(summary.newman?.failures ?? 0) + (summary.newman?.errors ?? 0)}</td></tr>
   </table>
   ${coverageRows}
+  ${tclRows}
   <h2>Por criticidade</h2>
  <table>
  <tr><th>Tier</th><th>Testes Jest</th><th>Falhas Jest</th><th>Requests Newman</th><th>Falhas Newman</th><th>Duração</th></tr>${tierRows}

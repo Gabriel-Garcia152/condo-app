@@ -26,9 +26,16 @@ describe('DataProvider', () => {
   });
 
   it('carrega datasets CSV com campos JSON escapados', () => {
+    const schema = provider.loadSchema(
+      'schemas/request-validation.schema.json',
+    );
     const cases = provider.load('datasets/request-validation.csv');
 
-    expect(cases).toHaveLength(3);
+    expect(cases.length).toBeGreaterThan(3);
+    expect(cases.map((testCase) => testCase.id)).toEqual(
+      expect.arrayContaining(['area-invalida', 'campo-extra']),
+    );
+    expect(provider.validate(cases, schema)).toEqual([]);
     expect(cases[0].expected.status).toBe(400);
     expect(cases[0].input.area).toBe('UNKNOWN');
   });

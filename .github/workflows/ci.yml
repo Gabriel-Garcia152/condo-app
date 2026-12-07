@@ -2,12 +2,12 @@ name: CI
 
 on:
   push:
-    branches: 
+    branches:
       - main
       - develop
 
   pull_request:
-    branches: 
+    branches:
       - main
       - develop
 
@@ -25,9 +25,6 @@ jobs:
 
       - name: Lint
         run: npm run lint
-
-      - name: Validate automation datasets
-        run: npm run test:datasets
 
       - name: Validate test classification
         run: npm run test:classify
@@ -53,7 +50,7 @@ jobs:
           path: apps/api/coverage/
           if-no-files-found: error
 
-  test:      
+  test:
     runs-on: ubuntu-latest
 
     steps:
@@ -86,6 +83,9 @@ jobs:
 
       - name: Prisma Generate
         run: npm run -w @condo-app/api prisma:generate
+
+      - name: Validate automation datasets
+        run: npm run test:datasets
 
       - name: Prisma Migrate
         run: npm run -w @condo-app/api prisma:migrate

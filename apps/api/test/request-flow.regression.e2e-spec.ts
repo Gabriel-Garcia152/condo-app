@@ -1,3 +1,7 @@
+import {
+  createDefaultDataProvider,
+  logEvent,
+} from '@condo-app/automation-framework';
 import { e2eName } from './helpers/e2e-data';
 import { E2E_PNG } from './helpers/e2e-file';
 import { setupE2eSuite } from './framework';
@@ -332,6 +336,35 @@ describe('Request flow (e2e)', () => {
     await fx()
       .resident.get(path('/condominium/{{ctx.condominiumId}}/restrictions'))
       .expect(403);
+  });
+
+  it('executa o dataset de validação de requisições', async () => {
+    const provider = createDefaultDataProvider();
+    const schema = provider.loadSchema(
+      'schemas/request-validation.schema.json',
+    );
+    const cases = provider.resolve(
+      provider.load('datasets/request-validation.csv'),
+      suite.ctx,
+    );
+
+    expect(provider.validate(cases, schema)).toEqual([]);
+    expect(cases.length).toBeGreaterThan(0);
+    logEvent(suite.logger, 'validation.dataset', {
+      testCase: suite.ctx.testCase,
+      tier: suite.profile.tier,
+      speed: suite.profile.speed,
+      dataset: 'request-validation.csv',
+      cases: cases.length,
+    });
+
+    for (const testCase of cases) {
+      const response = await fx()
+        .resident[testCase.method.toLowerCase() as 'post'](testCase.endpoint)
+        .send(testCase.input)
+        .expect(testCase.expected.status);
+      expect(response.status).toBe(testCase.expected.status);
+    }
   });
 
   it('remove a solicitação e seus dados dependentes', async () => {

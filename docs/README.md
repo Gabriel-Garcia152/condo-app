@@ -18,6 +18,7 @@ Planos e checklists de execução.
 - [`plans/WORKER_FLOW.md`](plans/WORKER_FLOW.md) — **Ativo.** Fluxo do prestador (Fases A–C executadas): vínculo empresa↔prestador (`CompanyMembership`), orçamentos com `BudgetStatus`, avaliação, bloqueio por prestador/empresa (`CondominiumRestriction`) e novas áreas de serviço. A revisão da decisão 4.1 encerra o adiamento do vínculo obrigatório para `WORKER`.
 - [`plans/LEGAL_TERMS_PRIVACY_PLAN.md`](plans/LEGAL_TERMS_PRIVACY_PLAN.md) — **Ativo.** Páginas de termos/privacidade, consentimento no registro, política de retenção e atendimento à LGPD. Status: planejado (não iniciado).
 - [`plans/PWA_IMPLEMENTATION_PLAN.md`](plans/PWA_IMPLEMENTATION_PLAN.md) — **Ativo.** Plano de transformação em PWA (fase 1: instalável + leitura offline; manifest, service worker, ícones, UX offline, hooks de push). Status: aprovado, pronto para implementação.
+- [`plans/TCL_COVERAGE_CHECKLIST.md`](plans/TCL_COVERAGE_CHECKLIST.md) — **Ativo.** Checklist de cobertura HTTP no Test Coverage Model (TCL0–TCL7): status atual (TCL7, 60/60 operações, contrato OpenAPI em enforce), lacunas remanescentes e roadmap de refinamento.
 - [`plans/MVP_CHECKLIST.md`](plans/MVP_CHECKLIST.md) — ⚠️ **Histórico.** Checklist do MVP até a migração Supabase Auth.
 - [`plans/SUPABASE_AUTH_MIGRATION_PLAN.md`](plans/SUPABASE_AUTH_MIGRATION_PLAN.md) — ⚠️ **Histórico.** Plano executado da migração da autenticação para Supabase Auth (etapas, configuração externa, decisões, trigger SQL).
 - [`plans/UI_REFACTOR.md`](plans/UI_REFACTOR.md) — ⚠️ **Histórico.** Briefing de design da identidade visual e do layout do dashboard (direção executada no frontend atual).
@@ -64,6 +65,7 @@ Documentação técnica de referência (arquitetura e comportamento do sistema).
 - `npm test` (raiz) roda somente as unitárias; o CI (`.github/workflows/ci.yml`) roda unitárias, cobertura backend isolada, e2e e Newman contra o Supabase local.
 - `packages/shared-types` não tem suíte própria; é validado pelo typecheck e pelo uso nas suítes de API/web.
 - Não há testes de componentes/browser no web: o Jest roda em `testEnvironment: "node"`.
+- A cobertura HTTP sob a ótica de contrato/TCL está mapeada em [`plans/TCL_COVERAGE_CHECKLIST.md`](plans/TCL_COVERAGE_CHECKLIST.md).
 
 ## 🛠️ Operations
 

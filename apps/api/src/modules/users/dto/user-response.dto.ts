@@ -40,7 +40,7 @@ export class UserResponseDto implements IUser {
   @ApiPropertyOptional({ enum: GlobalRole, nullable: true })
   platformRole?: GlobalRole | null;
 
-  @ApiProperty({ nullable: true })
+  @ApiProperty({ type: String, nullable: true })
   condominiumId!: string | null;
 
   @ApiPropertyOptional({ enum: MembershipStatus })
@@ -77,10 +77,10 @@ export class UserResponseDto implements IUser {
   @ApiPropertyOptional()
   ratingCount?: number;
 
-  @ApiPropertyOptional({ nullable: true })
+  @ApiPropertyOptional({ type: String, nullable: true })
   phone?: string | null;
 
-  @ApiPropertyOptional()
+  @ApiPropertyOptional({ type: String, nullable: true })
   avatarUrl?: string | null;
 
   @ApiPropertyOptional()
