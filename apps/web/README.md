@@ -198,7 +198,7 @@ npm run test       # Jest
 
 ### Testes
 
-**15 suites / 141 testes** (verificado em 2026-11-21), todos passando. `npm run test` na raiz: `npm run test -w web`.
+**15 suites / 141 testes** (verificado em 2026-12-07), todos passando. `npm run test` na raiz: `npm run test -w web`.
 
 - `lib/` (6 suítes) — `axios` (refresh, promise lock, guard de página de auth), `error-handler` (incl. "e-mail não confirmado"), `admin-users`, `cnpj`, `condominium-link` e `utils`
 - `services/` (9 suítes) — `auth`, `requests`, `condominium`, `users`, `attachments`, `companies`, `budgets`, `ratings` e `restrictions`

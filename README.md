@@ -135,14 +135,14 @@ Frontend Next.js com formulários de login/cadastro, dashboard com avatar do usu
 |--------|--------|-------|----------------|-------------|
 | API unitária (Jest) | 42 | 551 | `npm run test -w @condo-app/api` | services, controllers, guards, DTOs, filtros, storage e máquina de estados |
 | Web unitária (Jest) | 15 | 141 | `npm run test -w web` | `lib/`, serviços HTTP e regras de acesso/compartilhamento |
-| API e2e (Jest + Supertest) | 6 | 24 | `npm run test:e2e` | health, auth, usuários/RBAC, condomínios/empresas e fluxo completo de solicitação |
+| API e2e (Jest + Supertest) | 8 | 31 | `npm run test:e2e` | health, auth/RBAC, cadastro por e-mail, avatar, usuários, condomínios/empresas e fluxo completo de solicitação |
 | API e2e (Newman) | 1 coleção, 8 etapas | — | `npm run test:newman` | CRUD encadeado da coleção Postman canônica |
-| Framework de automação | 3 suítes | 6 | `npm test -w @condo-app/automation-framework` | config, RequestManager, datasets e relatório |
+| Framework de automação | 6 suítes | 17 | `npm test -w @condo-app/automation-framework` | config, contexto, RequestManager, datasets, contrato OpenAPI, perfil de teste, TCL e relatório |
 | Cobertura unitária (front + back) | — | — | `npm run test:cov` | resumo agregado de statements/branches/functions/lines + HTML em `apps/*/coverage/lcov-report/` |
 | Cobertura unitária (API, gate) | — | — | `npm run test:cov:api` | threshold de 81% nas quatro métricas; resumo em `apps/api/coverage/coverage-summary.json` |
 | Relatório unificado | — | — | `npm run report:test` | logs + Jest + Newman + cobertura da API em `artifacts/reports/` |
 
-`npm test` na raiz roda apenas as suítes unitárias via Turborepo. Em 2026-11-30, as contagens unitárias foram aferidas por execução e as e2e pela quantidade de casos nos arquivos; elas evoluem conforme a suíte cresce. `packages/shared-types` não tem suíte própria — é exercitado indiretamente pelo typecheck e pelas suítes de API/web. Documentação detalhada: [`apps/api/README.md#testes`](apps/api/README.md#testes), [`apps/web/README.md#testes`](apps/web/README.md#testes), [`docs/README.md#testes`](docs/README.md#testes) e [framework de automação](packages/automation-framework/docs/ARCHITECTURE.md).
+`npm test` na raiz roda apenas as suítes unitárias via Turborepo. Em 2026-12-07, as contagens unitárias foram aferidas por execução e as e2e pela quantidade de casos nos arquivos; elas evoluem conforme a suíte cresce. `packages/shared-types` não tem suíte própria — é exercitado indiretamente pelo typecheck e pelas suítes de API/web. Documentação detalhada: [`apps/api/README.md#testes`](apps/api/README.md#testes), [`apps/web/README.md#testes`](apps/web/README.md#testes), [`docs/README.md#testes`](docs/README.md#testes) e [framework de automação](packages/automation-framework/docs/ARCHITECTURE.md).
 
 As suítes também são classificadas por criticidade (`smoke`, `regression`, `extended`) e tempo (`fast`, `slow`):
 
@@ -194,7 +194,7 @@ Regras de segurança dos testes:
 - Se a API já estiver rodando em `3100`, pare-a ou use `NEWMAN_REUSE_SERVER=true` somente com
   o throttle relaxado do ambiente de teste.
 
-O CI (`.github/workflows/ci.yml`) sobe o Supabase local, aplica migrations e seed, e roda as três camadas: unitária, e2e e Newman.
+O CI (`.github/workflows/ci.yml`) sobe o Supabase local, aplica migrations e seed, e roda as três camadas (unitária, e2e e Newman), além do gate de cobertura da API em job separado.
 
 ---
 

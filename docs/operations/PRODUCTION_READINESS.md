@@ -511,12 +511,13 @@ DATABASE_URL=... SUPABASE_URL=... SUPABASE_SERVICE_ROLE_KEY=... \
 
 | Camada | Suítes | Testes | Status | Comando (raiz) |
 |--------|--------|--------|--------|----------------|
-| Unitária — `apps/api` (Jest) | 30 | 415 | all passing | `npm run test -w @condo-app/api` |
+| Unitária — `apps/api` (Jest) | 42 | 551 | all passing | `npm run test -w @condo-app/api` |
 | Unitária — `apps/web` (Jest) | 15 | 141 | all passing | `npm run test -w web` |
-| e2e — `apps/api` (Jest + Supertest) | 5 | 24 | executadas no CI | `npm run test:e2e` |
+| Unitária — framework de automação (Jest) | 6 | 17 | all passing | `npm test -w @condo-app/automation-framework` |
+| e2e — `apps/api` (Jest + Supertest) | 8 | 31 | executadas no CI | `npm run test:e2e` |
 | e2e — coleção Postman (Newman) | 1 coleção, 8 etapas | — | executada no CI | `npm run test:newman` |
 
-*Unitárias verificadas em 2026-11-21; contagens e2e apuradas dos 5 arquivos `apps/api/test/*.e2e-spec.ts`. Índice e pré-requisitos em [`docs/README.md#testes`](../README.md#testes) e no [README raiz](../../README.md#testes).*
+*Contagens verificadas em 2026-12-07; e2e apuradas dos 8 arquivos `apps/api/test/*.e2e-spec.ts`. Índice e pré-requisitos em [`docs/README.md#testes`](../README.md#testes) e no [README raiz](../../README.md#testes).*
 
 Cobre: auth (Supabase/GoTrue mocks, JwtVerifier, JwtStrategy, RolesGuard), users, condominium, request, attachment, budget, rating, restriction, company, storage, filtro de access policy, magic bytes e filtro global de erros.
 - StorageService facade mockado nos testes de usuário/avatar

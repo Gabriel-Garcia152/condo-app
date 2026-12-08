@@ -284,7 +284,7 @@ npm run -w @condo-app/api prisma:seed
 
 ### Unitários
 
-**42 suítes / 551 testes** (verificado em 2026-11-30), todos passando. O `rootDir` do Jest é
+**42 suítes / 551 testes** (verificado em 2026-12-07), todos passando. O `rootDir` do Jest é
 `src/` e o `testRegex` é `.*\.spec\.ts$`. A cobertura alcança services e controllers de
 `auth`, `users`, `condominium`, `request`, `attachment`, `budget`, `rating`, `restriction`,
 `company` e `storage`, além de guards, estratégia JWT, DTOs, access policy, magic bytes,
@@ -304,11 +304,13 @@ unificado (`npm run report:test`) inclui esse resumo a partir de
 
 ### e2e reais com Supabase
 
-**6 suítes / 24 casos** em `test/*.e2e-spec.ts`:
+**8 suítes / 31 casos** em `test/*.e2e-spec.ts`:
 
 - `health.smoke.e2e-spec.ts` — `GET /` e healthchecks
 - `auth.smoke.e2e-spec.ts` — login seed e RBAC
 - `auth.regression.e2e-spec.ts` — refresh, logout e validação por dataset
+- `auth-lifecycle.regression.e2e-spec.ts` — register, verify-email (OTP), resend-confirmation, forgot/reset password e casos negativos
+- `avatar.regression.e2e-spec.ts` — upload, redirect assinado, RBAC e 404 de avatar
 - `users.regression.e2e-spec.ts` — CRUD, perfil, memberships, aprovação de acesso e RBAC
 - `condominium-company.regression.e2e-spec.ts` — condomínios, empresas, pedido de entrada e RBAC
 - `request-flow.regression.e2e-spec.ts` — solicitações, anexos, orçamentos, execução, avaliação, bloqueios e exclusão
