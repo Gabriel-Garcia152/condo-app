@@ -8,7 +8,7 @@ Escopo inclui a divisão do enum `UserRole` em `GlobalRole` + `CondominiumRole` 
 
 > **O que está em produção:**
 > - Divisão do enum aplicada: `User.platformRole GlobalRole?` +
->   `CondominiumMembership.role CondominiumRole`; 10 migrações aplicadas e o tipo `UserRole`
+>   `CondominiumMembership.role CondominiumRole`; 11 migrações aplicadas e o tipo `UserRole`
 >   removido do banco.
 > - `GET /users/me/condominiums`, `PATCH /users/me/active-condominium`, `GET /users` com escopo de
 >   vínculo, `GET /users/prospects` e `PATCH /users/:id/access` (com status `PENDING`/`APPROVED`/
@@ -18,8 +18,8 @@ Escopo inclui a divisão do enum `UserRole` em `GlobalRole` + `CondominiumRole` 
 >   `join()`, em `addMembership` e no `PATCH /users/:id`, com o banco de desenvolvimento limpo.
 >
 > **O que continua pendente (2026-09-30):**
-> - `companyId` **exigido** para `WORKER` no `POST /users`: adiado até existir a tabela de vínculo
->   empresa↔prestador (seção 4.1).
+> - ~~`companyId` **exigido** para `WORKER` no `POST /users`~~ — resolvido em 2026-10-08 pelo
+>   [`WORKER_FLOW`](WORKER_FLOW.md): `WORKER` exige vínculo `CompanyMembership` + `trade`.
 > - `JoinCondominiumDialog` bloqueia entrada `APPROVED` mas não `PENDING` no mesmo condomínio
 >   (`apps/web/lib/condominium-link.ts`), divergindo da seção 6.1.
 > - Perfil não mostra o condomínio ativo e a aprovação de acesso não tem seletor de role: itens

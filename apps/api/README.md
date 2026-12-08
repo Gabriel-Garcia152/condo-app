@@ -4,13 +4,13 @@
 
 API responsável por gerenciar:
 - usuários e autenticação (Supabase Auth / GoTrue)
-- condomínios
+- condomínios, empresas e vínculos (memberships por condomínio e por empresa)
 - solicitações de manutenção com máquina de status por papel
+- orçamentos (`Budget`), avaliação (`Rating`) e bloqueios por prestador/empresa (`CondominiumRestriction`)
 - upload de anexos (imagens de evidência, orçamento, etc.)
 - avatar de usuário
 - armazenamento de arquivos via MinIO (S3) ou local
-- orçamentos (modelo criado, sem endpoints/UI)
-- transições de status com validação por papel (RESIDENT, SYNDIC, WORKER, ADMIN)
+- transições de status com validação por papel (RESIDENT, SYNDIC, WORKER, PLATFORM_ADMIN)
 
 ---
 
@@ -23,7 +23,7 @@ Estrutura modular no NestJS:
 ```
 prisma/
   schema.prisma   # fonte de verdade do schema
-  migrations/     # 8 migrações versionadas (inclui o trigger auth.users → public.users)
+  migrations/     # 11 migrações versionadas (inclui o trigger auth.users → public.users)
   seed.ts         # cria usuários via Supabase Admin API
 prisma.config.ts  # Prisma 7: lê DATABASE_URL de process.env
 src/
@@ -33,9 +33,13 @@ src/
     utils/          # file-type.util.ts (magic bytes)
   modules/
     auth/          # Supabase (login/register/refresh/logout), guards, strategies, dto
-    users/         # CRUD, avatar, perfil (/me), prospects e aprovação de acesso
-    condominium/   # CRUD, membros, stats, join
+    users/         # CRUD, avatar, perfil (/me), prospects, memberships e aprovação de acesso
+    condominium/   # CRUD, membros, stats, details e join
+    company/       # CRUD de empresas prestadoras
     request/       # Solicitações com máquina de status e escopo por condomínio
+    budget/        # Orçamentos por solicitação (criação, edição e aprovação)
+    rating/        # Avaliação pós-conclusão por solicitação
+    restriction/   # Bloqueios de prestador/empresa por condomínio
     attachment/    # Upload e gerenciamento de anexos vinculados a solicitações
     storage/       # Armazenamento de arquivos (Strategy: S3/Local)
     prisma/        # PrismaService (conexão com PostgreSQL)
@@ -66,14 +70,17 @@ Utiliza Prisma ORM v7 com PostgreSQL e adapter `@prisma/adapter-pg` (connection 
 
 ### Modelos
 
-- **User** — id, name, email, emailVerified, isActive, role, condominiumId, companyId?, avatarUrl? (senha vive em `auth.users` do Supabase)
-- **Condominium** — id, name, address
-- **Request** — id, title, description, area, status, requesterId, condominiumId
+- **User** — id, name, email, emailVerified, isActive, `platformRole` (`GlobalRole`?), `condominiumId`?, phone?, avatarUrl? (senha vive em `auth.users` do Supabase)
+- **Condominium** — id, name, cnpj, address
+- **Company** — id, name, cnpj (empresa prestadora)
+- **CompanyMembership** — vínculo N:N usuário↔empresa, com `trade` (`ServiceArea`), `ratingAvg`, `ratingCount`
+- **CondominiumMembership** — vínculo N:N usuário↔condomínio, com `role` (`CondominiumRole`), `status` (PENDING/APPROVED/REJECTED), `approvedById` e `approvedAt`
+- **CondominiumRestriction** — bloqueio de `workerId` e/ou `companyId` em um condomínio, com `addedById`, motivo e data
+- **Request** — id, title, description, area, status, requesterId, assignedWorkerId?, condominiumId
 - **StatusHistory** — registro de cada transição de status
-- **Budget** — orçamento vinculado a uma solicitação
+- **Budget** — orçamento vinculado a uma solicitação, com `price`, `estimatedDays`, `startDate`, `status` (`BudgetStatus`) e `workerId`
 - **Attachment** — id, url, type, originalName, mimeType, size, storageKey, requestId
-- **Rating** — avaliação vinculada a uma solicitação
-- **CondominiumMembership** — vínculo N:N usuário↔condomínio, com `role`?, `status` (PENDING/APPROVED/REJECTED) e `isActive`
+- **Rating** — avaliação (1–5) vinculada a uma solicitação, com `workerId`, `authorId` e `authorRole`
 
 ### Comandos principais:
 
@@ -189,13 +196,22 @@ npm run build && npm run start:prod   # produção
 
 ### Usuários
 - `GET /users/me` — dados do usuário autenticado
-- `PATCH /users/me` — atualizar nome do usuário autenticado
+- `PATCH /users/me` — atualizar dados do usuário autenticado
 - `PATCH /users/me/avatar` — upload de avatar (multipart)
-- `GET /users` — listar usuários (ADMIN, SYNDIC — SYNDiC só vê o próprio condomínio)
+- `GET /users/:id/avatar` — redireciona (302) para URL assinada do avatar
+- `GET /users/me/condominiums` — condomínios vinculados ao usuário
+- `PATCH /users/me/active-condominium` — trocar o condomínio ativo do contexto
+- `GET /users` — listar usuários (ADMIN, SYNDIC — SYNDIC só vê o próprio condomínio)
 - `POST /users` — criar usuário (ADMIN, SYNDIC)
 - `GET /users/:id` — buscar usuário
 - `PATCH /users/:id` — atualizar usuário (ADMIN)
 - `DELETE /users/:id` — excluir usuário (ADMIN)
+
+### Gestão de acesso e vínculos
+- `GET /users/prospects` — listar solicitações de acesso pendentes (SYNDIC, ADMIN)
+- `PATCH /users/:id/access` — aprovar/recusar/revogar acesso de um membro
+- `POST /users/:id/memberships` — adicionar vínculo a um condomínio
+- `DELETE /users/:id/memberships/:condominiumId` — remover vínculo de condomínio
 
 ### Solicitações
 > A API **não** tem prefixo global nem versionamento: as rotas são exatamente estas, no **singular**.
@@ -207,24 +223,44 @@ npm run build && npm run start:prod   # produção
 - `DELETE /request/:id` — excluir solicitação (cascade de status, anexos, orçamento e avaliação)
 - `PATCH /request/:id/status` — transição de status (throttle 5 req/60s)
 
+### Orçamentos
+- `POST /request/:requestId/budgets` — enviar orçamento (WORKER da área)
+- `GET /request/:requestId/budgets` — listar orçamentos da solicitação
+- `POST /request/:requestId/budgets/:budgetId/approve` — aprovar orçamento (SYNDIC, ADMIN)
+- `PATCH /budgets/:id` — editar orçamento (WORKER autor)
+- `DELETE /budgets/:id` — excluir orçamento (WORKER autor)
+
+### Avaliação
+- `POST /request/:requestId/rating` — avaliar serviço após conclusão (RESIDENT, SYNDIC)
+- `GET /request/:requestId/rating` — consultar avaliação
+
+### Bloqueios por prestador/empresa
+- `GET /condominium/:id/restrictions` — listar bloqueios do condomínio
+- `GET /condominium/:id/restrictions/targets` — listar prestadores/empresas bloqueáveis
+- `POST /condominium/:id/restrictions` — criar bloqueio (SYNDIC, ADMIN)
+- `DELETE /condominium/:id/restrictions/:restrictionId` — remover bloqueio
+
 ### Anexos
 - `POST /attachments` — upload de anexo (multipart)
 - `GET /attachments/by-request/:requestId` — listar anexos de uma solicitação
+- `GET /attachments/:id/content` — redireciona (302) para o conteúdo assinado
 - `DELETE /attachments/:id` — excluir anexo
 
 ### Condomínios
 - `GET /condominium` — listar (público, throttle 20 req/60s)
 - `POST /condominium` — criar (ADMIN)
 - `GET /condominium/:id` — detalhes
+- `GET /condominium/:id/details` — detalhes com dados auxiliares
+- `GET /condominium/:id/members` — membros do condomínio (filtro por status)
+- `GET /condominium/:id/stats` — estatísticas do condomínio
 - `PATCH /condominium/:id` — atualizar (ADMIN)
 - `DELETE /condominium/:id` — excluir (ADMIN)
-- `GET /condominium/:id/members` — membros do condomínio
-- `GET /condominium/:id/stats` — estatísticas do condomínio
 - `POST /condominium/:id/join` — solicitar acesso (throttle 5 req/60s)
 
-### Gestão de acesso
-- `GET /users/prospects` — listar solicitações de acesso pendentes (SYNDIC, ADMIN)
-- `PATCH /users/:id/access` — aprovar/revogar acesso de um membro
+### Empresas
+- `POST /companies` — criar empresa (ADMIN)
+- `GET /companies` — listar/buscar empresas
+- `PATCH /companies/:id` — atualizar empresa (ADMIN)
 
 ### Saúde
 - `GET /health/live` — liveness (não toca o banco)
@@ -355,5 +391,5 @@ remove esse registro por prefixo.
 - [ ] Validação de comprimento mínimo do `SUPABASE_JWT_SECRET` (hoje só há `getOrThrow`)
 
 Produção: a lista de lacunas abertas está em
-[`../../docs/operations/PRODUCTION_READINESS.md`](../../docs/operations/PRODUCTION_READINESS.md) (9 itens,
+[`../../docs/operations/PRODUCTION_READINESS.md`](../../docs/operations/PRODUCTION_READINESS.md) (7 itens,
 seção *Remaining Items*).

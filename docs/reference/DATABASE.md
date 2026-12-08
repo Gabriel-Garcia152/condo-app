@@ -598,7 +598,7 @@ flowchart LR
 
 ## Migrations
 
-9 migrações em `apps/api/prisma/migrations/`:
+11 migrações em `apps/api/prisma/migrations/`:
 
 | Migration | Conteúdo |
 |-----------|----------|
@@ -610,6 +610,8 @@ flowchart LR
 | `20260805230009_add_condominium_membership` | Modelo `CondominiumMembership` + enum `MembershipStatus` |
 | `20260912011652_add_user_is_active` | `User.isActive` |
 | `20260913153816_add_supabase_auth_fields` | **Cutover Supabase Auth:** `DROP COLUMN passwordHash`, `+ emailVerified`, triggers `on_auth_user_created` / `on_auth_user_updated` |
+| `20260927120000_split_user_role_enum` | Divisão do `UserRole` monolítico em `GlobalRole` (usuário) e `CondominiumRole` (vínculo) |
+| `20260928010000_normalize_platform_role_scope` | Normalização do escopo de `platformRole` |
 | `20261007000000_worker_flow` | **WORKER_FLOW:** `CompanyMembership`, `CondominiumRestriction`, `Rating` completo (`workerId`/`authorId`/`authorRole`), `Budget.status` (`isApproved` removido), `Request.assignedWorkerId`, `User.phone`/`companyId` removido (backfill), `MASONRY` (cast de `CONSTRUCTION`), enum `BudgetStatus` |
 
 A `datasource` do Prisma 7 não declara `url` no `schema.prisma` — a connection string vem de `apps/api/prisma.config.ts` (`process.env["DATABASE_URL"]`).
