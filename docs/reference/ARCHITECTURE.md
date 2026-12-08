@@ -15,6 +15,13 @@ condo-app/
 
 ---
 
+> Diagramas complementares: [`COMPONENT_DIAGRAM.md`](COMPONENT_DIAGRAM.md)
+> (componentes e fluxo de requisição), [`USE_CASE_DIAGRAM.md`](USE_CASE_DIAGRAM.md)
+> (casos de uso por ator), [`STATE_DIAGRAM.md`](STATE_DIAGRAM.md) (máquina de
+> estados) e [`WORKFLOW.md`](WORKFLOW.md) (fluxos).
+
+---
+
 ## Backend (`apps/api`)
 
 ### Stack
@@ -178,6 +185,9 @@ O grupo `(auth)` não contribui segmento de URL. **Não existem** `error.tsx`, `
 A navegação do `DashboardShell` é filtrada por papel: `requests` (todos), `moradores` (`SYNDIC`, `PLATFORM_ADMIN`), `estatisticas` (`SYNDIC`), `bloqueios` (`SYNDIC`, `PLATFORM_ADMIN`), `admin` (`PLATFORM_ADMIN`), `profile` (todos).
 
 ### Componentes
+
+> A visão macro dos componentes (web, API, shared-types, automação e infra) e o
+> fluxo de uma requisição estão em [`COMPONENT_DIAGRAM.md`](COMPONENT_DIAGRAM.md).
 
 ```
 components/

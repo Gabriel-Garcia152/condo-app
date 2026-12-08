@@ -28,6 +28,8 @@ Planos e checklists de execução.
 Documentação técnica de referência (arquitetura e comportamento do sistema).
 
 - [`reference/ARCHITECTURE.md`](reference/ARCHITECTURE.md) — Arquitetura do Condo Garcia (backend NestJS, frontend Next.js, shared-types, infra).
+- [`reference/COMPONENT_DIAGRAM.md`](reference/COMPONENT_DIAGRAM.md) — Diagrama de componentes (web, API, shared-types, automação e infraestrutura) e fluxo de uma requisição.
+- [`reference/USE_CASE_DIAGRAM.md`](reference/USE_CASE_DIAGRAM.md) — Diagrama de casos de uso por ator (visitante, morador, síndico, prestador e admin).
 - [`reference/DATABASE.md`](reference/DATABASE.md) — Entidades e relacionamentos (diagrama ER, enums, modelos).
 - [`reference/DESIGN_PATTERNS.md`](reference/DESIGN_PATTERNS.md) — Padrões de projeto (modular monolith, repository, strategy, guard, DTO, FSM, etc.).
 - [`../packages/automation-framework/docs/ARCHITECTURE.md`](../packages/automation-framework/docs/ARCHITECTURE.md) — Arquitetura do framework de automação e2e.
