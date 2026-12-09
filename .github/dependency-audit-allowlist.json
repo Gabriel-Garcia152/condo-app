@@ -1,1 +1,5 @@
-[]
+[
+  "effect",
+  "@prisma/config",
+  "prisma"
+]
