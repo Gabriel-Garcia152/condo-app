@@ -282,92 +282,47 @@ npm run -w @condo-app/api prisma:seed
 
 ## Testes
 
+O [guia de testes do monorepo](../../docs/TESTING.md) lista as suítes e os
+comandos de execução. Esta seção resume apenas as particularidades da API.
+
 ### Unitários
 
-**46 suítes / 568 testes** (verificado em 2026-12-12), todos passando. O `rootDir` do Jest é
-`src/` e o `testRegex` é `.*\.spec\.ts$`. A cobertura alcança services e controllers de
-`auth`, `users`, `condominium`, `request`, `attachment`, `budget`, `rating`, `restriction`,
-`company` e `storage`, além de guards, estratégia JWT, DTOs, access policy, magic bytes,
-filtro global de erros, bootstrap da aplicação e limpeza de solicitações antigas.
-
 ```bash
-npm run test          # unitários
-npm run test:watch
-npm run test:cov      # unitários com cobertura e threshold
+npm run test -w @condo-app/api
+npm run test:cov:api  # da raiz; gate de cobertura usado no CI
 ```
 
-Na raiz, `npm run test:cov:api` é o gate de cobertura usado no CI. O resumo atual é
-`90,12%` de statements, `81,05%` de branches, `90,63%` de functions e `90,97%` de lines,
-com threshold de `81%` nas quatro métricas em `apps/api/package.json`. O relatório
-unificado (`npm run report:test`) inclui esse resumo a partir de
-`apps/api/coverage/coverage-summary.json`.
+Os testes Jest ficam em `src/**/*.spec.ts`. O `rootDir` é `src/`.
 
-### e2e reais com Supabase
+### E2E reais com Supabase
 
-**8 suítes / 31 casos** em `test/*.e2e-spec.ts`:
-
-- `health.smoke.e2e-spec.ts` — `GET /` e healthchecks
-- `auth.smoke.e2e-spec.ts` — login seed e RBAC
-- `auth.regression.e2e-spec.ts` — refresh, logout e validação por dataset
-- `auth-lifecycle.regression.e2e-spec.ts` — register, verify-email (OTP), resend-confirmation, forgot/reset password e casos negativos
-- `avatar.regression.e2e-spec.ts` — upload, redirect assinado, RBAC e 404 de avatar
-- `users.regression.e2e-spec.ts` — CRUD, perfil, memberships, aprovação de acesso e RBAC
-- `condominium-company.regression.e2e-spec.ts` — condomínios, empresas, pedido de entrada e RBAC
-- `request-flow.regression.e2e-spec.ts` — solicitações, anexos, orçamentos, execução, avaliação, bloqueios e exclusão
-
-Cada suíte declara `tier`/`speed` em `setupE2eSuite` e é selecionada pelos configs
-`test/jest-e2e.smoke.json` e `test/jest-e2e.regression.json`.
-
-Cada suíte sobe a aplicação Nest com `configureApp` e usa `supertest` contra o
-**Supabase local real** (Postgres + GoTrue). Não há mock de banco.
-
-Pré-requisitos:
+As specs ficam em `test/*.e2e-spec.ts` e usam NestJS, Supertest e o Supabase
+local real (Postgres + GoTrue). Prepare Supabase, migrations, seed e
+`apps/api/.env.test` seguindo [Preparar o ambiente E2E](../../docs/TESTING.md#preparar-o-ambiente-e2e).
 
 ```bash
-npx supabase start
-npm run prisma:migrate
-npm run prisma:seed
-cp .env.test.example .env.test   # preencha as chaves do `supabase status -o env`
+npm run test:e2e
+npm run -w @condo-app/api test:e2e:smoke
+npm run -w @condo-app/api test:e2e:regression
+npm run test:e2e:cleanup
 ```
 
-O `.env.test` é ignorado pelo git. O runner carrega `.env` e depois `.env.test`
-(com override), exige `E2E_ALLOW_LOCAL_DB=true` e só aceita `DATABASE_URL`/`SUPABASE_URL`
-de loopback; URLs de Supabase Cloud/produção são recusadas. Os testes **não** resetam
-o banco nem rodam migrations destrutivas.
-
-```bash
-npm run test:smoke        # na raiz: datasets + smoke Jest + Newman "Health"
-npm run test:e2e          # Jest + Supertest via @condo-app/automation-framework
-npm run test:e2e:smoke     # somente *.smoke.e2e-spec.ts
-npm run test:e2e:regression # somente *.regression.e2e-spec.ts
-npm run test:e2e:watch
-npm run test:e2e:cleanup  # remove somente dados com E2E_PREFIX/e2e-email-prefix
-npm run report:test       # consolida logs + Jest + Newman em artifacts/reports
-```
-
-Cada execução gera prefixos únicos (`E2E-<runId>-`, `e2e-<runId>-`). A limpeza remove
-solicitações, anexos, orçamentos, avaliações, bloqueios, memberships e usuários por
-prefixo/IDs; nunca usa `deleteMany({})` amplo. O seed precisa existir porque os testes
-fazem login com `admin@condo.app`, `sindico@condo.app` etc.
+O ambiente de teste exige `E2E_ALLOW_LOCAL_DB=true` e recusa URLs que não sejam
+loopback. As suítes não resetam o banco; criam dados com prefixo único e limpam
+somente os dados da execução. O Newman também usa esse ambiente e sua coleção
+canônica; veja [Newman](#newman-colecao-postman-canonica).
 
 ### Newman (coleção Postman canônica)
 
 ```bash
 npm run test:newman
+NEWMAN_FOLDER=Health npm run test:newman
 ```
 
-O runner compila a API, sobe `dist/src/main.js` em `3100` se necessário e executa por
-padrão a pasta **E2E CRUD (Newman)** de
-`docs/reference/api/condo-app.postman_collection.json`. Use `--folder "Health"` (ou
-`NEWMAN_FOLDER=Health`) para o smoke; o default continua sendo o fluxo completo
-(8 etapas: setup, auth/usuários,
-condomínio/empresa, solicitação/anexos, orçamentos, execução/avaliação, bloqueios e
-cleanup). O runner grava `newman-report.xml` e chama `test:e2e:cleanup` ao final. O upload multipart usa
-`docs/reference/api/fixtures/e2e.png`; o `workingDir` é a raiz do monorepo.
-A empresa criada no fluxo não tem endpoint `DELETE`, então a limpeza final via Prisma
-remove esse registro por prefixo.
-
----
+O comando completo executa a coleção CRUD em
+`docs/reference/api/condo-app.postman_collection.json`; `NEWMAN_FOLDER=Health`
+executa a pasta de smoke. O runner gera relatório JUnit e limpa os dados de
+execução ao terminar.
 
 ## Convenções
 

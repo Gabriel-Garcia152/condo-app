@@ -175,6 +175,6 @@ O fixture é tipado quando `fixture: true`. Para agentes pontuais, use `suite.ne
 ## Limites (não objetivos)
 
 - Não é um framework de browser/E2E de front (o Jest web roda em `node`, sem jsdom/Playwright/Cypress).
-- Não faz testes de carga (não há k6/artillery/autocannon).
+- Não implementa execução de carga; os cenários k6 do projeto ficam em `tests/load/k6/` e são independentes deste pacote. Veja o [guia de testes](../../../docs/TESTING.md).
 - O validador de contrato cobre um subconjunto do OpenAPI; recursos novos exigem extensão.
 - O Newman é uma camada complementar, não substitui o Jest/Supertest.
