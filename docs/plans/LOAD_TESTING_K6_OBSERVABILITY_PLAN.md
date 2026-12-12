@@ -1,7 +1,8 @@
 # Plano — Testes de carga (k6) com Prometheus + Grafana
 
-Status: planejado (não iniciado)
-Última atualização: 2026-12-11
+Status: implementado; baseline pendente de medição
+Última atualização: 2026-12-12
+Implementação detalhada: [`LOAD_TESTING_K6_OBSERVABILITY_IMPLEMENTATION.md`](LOAD_TESTING_K6_OBSERVABILITY_IMPLEMENTATION.md)
 
 ## 1. Contexto
 
@@ -162,7 +163,8 @@ endpoints sem `429`, e a API não está limitada artificialmente por CPU/memóri
    - ignora a própria rota `/metrics`.
 3. `MetricsController`:
    - `GET /metrics` (sem prefixo `api`; hoje não há global prefix);
-   - `@SkipThrottle()` para o `ThrottlerGuard` global não bloquear o scrape;
+   - `@SkipThrottle({ short: true, long: true })` para o `ThrottlerGuard` global
+     (throttlers nomeados) não bloquear o scrape;
    - `@ApiExcludeController()` para não aparecer no Swagger;
    - `Content-Type` igual a `registry.contentType`.
 4. `MetricsTokenGuard`:

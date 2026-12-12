@@ -346,7 +346,7 @@ A interface adota uma abordagem **mobile-first**: todas as telas são projetadas
 
 | Camada | Suítes | Testes | Comando (raiz) |
 |--------|--------|--------|----------------|
-| Unitária — `apps/api` (Jest) | 42 | 551 | `npm run test -w @condo-app/api` |
+| Unitária — `apps/api` (Jest) | 46 | 568 | `npm run test -w @condo-app/api` |
 | Unitária — `apps/web` (Jest) | 15 | 141 | `npm run test -w web` |
 | Unitária — framework de automação (Jest) | 6 | 17 | `npm test -w @condo-app/automation-framework` |
 | e2e — `apps/api` (Jest + Supertest) | 8 | 31 | `npm run test:e2e` |

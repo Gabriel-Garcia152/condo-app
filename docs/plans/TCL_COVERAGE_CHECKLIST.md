@@ -306,7 +306,7 @@ Legenda:
 ### Verificação executada
 - E2E: 8 suítes / 31 testes passando.
 - Framework: 6 suítes / 17 testes passando.
-- API unitária: 42 suítes / 551 testes passando.
+- API unitária: 46 suítes / 568 testes passando.
 - `tsc --noEmit` e ESLint direcionado sem erros.
 - Relatório: TCL7, 60/60 operações, 100% contrato/schema, 26 fluxos e 9 casos
   de dataset.

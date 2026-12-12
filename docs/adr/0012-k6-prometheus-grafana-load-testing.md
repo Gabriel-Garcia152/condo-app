@@ -110,7 +110,8 @@ ferramenta de carga.
   OpenTelemetry Collector será uma decisão/PR separado antes de atualizar para
   a v3.
 - **Endpoint `/metrics` interno.** Desabilitado por padrão
-  (`METRICS_ENABLED=false`), protegido por token, com `@SkipThrottle()` e sem
+  (`METRICS_ENABLED=false`), protegido por token, com
+  `@SkipThrottle({ short: true, long: true })` e sem
   porta pública. O Prometheus acessa pela rede interna do Compose.
 - **Cardinalidade controlada.** Labels de rota usam controller + handler, nunca
   a URL crua com IDs.
@@ -156,7 +157,8 @@ Detalhes completos em
 [`docs/plans/LOAD_TESTING_K6_OBSERVABILITY_PLAN.md`](../plans/LOAD_TESTING_K6_OBSERVABILITY_PLAN.md).
 
 - **API:** módulo `metrics` com `prom-client`, `HttpMetricsInterceptor` global,
-  `GET /metrics` com token e `@SkipThrottle()`, prefixo `condo_api_`.
+  `GET /metrics` com token e `@SkipThrottle({ short: true, long: true })`,
+  prefixo `condo_api_`.
 - **Observabilidade:** `docker-compose.observability.yaml`, configs em
   `observability/prometheus` e `observability/grafana` (datasource e dashboards
   provisionados).

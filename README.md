@@ -14,8 +14,11 @@ condo-app/
 ├── packages/
 │   └── shared-types/ # Contratos compartilhados (@condo-app/shared-types)
 ├── docs/             # Documentação técnica (veja docs/README.md)
+├── observability/    # Prometheus, Grafana e alert rules
+├── tests/load/k6/    # Cenários de carga (smoke/load/stress/soak)
 ├── supabase/         # Stack local do Supabase (PostgreSQL 17 + GoTrue) e config.toml
 ├── docker-compose.yaml
+├── docker-compose.observability.yaml
 ├── docker-compose.prod.yaml
 ├── turbo.json
 └── package.json
@@ -28,7 +31,8 @@ condo-app/
 - Node.js >= 22 (Dockerfiles e CI usam `node:22-alpine`)
 - npm (workspaces)
 - Supabase CLI (`npx supabase`) — banco PostgreSQL + GoTrue (Auth) locais
-- Docker (MinIO para storage de imagens)
+- Docker (MinIO para storage de imagens, Prometheus/Grafana e k6 opcional)
+- k6 local é opcional; os scripts usam o container `grafana/k6:2.4.0` por padrão
 
 ---
 
@@ -133,16 +137,17 @@ Frontend Next.js com formulários de login/cadastro, dashboard com avatar do usu
 
 | Camada | Suítes | Casos | Comando (raiz) | Abrangência |
 |--------|--------|-------|----------------|-------------|
-| API unitária (Jest) | 42 | 551 | `npm run test -w @condo-app/api` | services, controllers, guards, DTOs, filtros, storage e máquina de estados |
+| API unitária (Jest) | 46 | 568 | `npm run test -w @condo-app/api` | services, controllers, guards, DTOs, filtros, storage e máquina de estados |
 | Web unitária (Jest) | 15 | 141 | `npm run test -w web` | `lib/`, serviços HTTP e regras de acesso/compartilhamento |
 | API e2e (Jest + Supertest) | 8 | 31 | `npm run test:e2e` | health, auth/RBAC, cadastro por e-mail, avatar, usuários, condomínios/empresas e fluxo completo de solicitação |
 | API e2e (Newman) | 1 coleção, 8 etapas | — | `npm run test:newman` | CRUD encadeado da coleção Postman canônica |
+| Carga (k6) | 4 cenários | — | `npm run test:load:smoke` / `:load` / `:stress` / `:soak` | smoke, carga, estresse e soak com thresholds e métricas no Prometheus |
 | Framework de automação | 6 suítes | 17 | `npm test -w @condo-app/automation-framework` | config, contexto, RequestManager, datasets, contrato OpenAPI, perfil de teste, TCL e relatório |
 | Cobertura unitária (front + back) | — | — | `npm run test:cov` | resumo agregado de statements/branches/functions/lines + HTML em `apps/*/coverage/lcov-report/` |
 | Cobertura unitária (API, gate) | — | — | `npm run test:cov:api` | threshold de 81% nas quatro métricas; resumo em `apps/api/coverage/coverage-summary.json` |
 | Relatório unificado | — | — | `npm run report:test` | logs + Jest + Newman + cobertura da API em `artifacts/reports/` |
 
-`npm test` na raiz roda apenas as suítes unitárias via Turborepo. Em 2026-12-07, as contagens unitárias foram aferidas por execução e as e2e pela quantidade de casos nos arquivos; elas evoluem conforme a suíte cresce. `packages/shared-types` não tem suíte própria — é exercitado indiretamente pelo typecheck e pelas suítes de API/web. Documentação detalhada: [`apps/api/README.md#testes`](apps/api/README.md#testes), [`apps/web/README.md#testes`](apps/web/README.md#testes), [`docs/README.md#testes`](docs/README.md#testes) e [framework de automação](packages/automation-framework/docs/ARCHITECTURE.md).
+`npm test` na raiz roda apenas as suítes unitárias via Turborepo. Em 2026-12-12, as contagens unitárias foram aferidas por execução e as e2e pela quantidade de casos nos arquivos; elas evoluem conforme a suíte cresce. `packages/shared-types` não tem suíte própria — é exercitado indiretamente pelo typecheck e pelas suítes de API/web. Documentação detalhada: [`apps/api/README.md#testes`](apps/api/README.md#testes), [`apps/web/README.md#testes`](apps/web/README.md#testes), [`docs/README.md#testes`](docs/README.md#testes) e [framework de automação](packages/automation-framework/docs/ARCHITECTURE.md).
 
 As suítes também são classificadas por criticidade (`smoke`, `regression`, `extended`) e tempo (`fast`, `slow`):
 
@@ -195,6 +200,36 @@ Regras de segurança dos testes:
   o throttle relaxado do ambiente de teste.
 
 O CI (`.github/workflows/ci.yml`) sobe o Supabase local, aplica migrations e seed, e roda as três camadas (unitária, e2e e Newman), além do gate de cobertura da API em job separado.
+
+### Performance e observabilidade
+
+A API expõe métricas Prometheus em `GET /metrics` (desabilitado por padrão,
+protegido por `METRICS_TOKEN`) e a suíte k6 fica em `tests/load/k6/`. A stack
+local usa Prometheus + Grafana via `docker-compose.observability.yaml`.
+
+```bash
+cp observability/.env.example observability/.env
+export METRICS_TOKEN="$(openssl rand -hex 32)"
+printf '%s' "$METRICS_TOKEN" > observability/prometheus/metrics-token
+# Prometheus roda como nobody (65534); o bind mount precisa ser legível.
+chmod 644 observability/prometheus/metrics-token
+# Preencha METRICS_TOKEN com o mesmo valor e GRAFANA_ADMIN_PASSWORD em observability/.env
+set -a; source observability/.env; set +a
+
+# Prometheus/Grafana (+ API no Compose, se aplicável)
+docker compose -f docker-compose.yaml -f docker-compose.observability.yaml \
+  up -d api prometheus grafana
+
+# Cenários (requer LOAD_TEST_EMAIL/LOAD_TEST_PASSWORD)
+npm run test:load:typecheck
+npm run test:load:smoke
+npm run test:load
+```
+
+Dashboards: `http://localhost:3002` · Prometheus: `http://localhost:9090`.
+Runbook completo em [`docs/operations/LOAD_TESTING.md`](docs/operations/LOAD_TESTING.md).
+O workflow `.github/workflows/performance.yml` roda smoke diariamente e
+load/stress sob demanda; thresholds do k6 falham o job.
 
 ---
 

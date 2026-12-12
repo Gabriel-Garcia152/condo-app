@@ -511,7 +511,7 @@ DATABASE_URL=... SUPABASE_URL=... SUPABASE_SERVICE_ROLE_KEY=... \
 
 | Camada | Suítes | Testes | Status | Comando (raiz) |
 |--------|--------|--------|--------|----------------|
-| Unitária — `apps/api` (Jest) | 42 | 551 | all passing | `npm run test -w @condo-app/api` |
+| Unitária — `apps/api` (Jest) | 46 | 568 | all passing | `npm run test -w @condo-app/api` |
 | Unitária — `apps/web` (Jest) | 15 | 141 | all passing | `npm run test -w web` |
 | Unitária — framework de automação (Jest) | 6 | 17 | all passing | `npm test -w @condo-app/automation-framework` |
 | e2e — `apps/api` (Jest + Supertest) | 8 | 31 | executadas no CI | `npm run test:e2e` |

@@ -284,7 +284,7 @@ npm run -w @condo-app/api prisma:seed
 
 ### Unitários
 
-**42 suítes / 551 testes** (verificado em 2026-12-07), todos passando. O `rootDir` do Jest é
+**46 suítes / 568 testes** (verificado em 2026-12-12), todos passando. O `rootDir` do Jest é
 `src/` e o `testRegex` é `.*\.spec\.ts$`. A cobertura alcança services e controllers de
 `auth`, `users`, `condominium`, `request`, `attachment`, `budget`, `rating`, `restriction`,
 `company` e `storage`, além de guards, estratégia JWT, DTOs, access policy, magic bytes,
