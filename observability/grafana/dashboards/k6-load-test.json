@@ -102,7 +102,7 @@
           "datasource": { "type": "prometheus", "uid": "prometheus" },
           "editorMode": "code",
           "expr": "k6_http_req_failed_rate{testid=\"$testid\"}",
-          "legendFormat": "falhas",
+          "legendFormat": "{{endpoint}} · {{method}} {{status}}",
           "range": true,
           "refId": "A"
         }

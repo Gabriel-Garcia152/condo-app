@@ -11,7 +11,7 @@ const composeArgs = [
   '--env-file',
   envFile,
   '-f',
-  'docker-compose.yaml',
+  'docker-compose.homolog.yaml',
   '-f',
   'docker-compose.observability.yaml',
 ];
