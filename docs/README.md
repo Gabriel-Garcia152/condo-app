@@ -18,6 +18,7 @@ Planos e checklists de execução.
 - [`plans/LEGAL_TERMS_PRIVACY_PLAN.md`](plans/LEGAL_TERMS_PRIVACY_PLAN.md) — **Ativo.** Páginas de termos/privacidade, consentimento no registro, política de retenção e atendimento à LGPD. Status: planejado (não iniciado).
 - [`plans/PWA_IMPLEMENTATION_PLAN.md`](plans/PWA_IMPLEMENTATION_PLAN.md) — **Ativo.** Plano de transformação em PWA (fase 1: instalável + leitura offline; manifest, service worker, ícones, UX offline, hooks de push). Status: aprovado, pronto para implementação.
 - [`plans/TCL_COVERAGE_CHECKLIST.md`](plans/TCL_COVERAGE_CHECKLIST.md) — **Ativo.** Checklist de cobertura HTTP no Test Coverage Model (TCL0–TCL7): status atual (TCL7, 60/60 operações, contrato OpenAPI em enforce), lacunas remanescentes e roadmap de refinamento.
+- [`plans/LOAD_TESTING_K6_OBSERVABILITY_PLAN.md`](plans/LOAD_TESTING_K6_OBSERVABILITY_PLAN.md) — **Ativo.** Testes de carga com k6, métricas da API no Prometheus e dashboards no Grafana (endpoint `/metrics`, stack de observabilidade em Compose, cenários smoke/load/stress/soak e gate de thresholds no CI). Status: planejado (não iniciado).
 - [`plans/WORKER_FLOW.md`](plans/WORKER_FLOW.md) — ⚠️ **Histórico (executado).** Plano do fluxo do prestador (Fases A–D): vínculo empresa↔prestador (`CompanyMembership`), orçamentos com `BudgetStatus`, avaliação, bloqueio por prestador/empresa (`CondominiumRestriction`) e novas áreas de serviço, todos implementados. O design segue vigente; para o estado atual use [`reference/`](reference/).
 - [`plans/MVP_CHECKLIST.md`](plans/MVP_CHECKLIST.md) — ⚠️ **Histórico.** Checklist do MVP até a migração Supabase Auth.
 - [`plans/SUPABASE_AUTH_MIGRATION_PLAN.md`](plans/SUPABASE_AUTH_MIGRATION_PLAN.md) — ⚠️ **Histórico.** Plano executado da migração da autenticação para Supabase Auth (etapas, configuração externa, decisões, trigger SQL).
@@ -35,6 +36,7 @@ Documentação técnica de referência (arquitetura e comportamento do sistema).
 - [`../packages/automation-framework/docs/ARCHITECTURE.md`](../packages/automation-framework/docs/ARCHITECTURE.md) — Arquitetura do framework de automação e2e.
 - [`../packages/automation-framework/docs/LOGGING_CONVENTIONS.md`](../packages/automation-framework/docs/LOGGING_CONVENTIONS.md) — Eventos, campos e redação dos logs estruturados.
 - [`../packages/automation-framework/docs/GENAI_DATASETS.md`](../packages/automation-framework/docs/GENAI_DATASETS.md) — Formato e validação dos datasets JSON/CSV.
+- [`../packages/automation-framework/docs/AI_USAGE.md`](../packages/automation-framework/docs/AI_USAGE.md) — Uso de IA no framework: ferramenta, prompt, procedimento e critérios de revisão.
 - [`reference/STATE_DIAGRAM.md`](reference/STATE_DIAGRAM.md) — Diagrama de estados das solicitações (transições por papel, controle de acesso).
 - [`reference/WORKFLOW.md`](reference/WORKFLOW.md) — Fluxos de trabalho (solicitações, upload, avatar, autenticação, exclusão).
 - [`reference/REQUISITOS.md`](reference/REQUISITOS.md) — Requisitos do sistema (entidades, áreas de serviço, funcionalidades por papel, regras de negócio).
@@ -83,5 +85,14 @@ Decisões arquiteturais (mantidos em [`adr/`](adr/)).
 - [`adr/0001-supabase-database-storage-strategy.md`](adr/0001-supabase-database-storage-strategy.md) — Supabase PostgreSQL + MinIO Storage.
 - [`adr/0002-cross-origin-authentication-strategy.md`](adr/0002-cross-origin-authentication-strategy.md) — Estratégia de autenticação cross-origin (Vercel + Render).
 - [`adr/0003-supabase-auth-migration.md`](adr/0003-supabase-auth-migration.md) — Migração da autenticação para Supabase Auth.
+- [`adr/0004-automation-framework-package.md`](adr/0004-automation-framework-package.md) — Extração do framework de automação como pacote reutilizável.
+- [`adr/0005-request-manager-singleton.md`](adr/0005-request-manager-singleton.md) — `RequestManager` Singleton com agentes nomeados e instrumentação.
+- [`adr/0006-openapi-contract-validation.md`](adr/0006-openapi-contract-validation.md) — Validação de contrato OpenAPI em modo `enforce`.
+- [`adr/0007-declarative-datasets.md`](adr/0007-declarative-datasets.md) — Datasets declarativos JSON/CSV com validação por schema.
+- [`adr/0008-structured-logging-and-report.md`](adr/0008-structured-logging-and-report.md) — Logs estruturados (Pino JSONL) e relatório unificado.
+- [`adr/0009-test-profiles.md`](adr/0009-test-profiles.md) — Perfis de execução (`tier`/`speed`) e classificação por sufixo.
+- [`adr/0010-e2e-environment-isolation.md`](adr/0010-e2e-environment-isolation.md) — Isolamento de ambiente e limpeza segura no e2e.
+- [`adr/0011-newman-complementary-layer.md`](adr/0011-newman-complementary-layer.md) — Newman como camada complementar de integração.
+- [`adr/0012-k6-prometheus-grafana-load-testing.md`](adr/0012-k6-prometheus-grafana-load-testing.md) — k6 para testes de carga, métricas no Prometheus e dashboards no Grafana; Postman/Newman permanecem como camada funcional.
 
 ---
