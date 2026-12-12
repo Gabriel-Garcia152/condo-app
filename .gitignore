@@ -24,3 +24,9 @@ artifacts/
 .vscode/
 .idea/
 .opencodeignore
+
+# observability
+observability/prometheus/metrics-token
+observability/grafana/data/
+observability/.env
+artifacts/reports/k6/
