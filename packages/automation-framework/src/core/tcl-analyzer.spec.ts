@@ -25,6 +25,24 @@ export class UsersController {
   );
 }
 
+function writeInternalController(root: string): void {
+  const src = join(root, 'src', 'modules', 'metrics');
+  mkdirSync(src, { recursive: true });
+  writeFileSync(
+    join(src, 'metrics.controller.ts'),
+    `import { Controller, Get } from '@nestjs/common';
+import { ApiExcludeController } from '@nestjs/swagger';
+
+@ApiExcludeController()
+@Controller('metrics')
+export class MetricsController {
+  @Get()
+  scrape() {}
+}
+`,
+  );
+}
+
 function writeLog(root: string, lines: Array<Record<string, unknown>>): void {
   const logDir = join(root, 'logs');
   mkdirSync(logDir, { recursive: true });
@@ -152,5 +170,18 @@ describe('analyzeTcl', () => {
     expect(summary.totals.covered).toBe(0);
     expect(summary.level).toBe('TCL1');
     expect(summary.gaps).toHaveLength(3);
+  });
+
+  it('ignores controllers excluded from the public API', () => {
+    writeController(root);
+    writeInternalController(root);
+    writeLog(root, []);
+
+    const summary = analyzeTcl({ apiRoot: root, logDir: join(root, 'logs') });
+
+    expect(summary.totals.operations).toBe(3);
+    expect(
+      summary.operations.map((operation) => operation.operation),
+    ).not.toContain('GET /metrics');
   });
 });

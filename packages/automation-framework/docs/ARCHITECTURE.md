@@ -106,7 +106,7 @@ Recebe o `openApiDocument` e compila os paths, priorizando rotas literais sobre 
 
 - Cada run grava `artifacts/logs/run-<runId>.jsonl`. Eventos e campos estão em [LOGGING_CONVENTIONS.md](LOGGING_CONVENTIONS.md).
 - `ReportManager.generate()` lê os JSONL, os JSONs do Jest (`jest-e2e-smoke.json`, `jest-e2e-regression.json`, `jest-e2e.json`), o JUnit do Newman, o `coverage-summary.json` da API e um resumo TCL, e escreve JSON + HTML com resumo, tiers e falhas.
-- `analyzeTcl()` monta o catálogo de operações a partir dos `*.controller.ts`, correlaciona com as evidências dos logs e calcula TCL0–TCL7, percentuais e lacunas por operação.
+- `analyzeTcl()` monta o catálogo de operações a partir dos `*.controller.ts` (ignorando controllers `@ApiExcludeController`, voltados a endpoints internos como `GET /metrics`), correlaciona com as evidências dos logs e calcula TCL0–TCL7, percentuais e lacunas por operação.
 
 ## Isolamento de ambiente
 

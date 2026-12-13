@@ -119,6 +119,28 @@ A stack Supabase + aplicação + observabilidade pode ser iniciada com
 `npm run stack:down`. Para as credenciais, os perfis e o significado dos
 cenários, consulte o [runbook de carga](operations/LOAD_TESTING.md).
 
+## Métricas e relatórios
+
+| Métrica | Onde consultar | Como gerar |
+|---|---|---|
+| Contagem de suítes/testes | [Production Readiness](operations/PRODUCTION_READINESS.md#test-coverage) | `npm test`, `npm run test:e2e` |
+| Cobertura unitária | `apps/api/coverage/`, `apps/web/coverage/` | `npm run test:cov` / `npm run test:cov:api` |
+| Cobertura HTTP (TCL) | [Checklist TCL](plans/TCL_COVERAGE_CHECKLIST.md) e `artifacts/reports/` | `npm run test:e2e && npm run report:test` |
+| Carga e performance | [Baseline de performance](operations/PERFORMANCE_BASELINE.md) | `npm run test:load:*` |
+
+O gate de cobertura da API é **81%** (statements, branches, functions e lines,
+definido em `apps/api/package.json`), aplicado por `npm run test:cov:api` no job
+`coverage` do CI; a web não tem threshold. Última medição (2026-12-12): API
+lines 90,88% / statements 90,01% / functions 91,07% / branches 81,23%; web lines
+93,02% / statements 93,15% / functions 87,36% / branches 92,30%.
+
+O relatório consolidado (`npm run report:test`) agrega Jest, Newman, cobertura e
+TCL em `artifacts/reports/` (HTML e JSON). O TCL atual é **TCL7 (60/60
+operações, 26 fluxos, 9 casos de dataset)**; operações internas marcadas com
+`@ApiExcludeController` (ex.: `GET /metrics`) ficam fora do catálogo. O baseline
+de carga ainda não foi medido — ver
+[PERFORMANCE_BASELINE.md](operations/PERFORMANCE_BASELINE.md).
+
 ## Automação e CI
 
 O workflow [CI](../.github/workflows/ci.yml) executa unitários, cobertura da

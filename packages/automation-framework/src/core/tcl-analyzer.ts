@@ -122,6 +122,9 @@ function pathMatcher(path: string): RegExp {
 
 function controllerOperations(file: string): OperationDefinition[] {
   const text = readFileSync(file, 'utf8');
+  if (text.includes('@ApiExcludeController')) {
+    return [];
+  }
   const base = CONTROLLER_DECORATOR.exec(text)?.[1] ?? '';
   const operations: OperationDefinition[] = [];
 

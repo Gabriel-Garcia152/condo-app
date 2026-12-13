@@ -7,9 +7,9 @@ cumulativos **TCL0–TCL7**.
 > Escopo: somente testes que fazem chamadas HTTP reais à API. Testes unitários
 > (`src/**/*.spec.ts`) **não** contam para o TCM, mesmo cobrindo controllers/services.
 >
-> Snapshot em 2026-12-06. As métricas TCL do relatório são geradas
-> automaticamente por `analyzeTcl` a partir dos logs e2e; este checklist
-> complementa a visão automatizada.
+> Snapshot em 2026-12-06, revalidado em 2026-12-12. As métricas TCL do relatório
+> são geradas automaticamente por `analyzeTcl` a partir dos logs e2e; este
+> checklist complementa a visão automatizada.
 
 ## Definição dos níveis (TCM)
 
@@ -43,6 +43,9 @@ e aparece como lacuna informativa no relatório.
 - Casos do dataset de validação executados via HTTP: **9**.
 - Contrato: `SwaggerModule.createDocument` + validador JSON Schema próprio,
   aplicado automaticamente a cada request e2e (modo `enforce`).
+- Endpoints internos com `@ApiExcludeController` (ex.: `GET /metrics`, da
+  observabilidade) não entram no catálogo TCL por não fazerem parte da API
+  pública.
 
 Legenda:
 
@@ -317,12 +320,23 @@ Legenda:
 - Corpos de erro e listas vazias ainda não validados formalmente em todas as
   operações.
 
+## Revalidação — 2026-12-12
+
+- Contagens revalidadas: API unitária 46 suítes / 568 testes, web 15 / 141,
+  framework 6 / 17 e e2e 8 suítes / 31 testes (todos passando).
+- O endpoint interno `GET /metrics` (controller com `@ApiExcludeController`) não
+  faz parte da API pública e passou a ser ignorado no catálogo TCL, evitando uma
+  lacuna artificial de cobertura.
+- `npm run report:test` regerado: **TCL7, 60/60 operações, 100% de
+  contrato/schema, 26 fluxos e 9 casos de dataset**.
+
 ## Métricas automáticas
 
 O `analyzeTcl` (`packages/automation-framework/src/core/tcl-analyzer.ts`) lê:
 
 - controllers em `apps/api/src/**/*.controller.ts` para montar o catálogo de
-  operações;
+  operações, ignorando classes anotadas com `@ApiExcludeController` (endpoints
+  internos, como `GET /metrics`);
 - logs JSONL em `artifacts/logs/run-*.jsonl` (`request`, `response`, `assertion`,
   `contract` e `validation.dataset`);
 - eventos `contract` emitidos pelo `RequestManager` com o resultado do

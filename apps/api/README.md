@@ -294,6 +294,11 @@ npm run test:cov:api  # da raiz; gate de cobertura usado no CI
 
 Os testes Jest ficam em `src/**/*.spec.ts`. O `rootDir` é `src/`.
 
+O gate de cobertura da API é **81%** (statements, branches, functions e lines,
+via `coverageThreshold` no `package.json`), aplicado por `npm run test:cov:api`
+no job `coverage` do CI. A última medição e as demais métricas (contagens e TCL)
+estão em [Métricas e relatórios](../../docs/TESTING.md#métricas-e-relatórios).
+
 ### E2E reais com Supabase
 
 As specs ficam em `test/*.e2e-spec.ts` e usam NestJS, Supertest e o Supabase
