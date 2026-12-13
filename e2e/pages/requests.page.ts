@@ -3,6 +3,9 @@ import type { Locator, Page } from '@playwright/test';
 /** Lista em /dashboard/requests. */
 export class RequestsPage {
   readonly heading: Locator;
+  /** Subtítulo com o nome do condomínio (carregado depois da lista). */
+  readonly subtitle: Locator;
+  readonly loading: Locator;
   readonly newRequest: Locator;
   readonly search: Locator;
   readonly areaFilter: Locator;
@@ -11,6 +14,8 @@ export class RequestsPage {
 
   constructor(private readonly page: Page) {
     this.heading = page.getByRole('heading', { name: 'Solicitações' });
+    this.subtitle = page.getByRole('main').getByRole('paragraph').first();
+    this.loading = page.getByText('Carregando...');
     this.newRequest = page.getByRole('link', { name: 'Nova Solicitação' });
     this.search = page.getByPlaceholder(
       'Buscar por título, descrição ou autor...',

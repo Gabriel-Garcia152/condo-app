@@ -1,6 +1,6 @@
 import { test, expect } from '../fixtures/test';
 import { seedPassword } from '../fixtures/env';
-import { storageStatePath, users } from '../fixtures/users';
+import { seedCondominium, storageStatePath, users } from '../fixtures/users';
 
 test.describe('Login e sessão', () => {
   test(
@@ -80,7 +80,11 @@ test.describe('Sessão existente', () => {
     { tag: '@regression' },
     async ({ page, context, requestsPage }) => {
       await requestsPage.goto();
-      await expect(requestsPage.heading).toBeVisible();
+      // Espera as chamadas iniciais da tela terminarem (lista + nome do
+      // condomínio). Sem isso, uma delas pode receber o 401 antes da ação do
+      // teste e o redirecionamento acontece no meio do clique (instável).
+      await expect(requestsPage.subtitle).toHaveText(seedCondominium);
+      await expect(requestsPage.loading).toBeHidden();
 
       // Simula a expiração: o navegador perde os cookies de sessão (só neste
       // contexto; o arquivo de storageState não muda). A próxima chamada à API

@@ -22,3 +22,6 @@ export type Persona = keyof typeof users;
 export function storageStatePath(persona: Persona): string {
   return resolve(__dirname, '..', '.auth', `${persona}.json`);
 }
+
+/** Condomínio do morador e do síndico no seed. */
+export const seedCondominium = 'Residencial Villa Verde';
