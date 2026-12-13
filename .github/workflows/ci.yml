@@ -117,10 +117,81 @@ jobs:
           path: artifacts/reports/
           if-no-files-found: warn
 
+  # E2E do front (Playwright): mesma stack do job `test` (Supabase local +
+  # migrations + seed); o playwright.config.ts sobe API e web (build de
+  # produção). Roda em ubuntu-latest, e não na imagem mcr.microsoft.com/playwright,
+  # porque o Supabase CLI precisa do Docker do runner. O Chromium é instalado
+  # pela versão do @playwright/test travada no package-lock.
+  e2e-web:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: ./.github/actions/setup
+
+      - name: Install Supabase CLI
+        uses: supabase/setup-cli@v1
+        with:
+          version: 2.117.0
+
+      - name: Start Supabase local stack
+        shell: bash
+        run: supabase start -x edge-runtime,studio,imgproxy,storage-api,postgres-meta,logflare,vector,realtime
+
+      - name: Configure Supabase env for tests
+        shell: bash
+        run: |
+          supabase status -o env > /tmp/supabase-env
+          set -a; source /tmp/supabase-env; set +a
+          {
+            echo "DATABASE_URL=$DB_URL"
+            echo "SUPABASE_URL=$API_URL"
+            echo "SUPABASE_ANON_KEY=$ANON_KEY"
+            echo "SUPABASE_SERVICE_ROLE_KEY=$SERVICE_ROLE_KEY"
+            echo "SUPABASE_JWT_SECRET=$JWT_SECRET"
+          } >> "$GITHUB_ENV"
+
+      - name: Prisma Generate
+        run: npm run -w @condo-app/api prisma:generate
+
+      - name: Prisma Migrate
+        run: npm run -w @condo-app/api prisma:migrate
+
+      - name: Seed database
+        run: npm run -w @condo-app/api prisma:seed
+
+      - name: Install Playwright Chromium
+        run: npx -w @condo-app/e2e-web playwright install --with-deps chromium
+
+      - name: Playwright E2E tests
+        run: npm run test:e2e:web
+        env:
+          E2E_PASSWORD: ${{ secrets.E2E_PASSWORD }}
+
+      - name: Upload Playwright report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report
+          path: e2e/playwright-report/
+          if-no-files-found: warn
+          retention-days: 14
+
+      - name: Upload Playwright results (JUnit, traces, videos)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-results
+          path: e2e/test-results/
+          if-no-files-found: warn
+          retention-days: 14
+
   build:
     runs-on: ubuntu-latest
 
-    needs: [lint, test, coverage]
+    needs: [lint, test, coverage, e2e-web]
 
     steps:
       - uses: actions/checkout@v4
