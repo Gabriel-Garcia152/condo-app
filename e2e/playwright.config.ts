@@ -74,7 +74,9 @@ export default defineConfig({
     timezoneId: 'America/Sao_Paulo',
     trace: 'retain-on-failure',
     video: 'retain-on-failure',
-    screenshot: 'only-on-failure',
+    // E2E_EVIDENCE=1 tira screenshot do estado final de todos os testes
+    // (usado para gerar docs/evidencias/e2e); padrão: só em falha.
+    screenshot: process.env.E2E_EVIDENCE ? 'on' : 'only-on-failure',
   },
   projects: [
     {
