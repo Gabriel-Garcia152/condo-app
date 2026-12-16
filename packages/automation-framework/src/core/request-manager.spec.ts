@@ -11,12 +11,14 @@ const config: AutomationConfig = {
   apiRoot: '/repo/apps/api',
   repoRoot: '/repo',
   runId: 'unit-run',
+  workerId: '1',
   prefix: 'E2E-unit-',
   emailPrefix: 'e2e-unit-',
   artifactDir: '/tmp/artifacts',
   logDir: '/tmp/artifacts/logs',
   reportDir: '/tmp/artifacts/reports',
   logLevel: 'silent',
+  failFast: false,
 };
 
 function fakeTest(): HttpTest {

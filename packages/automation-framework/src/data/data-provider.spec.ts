@@ -6,12 +6,14 @@ const config: AutomationConfig = {
   apiRoot: '/repo/apps/api',
   repoRoot: '/repo',
   runId: 'data-run',
+  workerId: '1',
   prefix: 'E2E-data-',
   emailPrefix: 'e2e-data-',
   artifactDir: '/tmp/artifacts',
   logDir: '/tmp/artifacts/logs',
   reportDir: '/tmp/artifacts/reports',
   logLevel: 'silent',
+  failFast: false,
 };
 
 describe('DataProvider', () => {

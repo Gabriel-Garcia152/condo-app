@@ -20,17 +20,31 @@ export interface LoggerMeta extends Partial<TestProfile> {
   correlationId?: string;
 }
 
+export function resolveWorkerLogFileName(
+  runId: string,
+  workerId?: string,
+): string {
+  if (!workerId || workerId === '1') {
+    return `run-${runId}.jsonl`;
+  }
+  return `run-${runId}-w${workerId}.jsonl`;
+}
+
 export function createExecutionLogger(
   config: AutomationConfig,
   meta: LoggerMeta,
 ): Logger {
   const destination = pino.destination({
-    dest: resolve(config.logDir, `run-${config.runId}.jsonl`),
+    dest: resolve(
+      config.logDir,
+      resolveWorkerLogFileName(config.runId, config.workerId),
+    ),
     append: true,
   });
 
   const base: Record<string, unknown> = {
     runId: config.runId,
+    workerId: config.workerId,
     suite: meta.suite,
     testCase: meta.testCase ?? 'setup',
     correlationId: meta.correlationId ?? config.runId,

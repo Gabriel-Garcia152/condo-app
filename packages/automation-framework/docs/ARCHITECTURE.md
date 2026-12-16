@@ -27,15 +27,15 @@ flowchart TD
 
 ## Camadas
 
-- `config/config.loader.ts` — carrega `.env` e `.env.test`, aplica overrides de teste, valida URLs de loopback e resolve `runId`, prefixos e diretórios de artefatos. Ver [ADR-0010](../../../docs/adr/0010-e2e-environment-isolation.md).
-- `core/logger.ts` — logger Pino em JSONL por run, com redação de cookies, senhas e tokens. Ver [ADR-0008](../../../docs/adr/0008-structured-logging-and-report.md).
+- `config/config.loader.ts` — carrega `.env` e `.env.test`, aplica overrides de teste, valida URLs de loopback, resolve `runId`, escopa prefixos por worker (`JEST_WORKER_ID`), `failFast` e diretórios de artefatos. Ver [ADR-0010](../../../docs/adr/0010-e2e-environment-isolation.md).
+- `core/logger.ts` — logger Pino em JSONL por run/worker (`run-<runId>-w<workerId>.jsonl`), com redação de cookies, senhas e tokens. Ver [ADR-0008](../../../docs/adr/0008-structured-logging-and-report.md).
 - `core/test-context.ts` — variáveis por caso de teste (`{{ctx.nome}}`), `correlationId` e perfil `tier`/`speed`.
 - `core/test-profile.ts` — taxonomia `smoke|regression|extended` e `fast|slow`. Ver [ADR-0009](../../../docs/adr/0009-test-profiles.md).
 - `core/request-manager.ts` — Singleton com agentes nomeados (`anonymous`, `admin`, `syndic`, `resident`, `worker`) e instrumentação automática de requests Supertest. Ver [ADR-0005](../../../docs/adr/0005-request-manager-singleton.md).
 - `core/contract-validator.ts` — validação de respostas contra o OpenAPI, com modo `warn`/`enforce`. Ver [ADR-0006](../../../docs/adr/0006-openapi-contract-validation.md).
-- `core/report-manager.ts` — consolida logs, Jest, Newman, cobertura e TCL em JSON/HTML.
+- `core/report-manager.ts` — consolida logs (incluindo múltiplos workers), Jest, Newman, cobertura e TCL em JSON/HTML.
 - `core/tcl-analyzer.ts` — deriva os níveis TCL0–TCL7 a partir das evidências de log e do catálogo de operações dos controllers.
-- `support/` — pré-condições, registry de cleanup LIFO e asserções compartilhadas.
+- `support/` — pré-condições, registry de cleanup LIFO e asserções compartilhadas (`expectStatus`, `expectBodyMatch` e `SoftAssertions` com evento `assertion` no log).
 - `data/` — geradores (`e2eName`, `e2eEmail`, `e2eCnpj`, `e2ePhone`, `e2eId`), fixtures, datasets JSON/CSV, schemas e `DataProvider`. Ver [ADR-0007](../../../docs/adr/0007-declarative-datasets.md).
 - `adapters/newman-reporter.ts` — ingestão do XML JUnit gerado pelo Newman. Ver [ADR-0011](../../../docs/adr/0011-newman-complementary-layer.md).
 - `cli/` — `report.ts`, `validate-datasets.ts` e `ingest-newman.ts` empacotam as operações acima para uso por script.

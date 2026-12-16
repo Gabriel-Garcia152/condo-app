@@ -7,9 +7,11 @@ import {
   ContractValidator,
   findJsonResponsesWithoutSchema,
   RequestManager,
+  SoftAssertions,
   TestContext,
   assertAutomationEnvironment,
   createExecutionLogger,
+  createSoftAssertions,
   DEFAULT_TEST_PROFILE,
   ensurePreconditions,
   loadAutomationConfig,
@@ -40,6 +42,7 @@ export interface E2eSuite {
   cleanupRegistry: CleanupRegistry;
   profile: TestProfile;
   newAgent(name: string): HttpAgent;
+  soft(): SoftAssertions;
   fixture?: E2eFixture;
 }
 
@@ -71,6 +74,8 @@ export function setupE2eSuite(
     const agent = request.agent(state.server) as unknown as HttpAgent;
     return state.request.registerAgent(agentName, agent);
   };
+
+  state.soft = (): SoftAssertions => createSoftAssertions(logger, state.ctx);
 
   beforeAll(async () => {
     const config = loadAutomationConfig({ generateRunId: false });

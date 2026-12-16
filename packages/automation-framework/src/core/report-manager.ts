@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, readdirSync, writeFileSync } from 'fs';
+import { existsSync, readdirSync, readFileSync, writeFileSync } from 'fs';
 import { basename, resolve } from 'path';
 import {
   parseNewmanSummary,
@@ -125,10 +125,9 @@ export class ReportManager {
     htmlPath: string;
     summary: ReportSummary;
   } {
-    const logPath = resolve(input.logDir, `run-${input.runId}.jsonl`);
-    const { events, newmanProfile, failedContracts } = this.readLog(
+    const { events, newmanProfile, failedContracts } = this.readLogsForRun(
       input.logDir,
-      logPath,
+      input.runId,
     );
     const jest = this.readJest(input.jestJsonPaths ?? []);
     const newman =
@@ -190,9 +189,9 @@ export class ReportManager {
     return { jsonPath, htmlPath, summary };
   }
 
-  private readLog(
+  private readLogsForRun(
     logDir: string,
-    logPath: string,
+    runId: string,
   ): {
     events: Record<string, number>;
     newmanProfile: NewmanProfile;
@@ -201,15 +200,22 @@ export class ReportManager {
     const events: Record<string, number> = {};
     const newmanProfile: NewmanProfile = {};
     let failedContracts = 0;
-    const files = existsSync(logDir)
-      ? readdirSync(logDir)
-          .filter((file) => file.startsWith('run-') && file.endsWith('.jsonl'))
-          .sort()
-          .map((file) => resolve(logDir, file))
-      : [];
-    if (files.length === 0 && existsSync(logPath)) {
-      files.push(logPath);
+    if (!existsSync(logDir)) {
+      return { events, newmanProfile, failedContracts };
     }
+
+    const allLogFiles = readdirSync(logDir)
+      .filter((file) => file.startsWith('run-') && file.endsWith('.jsonl'))
+      .sort();
+    const baseName = `run-${runId}.jsonl`;
+    const workerPrefix = `run-${runId}-w`;
+    const matchingRunFiles = allLogFiles.filter(
+      (file) => file === baseName || file.startsWith(workerPrefix),
+    );
+    const files = (
+      matchingRunFiles.length > 0 ? matchingRunFiles : allLogFiles
+    ).map((file) => resolve(logDir, file));
+
     if (files.length === 0) {
       return { events, newmanProfile, failedContracts };
     }
