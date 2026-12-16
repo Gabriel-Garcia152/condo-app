@@ -12,16 +12,20 @@ apps/web/
 │   ├── auth/              # login-form, register-form, forgot-password-form,
 │   │                      # reset-password-form, avatar-upload
 │   ├── requests/          # request-card, request-detail, request-form,
-│   │                      # request-edit-dialog, request-attachments, status-actions
-│   ├── admin/             # admin-dashboard (painel de aprovação de acesso)
-│   ├── condominium/       # condominium-search, pending-approval
-│   ├── navigation/        # dashboard-shell (sidebar + header)
+│   │                      # request-edit-dialog, request-attachments, status-actions,
+│   │                      # budget-panel, rating-section
+│   ├── bloqueios/         # restriction-dialogs (bloqueios de prestador/empresa)
+│   ├── admin/             # admin-dashboard, company-edit-dialog,
+│   │                      # condominium-edit-dialog, user-permissions-dialog
+│   ├── condominium/       # condominium-search, join-condominium-dialog, pending-approval
+│   ├── navigation/        # dashboard-shell (sidebar + header), condominium-select-menu
 │   ├── landing/           # landing page
-│   ├── ui/                # button, input, card, dialog, table, badge… (shadcn/ui)
-│   └── forms/             # (vazio — reservado)
-├── lib/                   # axios.ts (interceptor de refresh), error-handler.ts, utils.ts
+│   └── ui/                # button, input, card, dialog, table, badge… (shadcn/ui)
+├── lib/                   # axios.ts (interceptor de refresh), error-handler.ts,
+│                          # admin-users, cnpj, condominium-link, service-area, utils
 ├── providers/             # auth-context.tsx (AuthProvider + updateUser)
-├── services/              # auth, requests, condominium, users, attachments (+ .spec.ts)
+├── services/              # auth, requests, condominium, users, attachments,
+│                          # companies, budgets, ratings, restrictions (+ .spec.ts)
 ├── src/app/
 │   ├── (auth)/
 │   │   ├── login/           # login/page.tsx
@@ -57,7 +61,7 @@ apps/web/
 
 ### Solicitações
 
-- **Listagem** (`/dashboard/requests`) — cards clicáveis com status, área e solicitante; filtro por área (Hidráulica, Elétrica, Obra)
+- **Listagem** (`/dashboard/requests`) — cards clicáveis com status, área e solicitante; filtro por área (Hidráulica, Elétrica, Alvenaria, Jardinagem, Pintura, Limpeza e Marcenaria)
 - **Detalhes** (`/dashboard/requests/[id]`) — informações completas, timeline de histórico com setas temporais, botões de transição de status por papel, galeria de anexos com preview de imagens
 - **Criação** (`/dashboard/requests/new`) — formulário com título, descrição, área e validação; upload de imagens com preview (máx. 5, 5MB cada)
 - **Transições de status** — botões dinâmicos conforme o papel do usuário e status atual da solicitação
@@ -69,6 +73,13 @@ apps/web/
 - Grid responsivo com preview de imagens inline (thumbnail clicável abre em nova aba)
 - Validação client-side (5MB) e server-side
 - Exclusão de anexos individuais
+
+### Orçamentos, avaliação e bloqueios
+
+- **Painel de orçamentos** (`budget-panel.tsx`) — prestador envia/edita/exclui propostas e o síndico/admin aprova um orçamento (`BUDGETING→APPROVED`)
+- **Fila do prestador** — `WORKER` vê solicitações `PENDING`/`BUDGETING` da sua área e as que executará (`assignedWorkerId`)
+- **Avaliação pós-conclusão** (`rating-section.tsx`) — morador/síndico atribui nota (1–5) e comentário após `COMPLETED`
+- **Bloqueios** (`/dashboard/bloqueios`) — síndico/admin bloqueia e desbloqueia prestadores ou empresas em um condomínio
 
 ### Perfil do Usuário
 
@@ -88,10 +99,11 @@ apps/web/
 
 ### Painel administrativo
 
-- `/dashboard/admin` — lista as solicitações de acesso pendentes (`GET /users/prospects`) e
-  permite aprovar (`APPROVED`) ou recusar (`REJECTED`) via `PATCH /users/:id/access`
+- `/dashboard/admin` — lista as solicitações de acesso pendentes (`GET /users/prospects`), permite
+  aprovar/recusar (`PATCH /users/:id/access`) e gerencia condomínios, empresas e permissões de usuário
 - `/dashboard/moradores` — gestão dos moradores do condomínio
 - `/dashboard/estatisticas` — estatísticas do condomínio (`GET /condominium/:id/stats`)
+- `/dashboard/bloqueios` — bloqueios de prestadores/empresas (`/condominium/:id/restrictions`)
 
 ### Design
 
@@ -119,6 +131,7 @@ apps/web/
 | `/dashboard/admin` | Aprovação de acesso (ADMIN, SYNDIC) | Autenticado + papel |
 | `/dashboard/moradores` | Moradores do condomínio (SYNDIC, ADMIN) | Autenticado + papel |
 | `/dashboard/estatisticas` | Estatísticas do condomínio (SYNDIC, ADMIN) | Autenticado + papel |
+| `/dashboard/bloqueios` | Bloqueios por prestador/empresa (SYNDIC, ADMIN) | Autenticado + papel |
 | `/dashboard/profile` | Perfil do usuário | Autenticado |
 
 ---
@@ -185,7 +198,7 @@ npm run test       # Jest
 
 ### Testes
 
-**15 suites / 141 testes** (verificado em 2026-11-21), todos passando. `npm run test` na raiz: `npm run test -w web`.
+**15 suites / 141 testes** (verificado em 2026-12-07), todos passando. `npm run test` na raiz: `npm run test -w web`.
 
 - `lib/` (6 suítes) — `axios` (refresh, promise lock, guard de página de auth), `error-handler` (incl. "e-mail não confirmado"), `admin-users`, `cnpj`, `condominium-link` e `utils`
 - `services/` (9 suítes) — `auth`, `requests`, `condominium`, `users`, `attachments`, `companies`, `budgets`, `ratings` e `restrictions`

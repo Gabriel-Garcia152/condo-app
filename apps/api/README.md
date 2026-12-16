@@ -4,13 +4,13 @@
 
 API responsável por gerenciar:
 - usuários e autenticação (Supabase Auth / GoTrue)
-- condomínios
+- condomínios, empresas e vínculos (memberships por condomínio e por empresa)
 - solicitações de manutenção com máquina de status por papel
+- orçamentos (`Budget`), avaliação (`Rating`) e bloqueios por prestador/empresa (`CondominiumRestriction`)
 - upload de anexos (imagens de evidência, orçamento, etc.)
 - avatar de usuário
 - armazenamento de arquivos via MinIO (S3) ou local
-- orçamentos (modelo criado, sem endpoints/UI)
-- transições de status com validação por papel (RESIDENT, SYNDIC, WORKER, ADMIN)
+- transições de status com validação por papel (RESIDENT, SYNDIC, WORKER, PLATFORM_ADMIN)
 
 ---
 
@@ -23,7 +23,7 @@ Estrutura modular no NestJS:
 ```
 prisma/
   schema.prisma   # fonte de verdade do schema
-  migrations/     # 8 migrações versionadas (inclui o trigger auth.users → public.users)
+  migrations/     # 11 migrações versionadas (inclui o trigger auth.users → public.users)
   seed.ts         # cria usuários via Supabase Admin API
 prisma.config.ts  # Prisma 7: lê DATABASE_URL de process.env
 src/
@@ -33,9 +33,13 @@ src/
     utils/          # file-type.util.ts (magic bytes)
   modules/
     auth/          # Supabase (login/register/refresh/logout), guards, strategies, dto
-    users/         # CRUD, avatar, perfil (/me), prospects e aprovação de acesso
-    condominium/   # CRUD, membros, stats, join
+    users/         # CRUD, avatar, perfil (/me), prospects, memberships e aprovação de acesso
+    condominium/   # CRUD, membros, stats, details e join
+    company/       # CRUD de empresas prestadoras
     request/       # Solicitações com máquina de status e escopo por condomínio
+    budget/        # Orçamentos por solicitação (criação, edição e aprovação)
+    rating/        # Avaliação pós-conclusão por solicitação
+    restriction/   # Bloqueios de prestador/empresa por condomínio
     attachment/    # Upload e gerenciamento de anexos vinculados a solicitações
     storage/       # Armazenamento de arquivos (Strategy: S3/Local)
     prisma/        # PrismaService (conexão com PostgreSQL)
@@ -66,14 +70,17 @@ Utiliza Prisma ORM v7 com PostgreSQL e adapter `@prisma/adapter-pg` (connection 
 
 ### Modelos
 
-- **User** — id, name, email, emailVerified, isActive, role, condominiumId, companyId?, avatarUrl? (senha vive em `auth.users` do Supabase)
-- **Condominium** — id, name, address
-- **Request** — id, title, description, area, status, requesterId, condominiumId
+- **User** — id, name, email, emailVerified, isActive, `platformRole` (`GlobalRole`?), `condominiumId`?, phone?, avatarUrl? (senha vive em `auth.users` do Supabase)
+- **Condominium** — id, name, cnpj, address
+- **Company** — id, name, cnpj (empresa prestadora)
+- **CompanyMembership** — vínculo N:N usuário↔empresa, com `trade` (`ServiceArea`), `ratingAvg`, `ratingCount`
+- **CondominiumMembership** — vínculo N:N usuário↔condomínio, com `role` (`CondominiumRole`), `status` (PENDING/APPROVED/REJECTED), `approvedById` e `approvedAt`
+- **CondominiumRestriction** — bloqueio de `workerId` e/ou `companyId` em um condomínio, com `addedById`, motivo e data
+- **Request** — id, title, description, area, status, requesterId, assignedWorkerId?, condominiumId
 - **StatusHistory** — registro de cada transição de status
-- **Budget** — orçamento vinculado a uma solicitação
+- **Budget** — orçamento vinculado a uma solicitação, com `price`, `estimatedDays`, `startDate`, `status` (`BudgetStatus`) e `workerId`
 - **Attachment** — id, url, type, originalName, mimeType, size, storageKey, requestId
-- **Rating** — avaliação vinculada a uma solicitação
-- **CondominiumMembership** — vínculo N:N usuário↔condomínio, com `role`?, `status` (PENDING/APPROVED/REJECTED) e `isActive`
+- **Rating** — avaliação (1–5) vinculada a uma solicitação, com `workerId`, `authorId` e `authorRole`
 
 ### Comandos principais:
 
@@ -189,13 +196,22 @@ npm run build && npm run start:prod   # produção
 
 ### Usuários
 - `GET /users/me` — dados do usuário autenticado
-- `PATCH /users/me` — atualizar nome do usuário autenticado
+- `PATCH /users/me` — atualizar dados do usuário autenticado
 - `PATCH /users/me/avatar` — upload de avatar (multipart)
-- `GET /users` — listar usuários (ADMIN, SYNDIC — SYNDiC só vê o próprio condomínio)
+- `GET /users/:id/avatar` — redireciona (302) para URL assinada do avatar
+- `GET /users/me/condominiums` — condomínios vinculados ao usuário
+- `PATCH /users/me/active-condominium` — trocar o condomínio ativo do contexto
+- `GET /users` — listar usuários (ADMIN, SYNDIC — SYNDIC só vê o próprio condomínio)
 - `POST /users` — criar usuário (ADMIN, SYNDIC)
 - `GET /users/:id` — buscar usuário
 - `PATCH /users/:id` — atualizar usuário (ADMIN)
 - `DELETE /users/:id` — excluir usuário (ADMIN)
+
+### Gestão de acesso e vínculos
+- `GET /users/prospects` — listar solicitações de acesso pendentes (SYNDIC, ADMIN)
+- `PATCH /users/:id/access` — aprovar/recusar/revogar acesso de um membro
+- `POST /users/:id/memberships` — adicionar vínculo a um condomínio
+- `DELETE /users/:id/memberships/:condominiumId` — remover vínculo de condomínio
 
 ### Solicitações
 > A API **não** tem prefixo global nem versionamento: as rotas são exatamente estas, no **singular**.
@@ -207,24 +223,44 @@ npm run build && npm run start:prod   # produção
 - `DELETE /request/:id` — excluir solicitação (cascade de status, anexos, orçamento e avaliação)
 - `PATCH /request/:id/status` — transição de status (throttle 5 req/60s)
 
+### Orçamentos
+- `POST /request/:requestId/budgets` — enviar orçamento (WORKER da área)
+- `GET /request/:requestId/budgets` — listar orçamentos da solicitação
+- `POST /request/:requestId/budgets/:budgetId/approve` — aprovar orçamento (SYNDIC, ADMIN)
+- `PATCH /budgets/:id` — editar orçamento (WORKER autor)
+- `DELETE /budgets/:id` — excluir orçamento (WORKER autor)
+
+### Avaliação
+- `POST /request/:requestId/rating` — avaliar serviço após conclusão (RESIDENT, SYNDIC)
+- `GET /request/:requestId/rating` — consultar avaliação
+
+### Bloqueios por prestador/empresa
+- `GET /condominium/:id/restrictions` — listar bloqueios do condomínio
+- `GET /condominium/:id/restrictions/targets` — listar prestadores/empresas bloqueáveis
+- `POST /condominium/:id/restrictions` — criar bloqueio (SYNDIC, ADMIN)
+- `DELETE /condominium/:id/restrictions/:restrictionId` — remover bloqueio
+
 ### Anexos
 - `POST /attachments` — upload de anexo (multipart)
 - `GET /attachments/by-request/:requestId` — listar anexos de uma solicitação
+- `GET /attachments/:id/content` — redireciona (302) para o conteúdo assinado
 - `DELETE /attachments/:id` — excluir anexo
 
 ### Condomínios
 - `GET /condominium` — listar (público, throttle 20 req/60s)
 - `POST /condominium` — criar (ADMIN)
 - `GET /condominium/:id` — detalhes
+- `GET /condominium/:id/details` — detalhes com dados auxiliares
+- `GET /condominium/:id/members` — membros do condomínio (filtro por status)
+- `GET /condominium/:id/stats` — estatísticas do condomínio
 - `PATCH /condominium/:id` — atualizar (ADMIN)
 - `DELETE /condominium/:id` — excluir (ADMIN)
-- `GET /condominium/:id/members` — membros do condomínio
-- `GET /condominium/:id/stats` — estatísticas do condomínio
 - `POST /condominium/:id/join` — solicitar acesso (throttle 5 req/60s)
 
-### Gestão de acesso
-- `GET /users/prospects` — listar solicitações de acesso pendentes (SYNDIC, ADMIN)
-- `PATCH /users/:id/access` — aprovar/revogar acesso de um membro
+### Empresas
+- `POST /companies` — criar empresa (ADMIN)
+- `GET /companies` — listar/buscar empresas
+- `PATCH /companies/:id` — atualizar empresa (ADMIN)
 
 ### Saúde
 - `GET /health/live` — liveness (não toca o banco)
@@ -246,90 +282,52 @@ npm run -w @condo-app/api prisma:seed
 
 ## Testes
 
+O [guia de testes do monorepo](../../docs/TESTING.md) lista as suítes e os
+comandos de execução. Esta seção resume apenas as particularidades da API.
+
 ### Unitários
 
-**42 suítes / 551 testes** (verificado em 2026-11-30), todos passando. O `rootDir` do Jest é
-`src/` e o `testRegex` é `.*\.spec\.ts$`. A cobertura alcança services e controllers de
-`auth`, `users`, `condominium`, `request`, `attachment`, `budget`, `rating`, `restriction`,
-`company` e `storage`, além de guards, estratégia JWT, DTOs, access policy, magic bytes,
-filtro global de erros, bootstrap da aplicação e limpeza de solicitações antigas.
-
 ```bash
-npm run test          # unitários
-npm run test:watch
-npm run test:cov      # unitários com cobertura e threshold
+npm run test -w @condo-app/api
+npm run test:cov:api  # da raiz; gate de cobertura usado no CI
 ```
 
-Na raiz, `npm run test:cov:api` é o gate de cobertura usado no CI. O resumo atual é
-`90,12%` de statements, `81,05%` de branches, `90,63%` de functions e `90,97%` de lines,
-com threshold de `81%` nas quatro métricas em `apps/api/package.json`. O relatório
-unificado (`npm run report:test`) inclui esse resumo a partir de
-`apps/api/coverage/coverage-summary.json`.
+Os testes Jest ficam em `src/**/*.spec.ts`. O `rootDir` é `src/`.
 
-### e2e reais com Supabase
+O gate de cobertura da API é **81%** (statements, branches, functions e lines,
+via `coverageThreshold` no `package.json`), aplicado por `npm run test:cov:api`
+no job `coverage` do CI. A última medição e as demais métricas (contagens e TCL)
+estão em [Métricas e relatórios](../../docs/TESTING.md#métricas-e-relatórios).
 
-**6 suítes / 24 casos** em `test/*.e2e-spec.ts`:
+### E2E reais com Supabase
 
-- `health.smoke.e2e-spec.ts` — `GET /` e healthchecks
-- `auth.smoke.e2e-spec.ts` — login seed e RBAC
-- `auth.regression.e2e-spec.ts` — refresh, logout e validação por dataset
-- `users.regression.e2e-spec.ts` — CRUD, perfil, memberships, aprovação de acesso e RBAC
-- `condominium-company.regression.e2e-spec.ts` — condomínios, empresas, pedido de entrada e RBAC
-- `request-flow.regression.e2e-spec.ts` — solicitações, anexos, orçamentos, execução, avaliação, bloqueios e exclusão
-
-Cada suíte declara `tier`/`speed` em `setupE2eSuite` e é selecionada pelos configs
-`test/jest-e2e.smoke.json` e `test/jest-e2e.regression.json`.
-
-Cada suíte sobe a aplicação Nest com `configureApp` e usa `supertest` contra o
-**Supabase local real** (Postgres + GoTrue). Não há mock de banco.
-
-Pré-requisitos:
+As specs ficam em `test/*.e2e-spec.ts` e usam NestJS, Supertest e o Supabase
+local real (Postgres + GoTrue). Prepare Supabase, migrations, seed e
+`apps/api/.env.test` seguindo [Preparar o ambiente E2E](../../docs/TESTING.md#preparar-o-ambiente-e2e).
 
 ```bash
-npx supabase start
-npm run prisma:migrate
-npm run prisma:seed
-cp .env.test.example .env.test   # preencha as chaves do `supabase status -o env`
+npm run test:e2e
+npm run -w @condo-app/api test:e2e:smoke
+npm run -w @condo-app/api test:e2e:regression
+npm run test:e2e:cleanup
 ```
 
-O `.env.test` é ignorado pelo git. O runner carrega `.env` e depois `.env.test`
-(com override), exige `E2E_ALLOW_LOCAL_DB=true` e só aceita `DATABASE_URL`/`SUPABASE_URL`
-de loopback; URLs de Supabase Cloud/produção são recusadas. Os testes **não** resetam
-o banco nem rodam migrations destrutivas.
-
-```bash
-npm run test:smoke        # na raiz: datasets + smoke Jest + Newman "Health"
-npm run test:e2e          # Jest + Supertest via @condo-app/automation-framework
-npm run test:e2e:smoke     # somente *.smoke.e2e-spec.ts
-npm run test:e2e:regression # somente *.regression.e2e-spec.ts
-npm run test:e2e:watch
-npm run test:e2e:cleanup  # remove somente dados com E2E_PREFIX/e2e-email-prefix
-npm run report:test       # consolida logs + Jest + Newman em artifacts/reports
-```
-
-Cada execução gera prefixos únicos (`E2E-<runId>-`, `e2e-<runId>-`). A limpeza remove
-solicitações, anexos, orçamentos, avaliações, bloqueios, memberships e usuários por
-prefixo/IDs; nunca usa `deleteMany({})` amplo. O seed precisa existir porque os testes
-fazem login com `admin@condo.app`, `sindico@condo.app` etc.
+O ambiente de teste exige `E2E_ALLOW_LOCAL_DB=true` e recusa URLs que não sejam
+loopback. As suítes não resetam o banco; criam dados com prefixo único e limpam
+somente os dados da execução. O Newman também usa esse ambiente e sua coleção
+canônica; veja [Newman](#newman-colecao-postman-canonica).
 
 ### Newman (coleção Postman canônica)
 
 ```bash
 npm run test:newman
+NEWMAN_FOLDER=Health npm run test:newman
 ```
 
-O runner compila a API, sobe `dist/src/main.js` em `3100` se necessário e executa por
-padrão a pasta **E2E CRUD (Newman)** de
-`docs/reference/api/condo-app.postman_collection.json`. Use `--folder "Health"` (ou
-`NEWMAN_FOLDER=Health`) para o smoke; o default continua sendo o fluxo completo
-(8 etapas: setup, auth/usuários,
-condomínio/empresa, solicitação/anexos, orçamentos, execução/avaliação, bloqueios e
-cleanup). O runner grava `newman-report.xml` e chama `test:e2e:cleanup` ao final. O upload multipart usa
-`docs/reference/api/fixtures/e2e.png`; o `workingDir` é a raiz do monorepo.
-A empresa criada no fluxo não tem endpoint `DELETE`, então a limpeza final via Prisma
-remove esse registro por prefixo.
-
----
+O comando completo executa a coleção CRUD em
+`docs/reference/api/condo-app.postman_collection.json`; `NEWMAN_FOLDER=Health`
+executa a pasta de smoke. O runner gera relatório JUnit e limpa os dados de
+execução ao terminar.
 
 ## Convenções
 
@@ -355,5 +353,5 @@ remove esse registro por prefixo.
 - [ ] Validação de comprimento mínimo do `SUPABASE_JWT_SECRET` (hoje só há `getOrThrow`)
 
 Produção: a lista de lacunas abertas está em
-[`../../docs/operations/PRODUCTION_READINESS.md`](../../docs/operations/PRODUCTION_READINESS.md) (9 itens,
+[`../../docs/operations/PRODUCTION_READINESS.md`](../../docs/operations/PRODUCTION_READINESS.md) (7 itens,
 seção *Remaining Items*).

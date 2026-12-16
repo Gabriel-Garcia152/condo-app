@@ -4,6 +4,8 @@ import type { App } from 'supertest/types';
 import request from 'supertest';
 import {
   CleanupRegistry,
+  ContractValidator,
+  findJsonResponsesWithoutSchema,
   RequestManager,
   SoftAssertions,
   TestContext,
@@ -33,6 +35,7 @@ export interface E2eSuite {
   app: INestApplication<App>;
   server: App;
   config: AutomationConfig;
+  logger: Logger;
   db: E2eContext;
   ctx: TestContext;
   request: RequestManager;
@@ -82,15 +85,29 @@ export function setupE2eSuite(
       tier: profile.tier,
       speed: profile.speed,
     });
-    const manager = RequestManager.configure({ config, logger, context });
+    const { app, server, openApiDocument } = await createE2eApp();
+    const missingSchemas = findJsonResponsesWithoutSchema(openApiDocument);
+    if (missingSchemas.length > 0) {
+      await app.close();
+      throw new Error(
+        `OpenAPI possui respostas JSON sem schema:\n${missingSchemas.join('\n')}`,
+      );
+    }
+    const manager = RequestManager.configure({
+      config,
+      logger,
+      context,
+      contract: new ContractValidator(openApiDocument),
+      contractMode: 'enforce',
+    });
     const registry = new CleanupRegistry(logger);
-    const { app, server } = await createE2eApp();
     const db = getE2eContext(app);
 
     Object.assign(state, {
       app,
       server,
       config,
+      logger,
       db,
       ctx: context,
       request: manager,

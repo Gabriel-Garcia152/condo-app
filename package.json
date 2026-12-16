@@ -25,7 +25,16 @@
     "test:newman": "npm run -w @condo-app/automation-framework build && npm run -w @condo-app/api test:newman",
     "test:newman:bail": "npm run -w @condo-app/automation-framework build && npm run -w @condo-app/api test:newman:bail",
     "test:datasets": "npm run -w @condo-app/automation-framework build && npm run -w @condo-app/automation-framework dataset:validate",
-    "report:test": "npm run -w @condo-app/automation-framework build && node packages/automation-framework/dist/cli/report.js"
+    "report:test": "npm run -w @condo-app/automation-framework build && node packages/automation-framework/dist/cli/report.js",
+    "test:load:typecheck": "tsc -p tests/load/k6/tsconfig.json --noEmit",
+    "test:load:smoke": "node scripts/run-k6.mjs smoke",
+    "test:load": "node scripts/run-k6.mjs load",
+    "test:load:stress": "node scripts/run-k6.mjs stress",
+    "test:load:soak": "node scripts/run-k6.mjs soak",
+    "observability:up": "docker compose --env-file observability/.env -f docker-compose.yaml -f docker-compose.observability.yaml up -d prometheus grafana",
+    "observability:down": "docker compose --env-file observability/.env -f docker-compose.yaml -f docker-compose.observability.yaml down",
+    "stack:up": "node scripts/dev-stack.mjs up",
+    "stack:down": "node scripts/dev-stack.mjs down"
   },
   "overrides": {
     "body-parser": "2.4.0",
@@ -37,8 +46,11 @@
   },
   "devDependencies": {
     "@nestjs/cli": "^11.0.0",
+    "@types/k6": "^2.4.1",
     "dotenv": "^18.0.10",
     "newman": "^6.2.3",
+    "next": "16.5.1",
+    "supabase": "3.6.0",
     "turbo": "^2.10.2"
   },
   "packageManager": "npm@10.9.4"

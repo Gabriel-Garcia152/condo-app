@@ -7,9 +7,11 @@ export type LogEvent =
   | 'test.start'
   | 'request'
   | 'response'
+  | 'contract'
   | 'assertion'
   | 'test.end'
   | 'cleanup'
+  | 'validation.dataset'
   | 'newman.summary';
 
 export interface LoggerMeta extends Partial<TestProfile> {

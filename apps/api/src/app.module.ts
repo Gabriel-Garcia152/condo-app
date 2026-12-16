@@ -16,6 +16,7 @@ import { BudgetModule } from './modules/budget/budget.module';
 import { RatingModule } from './modules/rating/rating.module';
 import { RestrictionModule } from './modules/restriction/restriction.module';
 import { CompanyModule } from './modules/company/company.module';
+import { MetricsModule } from './modules/metrics/metrics.module';
 
 function envNumber(name: string, fallback: number): number {
   const value = Number(process.env[name]);
@@ -51,6 +52,7 @@ function envNumber(name: string, fallback: number): number {
     RatingModule,
     RestrictionModule,
     CompanyModule,
+    MetricsModule,
   ],
   controllers: [AppController],
   providers: [

@@ -108,7 +108,7 @@ declarado na política.
 
 ## 5. Verificação
 
-- `npm run typecheck` (web), `npm run lint` (web), `npm run test` (web — 15 suítes / 141 testes em 2026-11-21),
+- `npm run typecheck` (web), `npm run lint` (web), `npm run test` (web — 15 suítes / 141 testes em 2026-12-07),
   `npm run build` (web), smoke `curl` em `/termos` e `/privacidade` na :3001.
 
 ## 6. Decisões pendentes (perguntar antes de implementar)

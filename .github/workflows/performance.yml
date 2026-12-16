@@ -1,0 +1,156 @@
+name: Performance
+
+on:
+  workflow_dispatch:
+    inputs:
+      scenario:
+        description: "Cenário k6"
+        required: true
+        default: smoke
+        type: choice
+        options:
+          - smoke
+          - load
+          - stress
+
+  schedule:
+    # Diariamente às 06:00 UTC (03:00 BRT)
+    - cron: "0 6 * * *"
+
+concurrency:
+  group: performance-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  load-test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+
+    env:
+      NODE_ENV: test
+      PORT: "3000"
+      SWAGGER_ENABLED: "false"
+      STORAGE_DRIVER: local
+      UPLOAD_DIR: ./uploads
+      METRICS_ENABLED: "true"
+      THROTTLE_SHORT_LIMIT: "1000000"
+      THROTTLE_SHORT_TTL_MS: "1000"
+      THROTTLE_LONG_LIMIT: "1000000"
+      THROTTLE_LONG_TTL_MS: "60000"
+      LOAD_TEST_EMAIL: sindico@condo.app
+      LOAD_TEST_PASSWORD: SenhaSegura123
+      SCENARIO: ${{ github.event.inputs.scenario || 'smoke' }}
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: ./.github/actions/setup
+
+      - name: Install Supabase CLI
+        uses: supabase/setup-cli@v1
+        with:
+          version: 2.117.0
+
+      - name: Start Supabase local stack
+        shell: bash
+        run: supabase start -x edge-runtime,studio,imgproxy,storage-api,postgres-meta,logflare,vector,realtime
+
+      - name: Configure Supabase env
+        shell: bash
+        run: |
+          supabase status -o env > /tmp/supabase-env
+          set -a; source /tmp/supabase-env; set +a
+          {
+            echo "DATABASE_URL=$DB_URL"
+            echo "SUPABASE_URL=$API_URL"
+            echo "SUPABASE_ANON_KEY=$ANON_KEY"
+            echo "SUPABASE_SERVICE_ROLE_KEY=$SERVICE_ROLE_KEY"
+            echo "SUPABASE_JWT_SECRET=$JWT_SECRET"
+            echo "E2E_ALLOW_LOCAL_DB=true"
+          } >> "$GITHUB_ENV"
+
+      - name: Generate metrics token
+        shell: bash
+        run: |
+          token="$(openssl rand -hex 32)"
+          echo "METRICS_TOKEN=$token" >> "$GITHUB_ENV"
+          printf '%s' "$token" > observability/prometheus/metrics-token
+          # Prometheus roda como nobody (65534); o bind mount precisa ser legível.
+          chmod 644 observability/prometheus/metrics-token
+
+      - name: Prepare database
+        run: |
+          npm run -w @condo-app/api prisma:generate
+          npm run -w @condo-app/api prisma:migrate
+          npm run -w @condo-app/api prisma:seed
+
+      - name: Build API
+        run: npm run -w @condo-app/api build
+
+      - name: Start API
+        shell: bash
+        run: |
+          cd apps/api
+          nohup node dist/src/main.js > "$RUNNER_TEMP/api.log" 2>&1 &
+          echo $! > "$RUNNER_TEMP/api.pid"
+          cd -
+
+          for attempt in $(seq 1 60); do
+            if curl -fsS http://localhost:3000/health/live >/dev/null; then
+              exit 0
+            fi
+            sleep 2
+          done
+
+          cat "$RUNNER_TEMP/api.log"
+          exit 1
+
+      - name: Start Prometheus
+        shell: bash
+        run: |
+          docker run -d --name prometheus \
+            --network host \
+            -v "$PWD/observability/prometheus/prometheus.ci.yml:/etc/prometheus/prometheus.yml:ro" \
+            -v "$PWD/observability/prometheus/rules:/etc/prometheus/rules:ro" \
+            -v "$PWD/observability/prometheus/metrics-token:/etc/prometheus/metrics-token:ro" \
+            prom/prometheus:v3.5.0 \
+            --config.file=/etc/prometheus/prometheus.yml \
+            --web.enable-remote-write-receiver
+
+          for attempt in $(seq 1 30); do
+            if curl -fsS http://localhost:9090/-/ready >/dev/null; then
+              exit 0
+            fi
+            sleep 2
+          done
+
+          docker logs prometheus
+          exit 1
+
+      - name: Run k6
+        run: node scripts/run-k6.mjs "$SCENARIO"
+
+      - name: Upload k6 summary
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: k6-${{ env.SCENARIO }}-${{ github.run_id }}
+          path: artifacts/reports/k6/
+          if-no-files-found: warn
+
+      - name: Upload API log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: api-performance-log-${{ github.run_id }}
+          path: ${{ runner.temp }}/api.log
+          if-no-files-found: warn
+
+      - name: Stop services
+        if: always()
+        shell: bash
+        run: |
+          if [ -f "$RUNNER_TEMP/api.pid" ]; then
+            kill "$(cat "$RUNNER_TEMP/api.pid")" 2>/dev/null || true
+          fi
+          docker rm -f prometheus 2>/dev/null || true

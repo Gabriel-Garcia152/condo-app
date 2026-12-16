@@ -511,12 +511,26 @@ DATABASE_URL=... SUPABASE_URL=... SUPABASE_SERVICE_ROLE_KEY=... \
 
 | Camada | Suítes | Testes | Status | Comando (raiz) |
 |--------|--------|--------|--------|----------------|
-| Unitária — `apps/api` (Jest) | 30 | 415 | all passing | `npm run test -w @condo-app/api` |
+| Unitária — `apps/api` (Jest) | 46 | 568 | all passing | `npm run test -w @condo-app/api` |
 | Unitária — `apps/web` (Jest) | 15 | 141 | all passing | `npm run test -w web` |
-| e2e — `apps/api` (Jest + Supertest) | 5 | 24 | executadas no CI | `npm run test:e2e` |
+| Unitária — framework de automação (Jest) | 6 | 17 | all passing | `npm test -w @condo-app/automation-framework` |
+| e2e — `apps/api` (Jest + Supertest) | 8 | 31 | executadas no CI | `npm run test:e2e` |
 | e2e — coleção Postman (Newman) | 1 coleção, 8 etapas | — | executada no CI | `npm run test:newman` |
 
-*Unitárias verificadas em 2026-11-21; contagens e2e apuradas dos 5 arquivos `apps/api/test/*.e2e-spec.ts`. Índice e pré-requisitos em [`docs/README.md#testes`](../README.md#testes) e no [README raiz](../../README.md#testes).*
+*Contagens verificadas em 2026-12-12; e2e apuradas dos 8 arquivos `apps/api/test/*.e2e-spec.ts`. Índice, comandos e pré-requisitos em [`docs/TESTING.md`](../TESTING.md) e no [README raiz](../../README.md#testes).*
+
+### Cobertura unitária
+
+| Workspace | Lines | Statements | Functions | Branches | Gate |
+|-----------|------:|-----------:|----------:|---------:|------|
+| `apps/api` | 90,88% | 90,01% | 91,07% | 81,23% | 81% (todos) |
+| `apps/web` | 93,02% | 93,15% | 87,36% | 92,30% | — |
+
+O gate da API é o `coverageThreshold` de `apps/api/package.json` — **81%** para
+statements, branches, functions e lines — aplicado por `npm run test:cov:api` no
+job `coverage` do CI. A web não define threshold. Medições de 2026-12-12 a partir
+de `apps/api/coverage/coverage-summary.json` e
+`apps/web/coverage/coverage-summary.json`.
 
 Cobre: auth (Supabase/GoTrue mocks, JwtVerifier, JwtStrategy, RolesGuard), users, condominium, request, attachment, budget, rating, restriction, company, storage, filtro de access policy, magic bytes e filtro global de erros.
 - StorageService facade mockado nos testes de usuário/avatar
@@ -544,3 +558,5 @@ Cobre: auth (Supabase/GoTrue mocks, JwtVerifier, JwtStrategy, RolesGuard), users
 | 2026-10-08 | WORKER_FLOW: orçamentos (`Budget`/`BudgetStatus`), avaliação (`Rating`), bloqueios por prestador/empresa (`CondominiumRestriction`), vínculo empresa↔prestador (`CompanyMembership`) e cadastro de empresas. Atalhos de status do síndico e reabrir `BUDGETING→OPEN` removidos. M3 (orçamento/avaliação sem superfície) resolvido; índice `User(companyId)` removido; 21 `@@index`; suítes API 29/404 e web 15/140. |
 | 2026-10-27 | Logout agora revoga a sessão atual no GoTrue (`scope=local`), tenta renovar um access token expirado usando o refresh cookie e sempre limpa os cookies locais. |
 | 2026-11-21 | Revisão das referências de testes: contagens atualizadas (API 30/415, web 15/141, e2e 5 suítes/24 casos + Newman), M4 reescrito como ausência de e2e de browser no web (as e2e de API existem), índice central em `docs/README.md#testes` e CI documentado com as três camadas. |
+| 2026-12-07 | Revisão de consistência docs × código: contagens atualizadas (API 46/568, web 15/141, framework 6/17, e2e 8 suítes/31 casos + Newman), TCL7 (60/60 operações) e specs de cadastro por e-mail/avatar documentadas; endpoints de empresas, orçamentos, avaliação, bloqueios e memberships refletidos nos READMEs. |
+| 2026-12-12 | Revisão das métricas de testes: contagens revalidadas (API 46/568, web 15/141, framework 6/17, e2e 8 suítes/31 casos + Newman), cobertura atual e gate de 81% documentados; o catálogo TCL passa a ignorar controllers `@ApiExcludeController` (ex.: `GET /metrics`, interno), mantendo TCL7 (60/60). |
