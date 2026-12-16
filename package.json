@@ -29,7 +29,6 @@
     "test:e2e:web:smoke": "npm run -w @condo-app/e2e-web test:e2e:smoke",
     "test:e2e:web:ui": "npm run -w @condo-app/e2e-web test:e2e:ui",
     "test:e2e:web:report": "npm run -w @condo-app/e2e-web test:e2e:report",
-    "test:newman": "npm run -w @condo-app/automation-framework build && npm run -w @condo-app/api test:newman",
     "test:datasets": "npm run -w @condo-app/automation-framework build && npm run -w @condo-app/automation-framework dataset:validate",
     "report:test": "npm run -w @condo-app/automation-framework build && node packages/automation-framework/dist/cli/report.js",
     "test:load:typecheck": "tsc -p tests/load/k6/tsconfig.json --noEmit",

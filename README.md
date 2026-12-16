@@ -14,6 +14,7 @@ condo-app/
 ├── packages/
 │   ├── automation-framework/ # Utilitários compartilhados de teste
 │   └── shared-types/         # Contratos compartilhados (@condo-app/shared-types)
+├── e2e/              # Testes E2E do front com Playwright (veja docs/testes-e2e.md)
 ├── docs/             # Documentação técnica (veja docs/README.md)
 ├── observability/    # Prometheus, Grafana e alert rules
 ├── tests/load/k6/    # Cenários de carga (smoke/load/stress/soak)

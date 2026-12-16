@@ -125,10 +125,9 @@ export class ReportManager {
     htmlPath: string;
     summary: ReportSummary;
   } {
-    const logPath = resolve(input.logDir, `run-${input.runId}.jsonl`);
-    const { events, newmanProfile, failedContracts } = this.readLog(
+    const { events, newmanProfile, failedContracts } = this.readLogsForRun(
       input.logDir,
-      logPath,
+      input.runId,
     );
     const jest = this.readJest(input.jestJsonPaths ?? []);
     const newman =
@@ -190,9 +189,9 @@ export class ReportManager {
     return { jsonPath, htmlPath, summary };
   }
 
-  private readLog(
+  private readLogsForRun(
     logDir: string,
-    logPath: string,
+    runId: string,
   ): {
     events: Record<string, number>;
     newmanProfile: NewmanProfile;
@@ -217,15 +216,6 @@ export class ReportManager {
       matchingRunFiles.length > 0 ? matchingRunFiles : allLogFiles
     ).map((file) => resolve(logDir, file));
 
-    const files = existsSync(logDir)
-      ? readdirSync(logDir)
-          .filter((file) => file.startsWith('run-') && file.endsWith('.jsonl'))
-          .sort()
-          .map((file) => resolve(logDir, file))
-      : [];
-    if (files.length === 0 && existsSync(logPath)) {
-      files.push(logPath);
-    }
     if (files.length === 0) {
       return { events, newmanProfile, failedContracts };
     }
