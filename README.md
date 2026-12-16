@@ -159,6 +159,15 @@ Documentação completa, resultados e bugs encontrados: [`docs/testes-e2e.md`](d
 
 ---
 
+## Testes
+
+O monorepo tem testes unitários, E2E da API, Newman e carga com k6. Para
+escolher uma suíte, preparar o ambiente e encontrar os comandos, comece pelo
+[guia de testes](docs/TESTING.md). Ele aponta para o runbook de carga, a
+arquitetura do framework e o checklist de cobertura HTTP.
+
+---
+
 ## Fluxo de autenticação
 
 Autenticação via **Supabase Auth (GoTrue)** — Supabase é a fonte de identidade (`auth.users`); o frontend nunca vê tokens, apenas cookies HttpOnly definidos pela API.
