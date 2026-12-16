@@ -601,4 +601,12 @@ describe('AttachmentService', () => {
       );
     });
   });
+
+  it('should throw NotFoundException when getting a missing attachment', async () => {
+    mockPrismaService.attachment.findUnique.mockResolvedValue(null);
+
+    await expect(service.getContentUrl('missing', adminUser)).rejects.toThrow(
+      NotFoundException,
+    );
+  });
 });

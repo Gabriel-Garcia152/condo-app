@@ -4,13 +4,19 @@ import {
   S3Client,
   PutObjectCommand,
   DeleteObjectCommand,
+  GetObjectCommand,
 } from '@aws-sdk/client-s3';
+import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 import { S3StorageService } from './s3-storage.service';
 
 jest.mock('@aws-sdk/client-s3', () => ({
   S3Client: jest.fn().mockImplementation(() => ({ send: jest.fn() })),
   PutObjectCommand: jest.fn(),
   DeleteObjectCommand: jest.fn(),
+  GetObjectCommand: jest.fn(),
+}));
+jest.mock('@aws-sdk/s3-request-presigner', () => ({
+  getSignedUrl: jest.fn().mockResolvedValue('https://signed.example.com'),
 }));
 
 type S3ServiceInternals = {
@@ -142,5 +148,49 @@ describe('S3StorageService', () => {
   it('returns the configured public URL', () => {
     const service = new S3StorageService(makeConfig());
     expect(service.getPublicUrl()).toBe('https://cdn.example.com');
+  });
+
+  it('creates a signed URL with the default expiration', async () => {
+    const { service } = makeService();
+
+    await expect(service.getSignedUrl('avatars/photo.png')).resolves.toBe(
+      'https://signed.example.com',
+    );
+    expect(GetObjectCommand).toHaveBeenCalledWith({
+      Bucket: 'my-bucket',
+      Key: 'avatars/photo.png',
+    });
+    expect(getSignedUrl).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.any(GetObjectCommand),
+      { expiresIn: 900 },
+    );
+  });
+
+  it.each([5000, 0])(
+    'clamps the signed URL expiration from %p',
+    async (value) => {
+      const { service } = makeService();
+
+      await service.getSignedUrl('avatars/photo.png', value);
+
+      expect(getSignedUrl).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.any(GetObjectCommand),
+        { expiresIn: value === 0 ? 1 : 900 },
+      );
+    },
+  );
+
+  it.each([
+    '',
+    '/avatars/x.png',
+    'avatars/../secret.png',
+    'avatars\\..\\secret.png',
+  ])('rejects an invalid signed URL key %p', (key) => {
+    const { service } = makeService();
+
+    expect(() => service.getSignedUrl(key)).toThrow('Invalid storage key');
+    expect(getSignedUrl).not.toHaveBeenCalled();
   });
 });

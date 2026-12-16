@@ -12,7 +12,11 @@ export class BudgetResponseDto implements IBudget {
   @ApiProperty({ example: 3 })
   estimatedDays!: number;
 
-  @ApiPropertyOptional({ example: '2026-11-01', nullable: true })
+  @ApiPropertyOptional({
+    type: String,
+    example: '2026-11-01',
+    nullable: true,
+  })
   startDate?: string | null;
 
   @ApiProperty()
@@ -34,13 +38,13 @@ export class BudgetResponseDto implements IBudget {
   workerName?: string;
 
   /** Contato público do prestador (decisão 9): exposto aos que enxergam o orçamento. */
-  @ApiPropertyOptional({ nullable: true })
+  @ApiPropertyOptional({ type: String, nullable: true })
   workerPhone?: string | null;
 
   @ApiPropertyOptional({ enum: ServiceArea })
   workerTrade?: ServiceArea;
 
-  @ApiPropertyOptional({ nullable: true })
+  @ApiPropertyOptional({ type: Number, nullable: true })
   workerRatingAvg?: number;
 
   @ApiPropertyOptional()

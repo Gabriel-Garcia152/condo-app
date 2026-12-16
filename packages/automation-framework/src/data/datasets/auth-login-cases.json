@@ -1,0 +1,57 @@
+[
+  {
+    "id": "login-valido-admin",
+    "description": "Login do administrador do seed",
+    "endpoint": "/auth/login",
+    "method": "POST",
+    "input": {
+      "email": "{{ctx.adminEmail}}",
+      "password": "{{ctx.seedPassword}}"
+    },
+    "expected": {
+      "status": 200,
+      "assertions": ["body.user.email == {{ctx.adminEmail}}"]
+    }
+  },
+  {
+    "id": "senha-invalida",
+    "description": "Senha incorreta para e-mail válido",
+    "endpoint": "/auth/login",
+    "method": "POST",
+    "input": {
+      "email": "{{ctx.adminEmail}}",
+      "password": "SenhaErrada123"
+    },
+    "expected": {
+      "status": 401,
+      "assertions": ["status == 401"]
+    }
+  },
+  {
+    "id": "payload-invalido",
+    "description": "Payload sem a senha",
+    "endpoint": "/auth/login",
+    "method": "POST",
+    "input": {
+      "email": "{{ctx.adminEmail}}"
+    },
+    "expected": {
+      "status": 400,
+      "assertions": ["status == 400"]
+    }
+  },
+  {
+    "id": "email-inexistente",
+    "description": "E-mail não cadastrado no GoTrue",
+    "endpoint": "/auth/login",
+    "method": "POST",
+    "input": {
+      "email": "inexistente-{{ctx.runId}}@example.com",
+      "password": "SenhaSegura123"
+    },
+    "expected": {
+      "status": 401,
+      "assertions": ["status == 401"]
+    }
+  }
+]

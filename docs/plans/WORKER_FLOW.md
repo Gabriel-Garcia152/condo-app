@@ -1,18 +1,19 @@
 # Plano — Fluxo de Prestadores (WORKER_FLOW)
 
-**Status:** planejado — **não implementado**
-**Revisão:** 2026-10-07 — decisões de produto fechadas com o dono do produto (seção "Decisões registradas")
+**Status:** **implementado** (Fases A–D) — plano histórico
+**Revisão:** 2026-10-07 — decisões de produto fechadas com o dono do produto; execução registrada em 2026-12-07
 **Relacionado:** [`MULTI_CONDOMINIUM_PLAN.md`](MULTI_CONDOMINIUM_PLAN.md) (decisão 4.1, revisada aqui), [`LEGAL_TERMS_PRIVACY_PLAN.md`](LEGAL_TERMS_PRIVACY_PLAN.md) (exposição de contato do prestador), Fase 3 do [`MVP_CHECKLIST.md`](MVP_CHECKLIST.md) (Budget/Rating sem superfície)
 
-> **Plano ativo.** Guia de implementação do fluxo de prestadores (workers).
-> Conferido contra o código em 2026-10-07: `GlobalRole.WORKER`, `User.companyId`, `Company`,
-> `Budget`/`Rating` (só schema), state machine `APPROVED→IN_PROGRESS→VALIDATING`,
-> `WORKER_INVISIBLE_STATUSES = [OPEN]` e escopo global do worker em `findAll` — tudo existente
-> e descrito abaixo.
+> **Plano executado.** O fluxo de prestadores foi implementado: vínculo empresa↔prestador
+> (`CompanyMembership`), orçamentos (`Budget`/`BudgetStatus`), avaliação (`Rating`) e bloqueios
+> (`CondominiumRestriction`), com módulos, UI e cobertura de testes. A seção "Contexto" abaixo
+> descreve o estado **anterior** à implementação (2026-10-07) e é mantida como registro histórico;
+> para o estado vigente, consulte [`../reference/ARCHITECTURE.md`](../reference/ARCHITECTURE.md),
+> [`../reference/DATABASE.md`](../reference/DATABASE.md) e [`../reference/STATE_DIAGRAM.md`](../reference/STATE_DIAGRAM.md).
 
 ---
 
-## Contexto (estado atual)
+## Contexto (estado anterior à implementação)
 
 - Worker é cargo **global**: enxerga todas as solicitações de todos os condomínios com
   `status != OPEN` (`request.service.ts:174`), nunca atribuído a uma solicitação.

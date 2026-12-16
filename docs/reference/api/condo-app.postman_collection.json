@@ -29,7 +29,19 @@
             },
             "description": ""
           },
-          "response": []
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('tempo de resposta', () => pm.expect(pm.response.responseTime).to.be.below(10000));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ]
         },
         {
           "name": "Liveness",
@@ -54,7 +66,19 @@
             },
             "description": ""
           },
-          "response": []
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('tempo de resposta', () => pm.expect(pm.response.responseTime).to.be.below(10000));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ]
         },
         {
           "name": "Readiness (DB)",
@@ -78,7 +102,19 @@
             },
             "description": ""
           },
-          "response": []
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('tempo de resposta', () => pm.expect(pm.response.responseTime).to.be.below(10000));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ]
         },
         {
           "name": "Readiness (alias)",
@@ -103,7 +139,19 @@
             },
             "description": ""
           },
-          "response": []
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('tempo de resposta', () => pm.expect(pm.response.responseTime).to.be.below(10000));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ]
         }
       ]
     },

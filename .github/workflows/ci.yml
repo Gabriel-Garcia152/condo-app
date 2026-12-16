@@ -2,12 +2,12 @@ name: CI
 
 on:
   push:
-    branches: 
+    branches:
       - main
       - develop
 
   pull_request:
-    branches: 
+    branches:
       - main
       - develop
 
@@ -26,7 +26,31 @@ jobs:
       - name: Lint
         run: npm run lint
 
-  test:      
+      - name: Validate test classification
+        run: npm run test:classify
+
+  coverage:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: ./.github/actions/setup
+
+      - name: Prisma Generate
+        run: npm run -w @condo-app/api prisma:generate
+
+      - name: Backend coverage
+        run: npm run test:cov:api
+
+      - name: Upload backend coverage
+        uses: actions/upload-artifact@v4
+        with:
+          name: api-coverage
+          path: apps/api/coverage/
+          if-no-files-found: error
+
+  test:
     runs-on: ubuntu-latest
 
     steps:
@@ -60,25 +84,43 @@ jobs:
       - name: Prisma Generate
         run: npm run -w @condo-app/api prisma:generate
 
+      - name: Validate automation datasets
+        run: npm run test:datasets
+
       - name: Prisma Migrate
         run: npm run -w @condo-app/api prisma:migrate
 
       - name: Seed database
         run: npm run -w @condo-app/api prisma:seed
 
-      - name: Unit tests
-        run: npm run test
+      - name: Smoke tests
+        run: npm run test:smoke
 
-      - name: E2E tests (Supabase + Supertest)
+      - name: Regression unit tests
+        run: npm run test:regression:fast
+
+      - name: Regression e2e tests (Supabase + Supertest)
         run: npm run test:e2e
 
-      - name: Newman E2E collection
+      - name: Regression Newman collection
         run: npm run test:newman
+
+      - name: Consolidate test report
+        if: always()
+        run: npm run report:test
+
+      - name: Upload test report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-report
+          path: artifacts/reports/
+          if-no-files-found: warn
 
   build:
     runs-on: ubuntu-latest
 
-    needs: [lint, test]
+    needs: [lint, test, coverage]
 
     steps:
       - uses: actions/checkout@v4

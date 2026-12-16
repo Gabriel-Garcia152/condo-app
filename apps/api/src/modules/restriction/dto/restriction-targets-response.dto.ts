@@ -8,19 +8,27 @@ export class WorkerTargetDto {
   @ApiProperty({ example: 'João da Silva' })
   name!: string;
 
-  @ApiPropertyOptional({ nullable: true, example: '11999990000' })
+  @ApiPropertyOptional({
+    type: String,
+    nullable: true,
+    example: '11999990000',
+  })
   phone!: string | null;
 
   @ApiPropertyOptional({ enum: ServiceArea })
   trade?: ServiceArea;
 
-  @ApiPropertyOptional({ nullable: true, example: 4.5 })
+  @ApiPropertyOptional({ type: Number, nullable: true, example: 4.5 })
   ratingAvg?: number | null;
 
   @ApiProperty({ example: 7 })
   ratingCount!: number;
 
-  @ApiPropertyOptional({ nullable: true, example: 'uuid-da-empresa' })
+  @ApiPropertyOptional({
+    type: String,
+    nullable: true,
+    example: 'uuid-da-empresa',
+  })
   companyId?: string | null;
 
   @ApiPropertyOptional({ example: 'Alfa Manutenção' })

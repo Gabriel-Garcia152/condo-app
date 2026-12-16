@@ -15,6 +15,13 @@ condo-app/
 
 ---
 
+> Diagramas complementares: [`COMPONENT_DIAGRAM.md`](COMPONENT_DIAGRAM.md)
+> (componentes e fluxo de requisição), [`USE_CASE_DIAGRAM.md`](USE_CASE_DIAGRAM.md)
+> (casos de uso por ator), [`STATE_DIAGRAM.md`](STATE_DIAGRAM.md) (máquina de
+> estados) e [`WORKFLOW.md`](WORKFLOW.md) (fluxos).
+
+---
+
 ## Backend (`apps/api`)
 
 ### Stack
@@ -179,6 +186,9 @@ A navegação do `DashboardShell` é filtrada por papel: `requests` (todos), `mo
 
 ### Componentes
 
+> A visão macro dos componentes (web, API, shared-types, automação e infra) e o
+> fluxo de uma requisição estão em [`COMPONENT_DIAGRAM.md`](COMPONENT_DIAGRAM.md).
+
 ```
 components/
   admin/
@@ -329,16 +339,19 @@ A interface adota uma abordagem **mobile-first**: todas as telas são projetadas
 - **Storage**: Chainguard MinIO (portas 9000/9001) via Docker Compose com bucket `condo-app` criado automaticamente pelo container `minio-init`
 - **Serviços Compose**: `minio`, `minio-init`, `migrate` (roda `prisma migrate deploy`), `api`, `web`. O `api` depende de `migrate` e `minio-init` (ambos concluídos com sucesso); `minio-init` aguarda o MinIO responder antes de criar o bucket
 - **Task Pipeline**: Turborepo (`turbo.json`, chave `tasks`) define dependências entre `build`, `test`, `typecheck`, `lint`, `dev` e `docker`
-- **CI**: `.github/workflows/ci.yml` com 3 jobs (`lint`, `test`, `build`) em Node 22. O job `test` sobe a stack Supabase local, extrai `DATABASE_URL`/`SUPABASE_*` de `supabase status -o env` e roda a suíte contra o banco migrado
+- **CI**: `.github/workflows/ci.yml` com 5 jobs (`lint`, `coverage`, `test`, `build`, `audit`) em Node 22. O job `test` sobe a stack Supabase local, extrai `DATABASE_URL`/`SUPABASE_*` de `supabase status -o env`, aplica migrations + seed e roda as suítes unitária, e2e e Newman contra o banco migrado; o job `coverage` aplica o gate de cobertura da API
 - **Dockerfiles**: multi-stage em `node:22-alpine`, usuário não-root `appuser` (uid 1001)
 
 ### Testes
 
-| Workspace | Suites | Testes | Comando |
-|-----------|--------|--------|---------|
-| `apps/api` | 29 | 404 | `npm run test -w @condo-app/api` |
-| `apps/web` | 15 | 140 | `npm run test -w web` |
+| Camada | Suítes | Testes | Comando (raiz) |
+|--------|--------|--------|----------------|
+| Unitária — `apps/api` (Jest) | 46 | 568 | `npm run test -w @condo-app/api` |
+| Unitária — `apps/web` (Jest) | 15 | 141 | `npm run test -w web` |
+| Unitária — framework de automação (Jest) | 6 | 17 | `npm test -w @condo-app/automation-framework` |
+| e2e — `apps/api` (Jest + Supertest) | 8 | 31 | `npm run test:e2e` |
+| e2e — coleção Postman (Newman) | 1 coleção, 8 etapas | — | `npm run test:newman` |
 
-*Verificado em 2026-10-08. `apps/api` também tem 1 spec e2e (`test/app.e2e-spec.ts`), executado à parte via `npm run test:e2e -w @condo-app/api`.*
+*Verificado em 2026-12-07. `npm test` na raiz roda apenas as unitárias; as e2e exigem Supabase local (Postgres + GoTrue) + seed e não usam mock de banco. Índice completo e regras de execução em [`docs/README.md#testes`](../README.md#testes).*
 
-> Os números podem derivar conforme a suíte cresce. Para recontar: `npm run test -w @condo-app/api` e `npm run test -w web`.
+> Os números podem derivar conforme a suíte cresce. Para recontar: `npm run test -w @condo-app/api`, `npm run test -w web` e, com a stack local pronta, `npm run test:e2e`.

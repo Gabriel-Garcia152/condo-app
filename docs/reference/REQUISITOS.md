@@ -102,21 +102,22 @@
 - [x] Aprovar/revogar acesso de moradores ao condomínio (`GET /users/prospects`, `PATCH /users/:id/access`)
 - [x] Consultar estatísticas do condomínio (`GET /condominium/:id/stats`)
 - [x] Filtrar solicitações por condomínio e por área de atuação
-- [ ] Permitir ou bloquear acesso de empresas a determinados condomínios
+- [x] Permitir ou bloquear acesso de prestadores/empresas a determinados condomínios (`CondominiumRestriction`)
 - [ ] Exportar relatório de solicitações em Excel
 
 > Nota: "Liberar acesso de moradores" estava marcado como pendente na versão original desta lista, mas foi implementado — ver [`../plans/MULTI_CONDOMINIUM_PLAN.md`](../plans/MULTI_CONDOMINIUM_PLAN.md) para o que falta para o cenário multi-condomínio.
 
 ### Prestador (Profissional)
-- [ ] Cadastrar empresa
-- [ ] Lançar orçamentos (o modelo `Budget` existe no schema; sem endpoints/UI)
+- [x] Empresa prestadora cadastrada por admin e vínculo empresa↔prestador (`CompanyMembership`)
+- [x] Lançar orçamentos (`Budget` + `BudgetStatus`, endpoints e UI)
 - [ ] Aceitar (ou não) solicitações, postando comentários e observações
+- [x] Avaliação pós-conclusão pelo morador/síndico (`Rating`)
 - [ ] Emitir nota fiscal
 
 ### Admin
 - [x] Área administrativa com painel consolidado (`/dashboard/admin`)
 - [x] Visualizar usuários de todos os condomínios
-- [ ] Gestão de permissões por condomínio (papel por vínculo)
+- [x] Gestão de permissões por condomínio (papel por vínculo em `CondominiumMembership`)
 
 ### Funcionalidades Gerais
 - [ ] Exportar solicitações como arquivo PDF isolado
@@ -145,7 +146,7 @@
 ## Regras de Negócio
 
 1. Solicitações não aprovadas são **canceladas automaticamente** após 30 dias em status `OPEN` (configurável via `STALE_REQUEST_DAYS`; job diário às 3h). A regra original da entrevista previa **7 dias e exclusão** — ajustada para 30 dias e cancelamento para preservar o histórico.
-2. Solicitações de valores altos precisam passar por assembléia. *(Não implementada — não há modelo de orçamento operacional.)*
+2. Solicitações de valores altos precisam passar por assembléia. *(Não implementada — existe fluxo de orçamento com aprovação do síndico, mas não há assembleia nem limite de valor.)*
 3. Só é possível abrir solicitação com vínculo de membro **aprovado** no condomínio.
 4. Prestadores não enxergam solicitações ainda em `OPEN` (listagem, detalhe e anexos).
 

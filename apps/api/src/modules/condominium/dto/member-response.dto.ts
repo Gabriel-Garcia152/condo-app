@@ -21,6 +21,6 @@ export class MemberResponseDto {
   @ApiProperty()
   createdAt!: Date;
 
-  @ApiProperty({ nullable: true })
+  @ApiProperty({ type: String, format: 'date-time', nullable: true })
   approvedAt!: Date | null;
 }

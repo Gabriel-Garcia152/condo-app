@@ -84,6 +84,36 @@ const envVar = [
   { key: 'seedPassword', value: process.env.E2E_SEED_PASSWORD ?? 'SenhaSegura123' },
 ];
 
+function readFolder(argv) {
+  const flagIndex = argv.indexOf('--folder');
+  if (flagIndex >= 0) {
+    const value = argv[flagIndex + 1];
+    if (!value || value.startsWith('--')) {
+      throw new Error('--folder requer um nome de pasta');
+    }
+    return value;
+  }
+
+  const prefixed = argv.find((arg) => arg.startsWith('--folder='));
+  if (prefixed) {
+    const value = prefixed.slice('--folder='.length);
+    if (!value) {
+      throw new Error('--folder requer um nome de pasta');
+    }
+    return value;
+  }
+
+  return process.env.NEWMAN_FOLDER ?? 'E2E CRUD (Newman)';
+}
+
+const folder = readFolder(process.argv.slice(2));
+const folderProfile =
+  folder === 'Health'
+    ? { tier: 'smoke', speed: 'fast' }
+    : { tier: 'regression', speed: 'slow' };
+const tier = process.env.NEWMAN_TIER ?? folderProfile.tier;
+const speed = process.env.NEWMAN_SPEED ?? folderProfile.speed;
+
 const sleep = (ms) => new Promise((resolveSleep) => setTimeout(resolveSleep, ms));
 
 async function isApiUp() {
@@ -110,7 +140,7 @@ function runNewman() {
       {
         collection: collectionPath,
         environment: environmentPath,
-        folder: 'E2E CRUD (Newman)',
+        folder,
         envVar,
         workingDir: repoRoot,
         timeoutRequest: 20000,
@@ -126,6 +156,25 @@ function runNewman() {
       },
     );
   });
+}
+
+function logNewmanSummary() {
+  const cli = resolve(
+    repoRoot,
+    'packages/automation-framework/dist/cli/ingest-newman.js',
+  );
+  const result = spawnSync(
+    process.execPath,
+    [cli, reportPath, runId, folder, tier, speed],
+    {
+      cwd: repoRoot,
+      env: process.env,
+      stdio: 'inherit',
+    },
+  );
+  if (result.status !== 0) {
+    console.error('Não foi possível registrar o resumo Newman no log estruturado.');
+  }
 }
 
 function runCleanup() {
@@ -162,7 +211,7 @@ try {
   const summary = await runNewman();
   const failures = summary.run.failures ?? [];
   console.log(
-    `Newman: ${summary.run.stats.requests.total} requests, ${failures.length} falhas, relatório em ${reportPath}`,
+    `Newman [${folder}]: ${summary.run.stats.requests.total} requests, ${failures.length} falhas, relatório em ${reportPath}`,
   );
   if (failures.length > 0) {
     for (const failure of failures) {
@@ -175,6 +224,7 @@ try {
   console.error(error);
   exitCode = 1;
 } finally {
+  logNewmanSummary();
   runCleanup();
   if (serverProcess && !serverProcess.killed) {
     serverProcess.kill('SIGTERM');

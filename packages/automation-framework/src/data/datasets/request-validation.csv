@@ -1,0 +1,10 @@
+id,description,endpoint,method,input_json,expected_status,assertions_json
+area-invalida,"Área de serviço inexistente","/request","POST","{""title"":""E2E área inválida"",""description"":""Área fora do catálogo"",""area"":""UNKNOWN"",""condominiumId"":""{{ctx.condominiumId}}""}",400,"[""status == 400""]"
+titulo-vazio,"Título vazio","/request","POST","{""title"":"""",""description"":""Descrição válida"",""area"":""MASONRY"",""condominiumId"":""{{ctx.condominiumId}}""}",400,"[""status == 400""]"
+sem-condominio,"Sem condomínio","/request","POST","{""title"":""E2E sem condomínio"",""description"":""Descrição válida"",""area"":""MASONRY""}",400,"[""status == 400""]"
+sem-area,"Sem área","/request","POST","{""title"":""E2E sem área"",""description"":""Descrição válida"",""condominiumId"":""{{ctx.condominiumId}}""}",400,"[""status == 400""]"
+area-tipo-invalido,"Área com tipo inválido","/request","POST","{""title"":""E2E área numérica"",""description"":""Descrição válida"",""area"":123,""condominiumId"":""{{ctx.condominiumId}}""}",400,"[""status == 400""]"
+condominio-invalido,"Condomínio sem UUID","/request","POST","{""title"":""E2E condomínio inválido"",""description"":""Descrição válida"",""area"":""MASONRY"",""condominiumId"":""nao-uuid""}",400,"[""status == 400""]"
+titulo-curto,"Título curto demais","/request","POST","{""title"":""ab"",""description"":""Descrição válida"",""area"":""MASONRY"",""condominiumId"":""{{ctx.condominiumId}}""}",400,"[""status == 400""]"
+sem-descricao,"Sem descrição","/request","POST","{""title"":""E2E sem descrição"",""area"":""MASONRY"",""condominiumId"":""{{ctx.condominiumId}}""}",400,"[""status == 400""]"
+campo-extra,"Campo não permitido","/request","POST","{""title"":""E2E campo extra"",""description"":""Descrição válida"",""area"":""MASONRY"",""condominiumId"":""{{ctx.condominiumId}}"",""foo"":""bar""}",400,"[""status == 400""]"

@@ -12,10 +12,14 @@ condo-app/
 │   ├── api/          # Backend (NestJS + Prisma + Supabase Auth + MinIO)
 │   └── web/          # Frontend (Next.js + React + Tailwind)
 ├── packages/
-│   └── shared-types/ # Contratos compartilhados (@condo-app/shared-types)
+│   ├── automation-framework/ # Utilitários compartilhados de teste
+│   └── shared-types/         # Contratos compartilhados (@condo-app/shared-types)
 ├── docs/             # Documentação técnica (veja docs/README.md)
+├── observability/    # Prometheus, Grafana e alert rules
+├── tests/load/k6/    # Cenários de carga (smoke/load/stress/soak)
 ├── supabase/         # Stack local do Supabase (PostgreSQL 17 + GoTrue) e config.toml
 ├── docker-compose.yaml
+├── docker-compose.observability.yaml
 ├── docker-compose.prod.yaml
 ├── turbo.json
 └── package.json
@@ -28,7 +32,8 @@ condo-app/
 - Node.js >= 22 (Dockerfiles e CI usam `node:22-alpine`)
 - npm (workspaces)
 - Supabase CLI (`npx supabase`) — banco PostgreSQL + GoTrue (Auth) locais
-- Docker (MinIO para storage de imagens)
+- Docker (MinIO para storage de imagens, Prometheus/Grafana e k6 opcional)
+- k6 local é opcional; os scripts usam o container `grafana/k6:2.4.0` por padrão
 
 ---
 
@@ -115,52 +120,26 @@ DATABASE_URL="<supabase-connection-string>" npx prisma migrate deploy
 ### API (`apps/api`)
 
 Backend NestJS com autenticação via Supabase Auth (GoTrue), CRUD de usuários/condomínios/empresas/solicitações, máquina de status com validação por papel (`GlobalRole.PLATFORM_ADMIN`/`WORKER` + `CondominiumRole.RESIDENT`/`SYNDIC`), fluxo do prestador (orçamentos, avaliação e bloqueios por prestador/empresa), upload de imagens (attachments + avatar), armazenamento em MinIO (S3) ou local, e documentação Swagger em `/api`.
-
 Comandos úteis:
 
 ```bash
-npm run test -w @condo-app/api    # Testes unitários (30 suites / 415 testes)
 npm run -w @condo-app/api prisma:studio # Interface do banco
 ```
 
-### Testes e2e reais (Supabase) e Newman
-
-Os testes `test:e2e` usam o **Supabase local de verdade** (Postgres + GoTrue), com dados
-únicos por execução e limpeza por prefixo. Eles não rodam no `npm run test` (unitário).
-
-```bash
-# 1. Suba o Supabase local e aplique migrations + seed
-npx supabase start
-npm run -w @condo-app/api prisma:migrate
-npm run -w @condo-app/api prisma:seed
-
-# 2. Configure o ambiente de teste (arquivo ignorado pelo git)
-cp apps/api/.env.test.example apps/api/.env.test
-# Preencha SUPABASE_ANON_KEY, SUPABASE_SERVICE_ROLE_KEY e SUPABASE_JWT_SECRET
-
-# 3. Execute
-npm run test:e2e          # Jest + Supertest (auth, users, condomínios, empresas, solicitações)
-npm run test:newman       # build + coleção Postman "E2E CRUD (Newman)" + cleanup
-npm run test:e2e:cleanup  # limpeza manual por prefixo E2E_PREFIX/e2e-email-prefix
-```
-
-Regras de segurança dos testes:
-
-- Só executa contra URLs de **loopback** (`localhost`/`127.0.0.1`); aborta se `DATABASE_URL` ou
-  `SUPABASE_URL` apontarem para outro host, inclusive Supabase Cloud.
-- Exige `E2E_ALLOW_LOCAL_DB=true` no `.env.test` (ou no ambiente) como confirmação explícita.
-- Não executa `supabase db reset`, `prisma migrate reset` nem `prisma migrate dev`.
-- Cria dados com prefixo único por run (`E2E-<runId>-` e `e2e-<runId>-`) e remove apenas esses
-  registros. Nunca usa `deleteMany({})` amplo.
-- O Newman usa `docs/reference/api/condo-app.postman_collection.json`,
-  `condo-app.postman_environment.json`, o fixture `docs/reference/api/fixtures/e2e.png` e grava
-  `apps/api/newman-report.xml`.
-- Se a API já estiver rodando em `3100`, pare-a ou use `NEWMAN_REUSE_SERVER=true` somente com o
-  throttle relaxado do ambiente de teste.
+Para suítes e comandos de teste, veja [Testes](#testes).
 
 ### Web (`apps/web`)
 
 Frontend Next.js com formulários de login/cadastro, dashboard com avatar do usuário, lista de solicitações com filtro por área, criação de solicitação com upload de imagens (preview + validação), página de detalhes com timeline de histórico, galeria de anexos com preview de imagens, transições de status por papel, fila do prestador, painel de orçamentos (proposta do prestador + aprovação do síndico), avaliação pós-conclusão, tela de bloqueios (prestador/empresa), tela de administração (condomínios, empresas, entradas e usuários), estatísticas e gestão de moradores, página de perfil do usuário (edição de nome + avatar) e proteção de rotas via middleware.
+
+---
+
+## Testes
+
+O monorepo tem testes unitários, E2E da API, Newman e carga com k6. Para
+escolher uma suíte, preparar o ambiente e encontrar os comandos, comece pelo
+[guia de testes](docs/TESTING.md). Ele aponta para o runbook de carga, a
+arquitetura do framework e o checklist de cobertura HTTP.
 
 ---
 
