@@ -1,0 +1,6 @@
+# Saídas do Playwright (ficam como artefatos do CI, não no git)
+playwright-report/
+test-results/
+blob-report/
+# Estado de autenticação gerado pelo projeto "setup" (contém cookies de sessão)
+.auth/

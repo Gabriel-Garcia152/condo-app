@@ -1,0 +1,28 @@
+{
+  "name": "@condo-app/e2e-web",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Testes E2E do front (Playwright) contra a API e o Supabase locais",
+  "scripts": {
+    "test:e2e": "playwright test",
+    "test:e2e:smoke": "playwright test --grep @smoke",
+    "test:e2e:regression": "playwright test --grep @regression",
+    "test:e2e:ui": "playwright test --ui",
+    "test:e2e:report": "playwright show-report",
+    "lint": "eslint .",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.18.0",
+    "@playwright/test": "1.66.0",
+    "@types/node": "^22.0.0",
+    "dotenv": "^18.0.10",
+    "eslint": "^9.18.0",
+    "eslint-plugin-playwright": "^2.12.2",
+    "eslint-plugin-prettier": "^5.2.2",
+    "globals": "^17.0.0",
+    "prettier": "^3.4.2",
+    "typescript": "^5.9.0",
+    "typescript-eslint": "^8.20.0"
+  }
+}

@@ -11,6 +11,7 @@ detalhes de cada ferramenta ficam nos documentos especializados linkados aqui.
 | Smoke funcional | `npm run test:smoke` | Supabase local migrado e seed aplicado |
 | Regressão rápida | `npm run test:regression:fast` | Dependências instaladas |
 | Regressão completa | `npm run test:regression` | Supabase local migrado, seed e `.env.test` |
+| E2E do front (Playwright) | `npm run test:e2e:web` | Supabase local migrado, seed e `e2e/.env` |
 | Carga curta | `npm run test:load:smoke` | API acessível, usuário de carga e stack de métricas |
 
 `npm test` roda as suítes unitárias via Turborepo. E2E e carga são execuções
@@ -23,6 +24,7 @@ separadas; elas não são iniciadas por `npm test`.
 | Unitária | Regras isoladas da API, web e framework | `apps/*/src`, `packages/automation-framework/src` | [Comandos e perfis abaixo](#comandos-por-camada) |
 | E2E da API | HTTP real com NestJS, Supabase local, Postgres e GoTrue | `apps/api/test/*.e2e-spec.ts` | [Preparar ambiente e executar E2E](#preparar-o-ambiente-e2e) |
 | Newman | Fluxos da coleção Postman contra a API | `docs/reference/api/` | [README da API](../apps/api/README.md#newman-colecao-postman-canonica) |
+| E2E do front | Fluxos da interface no navegador (Chromium) contra API e Supabase reais | `e2e/tests/` | [Testes E2E do front](testes-e2e.md) |
 | Carga | Concorrência, latência e thresholds com k6 | `tests/load/k6/` | [Runbook de carga](operations/LOAD_TESTING.md) |
 | Cobertura HTTP | Operações, contratos e fluxos observados em E2E | Relatório do framework | [Checklist TCL](plans/TCL_COVERAGE_CHECKLIST.md) |
 

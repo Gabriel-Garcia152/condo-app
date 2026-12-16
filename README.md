@@ -14,6 +14,7 @@ condo-app/
 ├── packages/
 │   ├── automation-framework/ # Utilitários compartilhados de teste
 │   └── shared-types/         # Contratos compartilhados (@condo-app/shared-types)
+├── e2e/              # Testes E2E do front com Playwright (veja docs/testes-e2e.md)
 ├── docs/             # Documentação técnica (veja docs/README.md)
 ├── observability/    # Prometheus, Grafana e alert rules
 ├── tests/load/k6/    # Cenários de carga (smoke/load/stress/soak)
@@ -131,6 +132,30 @@ Para suítes e comandos de teste, veja [Testes](#testes).
 ### Web (`apps/web`)
 
 Frontend Next.js com formulários de login/cadastro, dashboard com avatar do usuário, lista de solicitações com filtro por área, criação de solicitação com upload de imagens (preview + validação), página de detalhes com timeline de histórico, galeria de anexos com preview de imagens, transições de status por papel, fila do prestador, painel de orçamentos (proposta do prestador + aprovação do síndico), avaliação pós-conclusão, tela de bloqueios (prestador/empresa), tela de administração (condomínios, empresas, entradas e usuários), estatísticas e gestão de moradores, página de perfil do usuário (edição de nome + avatar) e proteção de rotas via middleware.
+
+---
+
+## Testes
+
+O monorepo tem testes unitários, E2E da API, Newman e carga com k6. Para
+escolher uma suíte, preparar o ambiente e encontrar os comandos, comece pelo
+[guia de testes](docs/TESTING.md). Ele aponta para o runbook de carga, a
+arquitetura do framework e o checklist de cobertura HTTP.
+
+### E2E do front (Playwright)
+
+Os fluxos da interface (login, solicitações, permissões por perfil, pedido de
+entrada e perfil) são testados no navegador com Playwright, no workspace
+[`e2e/`](e2e). Com o Supabase local migrado e com seed, e o `e2e/.env`
+preenchido a partir de `e2e/.env.example`:
+
+```bash
+npm run test:e2e:web          # sobe API (:3100) e web (:3101) e roda a suíte
+npm run test:e2e:web:ui       # UI mode
+npm run test:e2e:web:report   # relatório HTML
+```
+
+Documentação completa, resultados e bugs encontrados: [`docs/testes-e2e.md`](docs/testes-e2e.md).
 
 ---
 

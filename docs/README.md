@@ -54,6 +54,8 @@ Use o [guia de testes](TESTING.md) como índice único para comandos, pré-requi
 por suíte e preparação do ambiente E2E. Ele direciona aos detalhes de carga,
 framework de automação e cobertura HTTP.
 
+- [`testes-e2e.md`](testes-e2e.md) — Testes E2E do front com Playwright: escopo, arquitetura, execução local e no CI, matriz de rastreabilidade, resultados, bugs encontrados e uso de IA. Evidências em [`evidencias/e2e/`](evidencias/e2e/).
+
 ## 🛠️ Operations
 
 Operação, segurança e produção.
