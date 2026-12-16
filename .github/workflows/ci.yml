@@ -168,7 +168,7 @@ jobs:
       - name: Playwright E2E tests
         run: npm run test:e2e:web
         env:
-          E2E_PASSWORD: ${{ secrets.E2E_PASSWORD }}
+          E2E_PASSWORD: ${{ secrets.E2E_PASSWORD || 'SenhaSegura123' }}
 
       - name: Upload Playwright report
         if: always()
