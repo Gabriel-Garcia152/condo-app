@@ -159,6 +159,11 @@ export function loadAutomationConfig(
   );
   const failFast =
     process.env.E2E_FAIL_FAST === 'true' || process.env.FAIL_FAST === 'true';
+    process.env.E2E_PREFIX ??= `E2E-${runId}-`;
+    process.env.E2E_EMAIL_PREFIX ??= `e2e-${runId}-`;
+  }
+
+  const runId = process.env.E2E_RUN_ID ?? 'manual';
   const artifactDir = resolve(
     process.env.ARTIFACT_DIR ?? resolve(repoRoot, 'artifacts'),
   );
@@ -172,8 +177,8 @@ export function loadAutomationConfig(
     repoRoot,
     runId,
     workerId,
-    prefix,
-    emailPrefix,
+    prefix: process.env.E2E_PREFIX ?? 'E2E-',
+    emailPrefix: process.env.E2E_EMAIL_PREFIX ?? 'e2e-',
     artifactDir,
     logDir,
     reportDir,
